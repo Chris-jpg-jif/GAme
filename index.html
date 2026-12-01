@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPLODED UNIVERSE</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0d1017; color: #f1f5f9; min-height: 100vh; display: flex; flex-direction: column; }
+    button { cursor: pointer; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 600; background: #3b82f6; color: #fff; transition: 0.15s; }
+    button:hover { filter: brightness(1.12); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.sec { background: #334155; }
+    button.danger { background: #ef4444; }
+    button.gold { background: #eab308; color: #0f172a; }
+    input, select { background: #1e293b; border: 1px solid #334155; color: #f8fafc; padding: 8px 12px; border-radius: 8px; outline: none; }
+    input:focus { border-color: #3b82f6; }
+
+    /* Auth Screen */
+    #authScreen { max-width: 400px; margin: 80px auto; background: #161b26; padding: 28px; border-radius: 14px; border: 1px solid #263042; text-align: center; }
+    #authScreen h1 { font-size: 1.7rem; margin-bottom: 6px; background: linear-gradient(90deg, #f97316, #eab308); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    #authScreen p.sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 18px; }
+    #authScreen input { width: 100%; margin-bottom: 10px; }
+    #authErr { color: #f87171; font-size: 0.85rem; min-height: 20px; margin-bottom: 8px; }
+
+    /* Main App */
+    #app { display: none; flex-direction: column; flex: 1; }
+    header { background: #161b26; border-bottom: 1px solid #263042; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { font-weight: 800; font-size: 1.15rem; color: #f97316; }
+    .stats { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.9rem; align-items: center; }
+    .stat-pill { background: #1e293b; padding: 5px 10px; border-radius: 999px; border: 1px solid #334155; }
+
+    nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px; background: #11151f; border-bottom: 1px solid #263042; }
+    nav button { background: #1e293b; color: #cbd5e1; }
+    nav button.active { background: #3b82f6; color: #fff; }
+
+    main { flex: 1; padding: 20px; max-width: 1100px; width: 100%; margin: 0 auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+    .card { background: #161b26; border: 1px solid #263042; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .card h3 { font-size: 1rem; }
+    .muted { color: #94a3b8; font-size: 0.85rem; }
+
+    /* Battle Arena */
+    #battleView { display: none; background: #161b26; border: 1px solid #334155; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .units { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0; }
+    .unit { background: #1e293b; padding: 12px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; }
+    .unit.target { border-color: #ef4444; }
+    .hp-bar { background: #0f172a; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .hp-fill { background: #22c55e; height: 100%; transition: width 0.15s; }
+    .skills-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* Chat & Toasts */
+    #chatLog { height: 280px; overflow-y: auto; background: #161b26; border: 1px solid #263042; border-radius: 10px; padding: 12px; margin-bottom: 10px; font-size: 0.9rem; }
+    #chatLog div { margin-bottom: 6px; }
+    #toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+    .toast { background: #1e293b; border-left: 4px solid #3b82f6; padding: 10px 14px; border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.4); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <!-- Login / Register -->
+  <div id="authScreen">
+    <h1>💥 EXPLODED UNIVERSE</h1>
+    <p class="sub">by Chris and Adam</p>
+    <div id="authErr"></div>
+    <input id="uName" placeholder="Username (3-16 chars)" maxlength="16" />
+    <input id="uPass" type="password" placeholder="Password (4+ chars)" maxlength="64" />
+    <div style="display:flex; gap:8px; justify-content:center; margin-top:6px;">
+      <button onclick="auth('login')">Log In</button>
+      <button class="sec" onclick="auth('register')">Register</button>
+    </div>
+  </div>
+
+  <!-- Game UI -->
+  <div id="app">
+    <header>
+      <div class="brand">💥 EXPLODED UNIVERSE</div>
+      <div class="stats" id="topStats"></div>
+      <button class="sec" onclick="logout()">Log Out</button>
+    </header>
+
+    <nav id="navTabs">
+      <button class="active" onclick="showTab('play', this)">⚔️ Battle</button>
+      <button onclick="showTab('pets', this)">🐾 Pets</button>
+      <button onclick="showTab('shop', this)">🛒 Shop</button>
+      <button onclick="showTab('bank', this)">🏦 Bank & Quests</button>
+      <button onclick="showTab('friends', this)">👥 Friends</button>
+      <button onclick="showTab('chat', this)">💬 Chat</button>
+      <button onclick="showTab('ranks', this)">🏆 Ranks</button>
+      <button id="adminTabBtn" style="display:none;" onclick="showTab('admin', this)">🛡️ Admin</button>
+    </nav>
+
+    <main>
+      <!-- Active Match Panel -->
+      <div id="battleView">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 id="roomTitle">Battle</h2>
+          <button class="danger" onclick="send({t:'leave'})">Leave Match</button>
+        </div>
+        <div class="units" id="unitList"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="gold" onclick="attack()">⚔️ Attack Selected</button>
+          <span class="muted">Click an enemy card to target it.</span>
+        </div>
+        <div class="skills-bar" id="skillBar"></div>
+      </div>
+
+      <!-- Play / Bosses -->
+      <div id="tab-play" class="tab active">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+          <button onclick="send({t:'queue', k:'pvp1'})">🥊 1v1 PvP Queue</button>
+          <button onclick="send({t:'queue', k:'pvp2'})">⚔️ 2v2 PvP Queue</button>
+          <button class="gold" onclick="send({t:'upg'})" id="upgBtn">🗡️ Upgrade Weapon</button>
+        </div>
+        <h2>Bosses</h2>
+        <div class="grid" id="bossGrid"></div>
+      </div>
+
+      <!-- Pets -->
+      <div id="tab-pets" class="tab">
+        <h2>Your Pets (Click to Equip up to 3, or Fuse 3×)</h2>
+        <div class="grid" id="petGrid"></div>
+      </div>
+
+      <!-- Shop -->
+      <div id="tab-shop" class="tab">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2>Pet Shop & Mystery Egg</h2>
+          <button class="gold" onclick="send({t:'egg'})">🥚 Hatch Mystery Egg (300 🪙)</button>
+        </div>
+        <div class="grid" id="shopGrid"></div>
+      </div>
+
+      <!-- Bank & Quests -->
+      <div id="tab-bank" class="tab">
+        <h2>Daily Rewards, Wheel & Bank</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>🎁 Daily Reward</h3>
+            <p class="muted" id="streakTxt">Streak: 0</p>
+            <button onclick="send({t:'daily'})">Claim Daily</button>
+          </div>
+          <div class="card">
+            <h3>🎡 Daily Spin Wheel</h3>
+            <p class="muted">Win coins, drapkins, or rare pets</p>
+            <button class="gold" onclick="send({t:'wheel'})">Spin Wheel</button>
+          </div>
+          <div class="card">
+            <h3>🎃 Convert Coins → Drapkins</h3>
+            <p class="muted">10 Coins = 1 Drapkin</p>
+            <div style="display:flex; gap:6px;">
+              <input id="convAmt" type="number" min="1" value="10" style="width:100px;" />
+              <button onclick="send({t:'convert', n: +document.getElementById('convAmt').value})">Convert</button>
+            </div>
+          </div>
+        </div>
+        <h2 style="margin-top:20px;">Daily Quests</h2>
+        <div class="grid" id="questGrid"></div>
+      </div>
+
+      <!-- Friends -->
+      <div id="tab-friends" class="tab">
+        <h2>Friends & Online Players</h2>
+        <div style="display:flex; gap:8px; margin:10px 0;">
+          <input id="friendInput" placeholder="Username to add..." />
+          <button onclick="send({t:'fadd', name: document.getElementById('friendInput').value})">Add Friend</button>
+        </div>
+        <div class="grid">
+          <div class="card"><h3>Pending Requests</h3><div id="pendingList" class="muted">None</div></div>
+          <div class="card"><h3>Your Friends</h3><div id="friendList" class="muted">None</div></div>
+          <div class="card"><h3>Online Now</h3><div id="onlineList" class="muted">Loading...</div></div>
+        </div>
+      </div>
+
+      <!-- Chat -->
+      <div id="tab-chat" class="tab">
+        <h2>Global Chat</h2>
+        <div id="chatLog"></div>
+        <div style="display:flex; gap:8px;">
+          <input id="chatInput" style="flex:1;" placeholder="Say something..." maxlength="200" onkeydown="if(event.key==='Enter')sendChat()" />
+          <button onclick="sendChat()">Send</button>
+        </div>
+      </div>
+
+      <!-- Ranks -->
+      <div id="tab-ranks" class="tab">
+        <h2>Leaderboard</h2>
+        <div class="grid" id="rankGrid"></div>
+      </div>
+
+      <!-- Admin -->
+      <div id="tab-admin" class="tab">
+        <h2>Admin Console</h2>
+        <div style="display:flex; gap:8px; margin:10px 0;">
+          <input id="adminCodeInput" placeholder="Admin code..." />
+          <button class="sec" onclick="send({t:'acode', code: document.getElementById('adminCodeInput').value})">Unlock Admin</button>
+        </div>
+        <div style="display:flex; gap:8px; margin:10px 0;">
+          <input id="cmdInput" style="flex:1;" placeholder="Enter admin command..." onkeydown="if(event.key==='Enter')runCmd()" />
+          <button onclick="runCmd()">Run</button>
+        </div>
+        <pre id="cmdOut" style="background:#161b26; padding:12px; border-radius:10px; min-height:140px; white-space:pre-wrap; font-size:0.85rem;"></pre>
+      </div>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+
+  <script>
+    let ws, me = null, gameData = {}, room = null, targetId = null;
+
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(proto + location.host);
+      ws.onopen = () => {
+        const tok = localStorage.getItem('eu_tok');
+        if (tok) send({ t: 'resume', tok });
+      };
+      ws.onmessage = e => handle(JSON.parse(e.data));
+      ws.onclose = () => setTimeout(connect, 1500);
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    }
+
+    function auth(type) {
+      document.getElementById('authErr').textContent = '';
+      send({ t: type, name: document.getElementById('uName').value, pass: document.getElementById('uPass').value });
+    }
+
+    function logout() {
+      localStorage.removeItem('eu_tok');
+      send({ t: 'logout' });
+      location.reload();
+    }
+
+    function addToast(text) {
+      const box = document.getElementById('toasts');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = text;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('#navTabs button').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      if (btn) btn.classList.add('active');
+      send({ t: 'where', tab: name });
+      if (name === 'ranks') send({ t: 'ranks' });
+    }
+
+    function handle(m) {
+      if (m.t === 'err' && !m.silent) {
+        document.getElementById('authErr').textContent = m.text;
+      } else if (m.t === 'welcome') {
+        localStorage.setItem('eu_tok', m.tok);
+        gameData = m;
+        me = m.me;
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('app').style.display = 'flex';
+        document.getElementById('adminTabBtn').style.display = 'inline-block';
+        renderAll();
+      } else if (m.t === 'me') {
+        me = m.me;
+        renderAll();
+      } else if (m.t === 'toast') {
+        addToast(m.text);
+      } else if (m.t === 'bc') {
+        addToast('📢 [' + m.from + '] ' + m.text);
+      } else if (m.t === 'chat') {
+        const log = document.getElementById('chatLog');
+        const div = document.createElement('div');
+        div.innerHTML = `<strong>[${m.title || 'Player'}] ${esc(m.from)}:</strong> ${esc(m.text)}`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      } else if (m.t === 'online') {
+        document.getElementById('onlineList').innerHTML = m.list.map(u => `${esc(u.name)} (${u.where})`).join('<br>') || 'None';
+      } else if (m.t === 'ranks') {
+        document.getElementById('rankGrid').innerHTML = m.list.map((u, idx) =>
+          `<div class="card"><h3>#${idx + 1} ${esc(u.name)}</h3><div class="muted">Lv.${u.level} • Kills: ${u.kills} • Wins: ${u.wins}</div></div>`
+        ).join('');
+      } else if (m.t === 'state' || m.t === 'room') {
+        room = m.room || m;
+        renderBattle();
+      } else if (m.t === 'left' || m.t === 'over') {
+        room = null;
+        document.getElementById('battleView').style.display = 'none';
+        if (m.msg) addToast(m.msg);
+      } else if (m.t === 'clog') {
+        document.getElementById('cmdOut').textContent = m.text;
+      } else if (m.t === 'kicked') {
+        alert(m.reason || 'Disconnected');
+        logout();
+      }
+    }
+
+    function renderAll() {
+      if (!me) return;
+      document.getElementById('topStats').innerHTML = `
+        <span class="stat-pill">🧙 <strong>${esc(me.name)}</strong> (${me.title})</span>
+        <span class="stat-pill">⭐ Lv.${me.level} (${me.xp}/${me.need})</span>
+        <span class="stat-pill">🪙 ${me.coins}</span>
+        <span class="stat-pill">🎃 ${me.drapkins}</span>
+        <span class="stat-pill">⚔️ Dmg: ${me.wdmg} | 🐾 Pet: ${me.pp}</span>
+      `;
+      document.getElementById('upgBtn').textContent = `🗡️ Upgrade Weapon +${me.weapon + 1} (${me.upg} 🪙)`;
+      document.getElementById('streakTxt').textContent = `Current Streak: ${me.streak} day(s)`;
+
+      // Bosses
+      document.getElementById('bossGrid').innerHTML = (gameData.BOSSES || []).map((b, i) => `
+        <div class="card">
+          <div>
+            <h3>${b.e} ${esc(b.n)}</h3>
+            <div class="muted">HP: ${b.hp} • DMG: ${b.dmg}</div>
+            <div class="muted">Reward: ${b.coin} 🪙, ${b.xp} XP</div>
+          </div>
+          <button onclick="send({t:'queue', k:'boss', i:${i}})">Fight Boss</button>
+        </div>
+      `).join('');
+
+      // Owned Pets
+      const owned = Object.entries(me.pets || {});
+      document.getElementById('petGrid').innerHTML = owned.length ? owned.map(([id, count]) => {
+        const p = (gameData.PETS || []).find(x => x.id === id) || { n: id, e: '🐾', tier: '?', p: 0 };
+        const eq = (me.equip || []).includes(id);
+        return `
+          <div class="card">
+            <div>
+              <h3>${p.e} ${esc(p.n)} (×${count})</h3>
+              <div class="muted">${p.tier} • Power: +${p.p}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="${eq ? 'gold' : 'sec'}" onclick="send({t:'equip', id:'${id}'})">${eq ? 'Equipped' : 'Equip'}</button>
+              ${count >= 3 ? `<button onclick="send({t:'fuse', id:'${id}'})">🔮 Fuse 3×</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') : '<p class="muted">No pets yet. Buy one in the Shop or hatch an egg!</p>';
+
+      // Shop
+      document.getElementById('shopGrid').innerHTML = (gameData.PETS || []).filter(p => p.cur !== 'x').map(p => {
+        const pr = Math.max(1, Math.ceil(p.price * (me.shopM || 1)));
+        const curIcon = p.cur === 'd' ? '🎃' : '🪙';
+        return `
+          <div class="card">
+            <div>
+              <h3>${p.e} ${esc(p.n)}</h3>
+              <div class="muted">${p.tier} • Power: +${p.p}</div>
+            </div>
+            <button onclick="send({t:'buy', id:'${p.id}'})">Buy (${pr} ${curIcon})</button>
+          </div>
+        `;
+      }).join('');
+
+      // Quests
+      document.getElementById('questGrid').innerHTML = (gameData.QUESTS || []).map((q, i) => {
+        const prog = (me.q && me.q[q.k]) || 0;
+        const claimed = me.q && me.q.claimed && me.q.claimed[i];
+        const done = prog >= q.n;
+        return `
+          <div class="card">
+            <div>
+              <h3>${esc(q.txt)}</h3>
+              <div class="muted">Progress: ${Math.min(prog, q.n)} / ${q.n}</div>
+              <div class="muted">Reward: ${q.coins} 🪙 ${q.drap ? '+ ' + q.drap + ' 🎃' : ''}</div>
+            </div>
+            <button ${(!done || claimed) ? 'disabled' : ''} onclick="send({t:'qclaim', i:${i}})">${claimed ? 'Claimed' : done ? 'Claim' : 'In Progress'}</button>
+          </div>
+        `;
+      }).join('');
+
+      // Friends
+      document.getElementById('pendingList').innerHTML = (me.pending || []).map(n =>
+        `${esc(n)} <button onclick="send({t:'facc', name:'${esc(n)}'})">✓</button> <button class="danger" onclick="send({t:'fdec', name:'${esc(n)}'})">✕</button>`
+      ).join('<br>') || 'None';
+      document.getElementById('friendList').innerHTML = (me.friends || []).map(n =>
+        `${esc(n)} <button class="danger" onclick="send({t:'funf', name:'${esc(n)}'})">Remove</button>`
+      ).join('<br>') || 'None';
+    }
+
+    function renderBattle() {
+      if (!room || !room.units) return;
+      const view = document.getElementById('battleView');
+      view.style.display = 'block';
+      const myUnit = room.units.find(u => u.id === 'u:' + me.name.toLowerCase());
+      const enemies = room.units.filter(u => myUnit && u.team !== myUnit.team && u.hp > 0);
+      if (!targetId || !enemies.some(e => e.id === targetId)) {
+        targetId = enemies[0] ? enemies[0].id : null;
+      }
+      document.getElementById('unitList').innerHTML = room.units.map(u => {
+        const pct = Math.max(0, Math.min(100, Math.round((u.hp / u.max) * 100)));
+        const isTarget = u.id === targetId;
+        return `
+          <div class="unit ${isTarget ? 'target' : ''}" onclick="targetId='${u.id}'; renderBattle();">
+            <div><strong>${u.e} ${esc(u.name)}</strong> (Team ${u.team})</div>
+            <div class="muted">HP: ${Math.max(0, Math.round(u.hp))} / ${u.max}</div>
+            <div class="hp-bar"><div class="hp-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('skillBar').innerHTML = (gameData.SKILLS || []).filter(s => (me.sk || []).includes(s.id)).map(s => `
+        <button class="sec" onclick="send({t:'act', a:'skill', s:'${s.id}'})">${s.e} ${esc(s.n)}</button>
+      `).join('');
+    }
+
+    function attack() {
+      send({ t: 'act', a: 'attack', target: targetId });
+    }
+
+    function sendChat() {
+      const inp = document.getElementById('chatInput');
+      if (!inp.value.trim()) return;
+      send({ t: 'chat', text: inp.value });
+      inp.value = '';
+    }
+
+    function runCmd() {
+      const inp = document.getElementById('cmdInput');
+      if (!inp.value.trim()) return;
+      send({ t: 'cmd', line: inp.value });
+      inp.value = '';
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    connect();
+  </script>
+</body>
+</html>
