@@ -1,1 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPLODED UNIVERSE</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: #07090f; color: #f1f5f9; min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+    button { cursor: pointer; border: none; border-radius: 10px; padding: 9px 15px; font-weight: 700; background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; transition: transform 0.1s, filter 0.15s; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
+    button:hover { filter: brightness(1.14); transform: translateY(-1px); }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    button.sec { background: #1e293b; border: 1px solid #334155; box-shadow: none; }
+    button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25); }
+    button.gold { background: linear-gradient(135deg, #f59e0b, #eab308); color: #090d16; box-shadow: 0 4px 14px rgba(234, 179, 8, 0.3); }
+    button.voice-on { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 0 16px rgba(16, 185, 129, 0.45); }
+    input { background: #111827; border: 1px solid #334155; color: #f8fafc; padding: 9px 12px; border-radius: 10px; outline: none; }
+    input:focus { border-color: #60a5fa; }
 
+    /* Auth Screen */
+    #authScreen { max-width: 420px; margin: 70px auto; background: rgba(17, 24, 39, 0.92); padding: 32px; border-radius: 18px; border: 1px solid #2d3748; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
+    #authScreen h1 { font-size: 1.9rem; margin-bottom: 6px; background: linear-gradient(90deg, #f97316, #facc15, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    #authScreen p.sub { color: #94a3b8; font-size: 0.92rem; margin-bottom: 20px; }
+    #authScreen input { width: 100%; margin-bottom: 12px; }
+    #authErr { color: #f87171; font-size: 0.85rem; min-height: 20px; margin-bottom: 8px; }
+
+    /* Main App */
+    #app { display: none; flex-direction: column; flex: 1; }
+    header { background: #0f172a; border-bottom: 1px solid #1e293b; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { font-weight: 900; font-size: 1.2rem; letter-spacing: 0.5px; background: linear-gradient(90deg, #fb923c, #facc15); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; align-items: center; }
+    .stat-pill { background: #1e293b; padding: 5px 11px; border-radius: 999px; border: 1px solid #334155; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px; background: #0b1120; border-bottom: 1px solid #1e293b; }
+    nav button { background: #1e293b; color: #cbd5e1; box-shadow: none; }
+    nav button.active { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; }
+
+    main { flex: 1; padding: 20px; max-width: 1140px; width: 100%; margin: 0 auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    /* Live Poll Banner */
+    #pollBanner { display: none; background: linear-gradient(135deg, #1e1b4b, #172554); border: 1px solid #4f46e5; border-radius: 14px; padding: 16px; margin-bottom: 18px; box-shadow: 0 10px 30px rgba(79, 70, 229, 0.25); }
+    .poll-opt { display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; margin-top: 8px; cursor: pointer; position: relative; overflow: hidden; }
+    .poll-opt:hover { border-color: #818cf8; }
+    .poll-bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(99, 102, 241, 0.3); z-index: 0; transition: width 0.25s; }
+    .poll-opt span { position: relative; z-index: 1; font-weight: 600; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 12px; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; transition: border-color 0.15s, transform 0.15s; }
+    .card:hover { border-color: #374151; transform: translateY(-2px); }
+    .card.campaign-card { background: linear-gradient(135deg, #1e1b4b, #0f172a); border-color: #6366f1; }
+    .card h3 { font-size: 1.02rem; }
+    .muted { color: #94a3b8; font-size: 0.84rem; }
+
+    /* High-Quality Canvas Battle Arena */
+    #battleView { display: none; background: #0b1120; border: 1px solid #334155; border-radius: 16px; padding: 18px; margin-bottom: 20px; box-shadow: 0 18px 45px rgba(0,0,0,0.65); }
+    #arenaCanvas { width: 100%; height: 260px; background: #05070d; border-radius: 12px; border: 1px solid #1e293b; display: block; margin: 12px 0; }
+    .units { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 12px 0; }
+    .unit { background: #111827; padding: 11px; border-radius: 10px; border: 2px solid #1f2937; cursor: pointer; }
+    .unit.target { border-color: #ef4444; box-shadow: 0 0 14px rgba(239, 68, 68, 0.3); }
+    .hp-bar { background: #05070d; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .hp-fill { background: linear-gradient(90deg, #22c55e, #4ade80); height: 100%; transition: width 0.15s; }
+    .hp-fill.enemy { background: linear-gradient(90deg, #ef4444, #f97316); }
+    .skills-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* Chat & Toasts */
+    #chatLog { height: 280px; overflow-y: auto; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 0.9rem; }
+    #chatLog div { margin-bottom: 6px; }
+    #toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+    .toast { background: #1e293b; border-left: 4px solid #3b82f6; padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <!-- Login / Register -->
+  <div id="authScreen">
+    <h1>💥 EXPLODED UNIVERSE</h1>
+    <p class="sub">by Chris and Adam</p>
+    <div id="authErr"></div>
+    <input id="uName" placeholder="Username (e.g. CHris2016)" maxlength="16" />
+    <input id="uPass" type="password" placeholder="Password (4+ chars)" maxlength="64" />
+    <div style="display:flex; gap:10px; justify-content:center; margin-top:8px;">
+      <button id="loginBtn">Log In</button>
+      <button class="sec" id="regBtn">Register</button>
+    </div>
+  </div>
+
+  <!-- Game UI -->
+  <div id="app">
+    <header>
+      <div class="brand">💥 EXPLODED UNIVERSE</div>
+      <div class="stats" id="topStats"></div>
+      <div class="controls">
+        <button class="sec" id="musicBtn">🎵 Music: OFF</button>
+        <button class="sec" id="voiceBtn">🎙️ Join Voice</button>
+        <button class="sec" id="logoutBtn">Log Out</button>
+      </div>
+    </header>
+
+    <nav id="navTabs">
+      <button class="active" data-tab="play">⚔️ Battle</button>
+      <button data-tab="pets">🐾 Pets</button>
+      <button data-tab="shop">🛒 Shop</button>
+      <button data-tab="bank">🏦 Bank & Quests</button>
+      <button data-tab="friends">👥 Friends</button>
+      <button data-tab="chat">💬 Chat</button>
+      <button data-tab="ranks">🏆 Ranks</button>
+      <button id="adminTabBtn" style="display:none;" data-tab="admin">🛡️ Admin</button>
+    </nav>
+
+    <main>
+      <!-- Live Poll Banner -->
+      <div id="pollBanner">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong id="pollQuestion">📊 Live Poll</strong>
+          <span class="muted" id="pollMeta"></span>
+        </div>
+        <div id="pollOptions"></div>
+      </div>
+
+      <!-- Active Match Panel -->
+      <div id="battleView">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2 id="roomTitle">Battle</h2>
+          <div style="display:flex; gap:8px;">
+            <button class="gold" id="nextStageBtn" style="display:none;">🚀 Next Boss Stage</button>
+            <button class="danger" id="leaveBtn">Leave Match</button>
+          </div>
+        </div>
+        <canvas id="arenaCanvas" width="960" height="260"></canvas>
+        <div class="units" id="unitList"></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <button class="gold" id="attackBtn">⚔️ Strike Enemy</button>
+          <span class="muted">Click any enemy card to lock target, or unleash skills below!</span>
+        </div>
+        <div class="skills-bar" id="skillBar"></div>
+      </div>
+
+      <!-- Play / Campaign & Bosses -->
+      <div id="tab-play" class="tab active">
+        <div class="card campaign-card" style="margin-bottom:18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+              <h2 id="campaignTitle">🚀 Universe Campaign: Stage 1</h2>
+              <p class="muted" id="campaignSub">Defeat each boss in order to conquer the Exploded Universe!</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="gold" id="campaignBtn">▶ Play Next Stage</button>
+              <button id="pvp1Btn">🥊 1v1 PvP</button>
+              <button id="pvp2Btn">⚔️ 2v2 PvP</button>
+              <button class="sec" id="upgBtn">🗡️ Upgrade Weapon</button>
+            </div>
+          </div>
+        </div>
+        <h2>All Universe Bosses</h2>
+        <div class="grid" id="bossGrid"></div>
+      </div>
+
+      <!-- Pets -->
+      <div id="tab-pets" class="tab">
+        <h2>Your Pets (Equip up to 3, or Fuse 3×)</h2>
+        <div class="grid" id="petGrid"></div>
+      </div>
+
+      <!-- Shop -->
+      <div id="tab-shop" class="tab">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2>Pet Shop & Mystery Egg</h2>
+          <button class="gold" id="eggBtn">🥚 Hatch Mystery Egg (300 🪙)</button>
+        </div>
+        <div class="grid" id="shopGrid"></div>
+      </div>
+
+      <!-- Bank & Quests -->
+      <div id="tab-bank" class="tab">
+        <h2>Daily Rewards, Wheel & Bank</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>🎁 Daily Reward</h3>
+            <p class="muted" id="streakTxt">Streak: 0</p>
+            <button id="dailyBtn">Claim Daily</button>
+          </div>
+          <div class="card">
+            <h3>🎡 Daily Spin Wheel</h3>
+            <p class="muted">Win coins, drapkins, or rare pets</p>
+            <button class="gold" id="wheelBtn">Spin Wheel</button>
+          </div>
+          <div class="card">
+            <h3>🎃 Convert Coins → Drapkins</h3>
+            <p class="muted">10 Coins = 1 Drapkin</p>
+            <div style="display:flex; gap:6px;">
+              <input id="convAmt" type="number" min="1" value="10" style="width:100px;" />
+              <button id="convBtn">Convert</button>
+            </div>
+          </div>
+        </div>
+        <h2 style="margin-top:20px;">Daily Quests</h2>
+        <div class="grid" id="questGrid"></div>
+      </div>
+
+      <!-- Friends -->
+      <div id="tab-friends" class="tab">
+        <h2>Friends, Online Players & Voice Status</h2>
+        <div style="display:flex; gap:8px; margin:10px 0;">
+          <input id="friendInput" placeholder="Username to add..." />
+          <button id="friendAddBtn">Add Friend</button>
+        </div>
+        <div class="grid">
+          <div class="card"><h3>Pending Requests</h3><div id="pendingList" class="muted">None</div></div>
+          <div class="card"><h3>Your Friends</h3><div id="friendList" class="muted">None</div></div>
+          <div class="card"><h3>Online Now</h3><div id="onlineList" class="muted">Loading...</div></div>
+        </div>
+      </div>
+
+      <!-- Chat -->
+      <div id="tab-chat" class="tab">
+        <h2>Global Chat</h2>
+        <div id="chatLog"></div>
+        <div style="display:flex; gap:8px;">
+          <input id="chatInput" style="flex:1;" placeholder="Say something..." maxlength="200" />
+          <button id="chatSendBtn">Send</button>
+        </div>
+      </div>
+
+      <!-- Ranks -->
+      <div id="tab-ranks" class="tab">
+        <h2>Leaderboard</h2>
+        <div class="grid" id="rankGrid"></div>
+      </div>
+
+      <!-- Admin -->
+      <div id="tab-admin" class="tab">
+        <h2>🛡️ Admin Console & Live Poll Launcher</h2>
+        <div class="grid" style="margin-bottom:14px;">
+          <div class="card">
+            <h3>📊 Summon Live Player Poll</h3>
+            <input id="pollQInput" placeholder="Poll question (e.g. Spawn Boss Event?)" />
+            <input id="pollOptsInput" placeholder="Options separated by | (e.g. Yes | No | 2x Coins)" />
+            <div style="display:flex; gap:8px;">
+              <button class="gold" id="launchPollBtn">Launch Poll</button>
+              <button class="danger" id="closePollBtn">End Poll</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>⚡ Quick Admin Powers</h3>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="gold" id="unlockAllBtn">Unlock All Pets & Items</button>
+              <button class="sec" id="godToggleBtn">Toggle God Mode</button>
+              <button class="sec" id="oneHitToggleBtn">Toggle 1-Hit Kill</button>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; margin:10px 0;">
+          <input id="cmdInput" style="flex:1;" placeholder="Admin command (help, poll Q | A | B, unlockall, motd, coins)..." />
+          <button id="cmdRunBtn">Run</button>
+        </div>
+        <pre id="cmdOut" style="background:#111827; padding:12px; border-radius:10px; min-height:120px; white-space:pre-wrap; font-size:0.85rem;"></pre>
+      </div>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="voiceAudios" style="display:none;"></div>
+
+  <script>
+    let ws = null;
+    let me = null;
+    let gameData = {};
+    let room = null;
+    let targetId = null;
+    let currentPoll = null;
+
+    /* ==================== PROCEDURAL SYNTH MUSIC & SFX ==================== */
+    let audioCtx = null;
+    let musicOn = false;
+    let musicTimer = null;
+    let stepIdx = 0;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, dur, type, vol, delay) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime + (delay || 0);
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol || 0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+
+    function playSfx(kind) {
+      if (!musicOn) return;
+      ensureAudio();
+      if (kind === 'hit') {
+        playTone(180, 0.12, 'sawtooth', 0.09, 0);
+        playTone(95, 0.16, 'square', 0.07, 0.03);
+      } else if (kind === 'skill') {
+        playTone(440, 0.12, 'sine', 0.08, 0);
+        playTone(660, 0.18, 'triangle', 0.08, 0.06);
+        playTone(880, 0.24, 'sine', 0.07, 0.12);
+      } else if (kind === 'win') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.28, 'triangle', 0.09, i * 0.11));
+      }
+    }
+
+    function toggleMusic() {
+      ensureAudio();
+      musicOn = !musicOn;
+      const btn = document.getElementById('musicBtn');
+      btn.textContent = musicOn ? '🎵 Music: ON' : '🎵 Music: OFF';
+      btn.className = musicOn ? 'gold' : 'sec';
+      if (musicOn && !musicTimer) {
+        const lobbyNotes = [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 392.00];
+        const battleNotes = [146.83, 146.83, 174.61, 196.00, 146.83, 220.00, 196.00, 174.61];
+        musicTimer = setInterval(() => {
+          if (!musicOn) return;
+          const seq = room && !room.over ? battleNotes : lobbyNotes;
+          const f = seq[stepIdx % seq.length];
+          playTone(f, 0.26, room && !room.over ? 'sawtooth' : 'triangle', 0.045, 0);
+          if (stepIdx % 4 === 0) playTone(f * 0.5, 0.35, 'sine', 0.05, 0);
+          stepIdx++;
+        }, 280);
+      } else if (!musicOn && musicTimer) {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+    }
+
+    /* ==================== WEBRTC VOICE CHAT ==================== */
+    let localStream = null;
+    const peers = new Map();
+    const rtcCfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+    async function toggleVoice() {
+      const btn = document.getElementById('voiceBtn');
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        for (const pc of peers.values()) pc.close();
+        peers.clear();
+        document.getElementById('voiceAudios').innerHTML = '';
+        send({ t: 'voice_leave' });
+        btn.textContent = '🎙️ Join Voice';
+        btn.className = 'sec';
+        addToast('🎙️ Left voice chat');
+        return;
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        send({ t: 'voice_join' });
+        btn.textContent = '🎙️ Voice Live (Click to Leave)';
+        btn.className = 'voice-on';
+        addToast('🎙️ Connected to Voice Chat! Other players in voice can hear you.');
+      } catch (err) {
+        addToast('🎙️ Microphone permission denied or unavailable.');
+      }
+    }
+
+    function getPeer(peerName) {
+      let pc = peers.get(peerName);
+      if (pc) return pc;
+      pc = new RTCPeerConnection(rtcCfg);
+      peers.set(peerName, pc);
+      if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      }
+      pc.onicecandidate = e => {
+        if (e.candidate) send({ t: 'voice_sig', to: peerName, data: { cand: e.candidate } });
+      };
+      pc.ontrack = e => {
+        let aud = document.getElementById('va_' + peerName);
+        if (!aud) {
+          aud = document.createElement('audio');
+          aud.id = 'va_' + peerName;
+          aud.autoplay = true;
+          document.getElementById('voiceAudios').appendChild(aud);
+        }
+        aud.srcObject = e.streams[0];
+      };
+      return pc;
+    }
+
+    async function handleVoiceJoin(peerName) {
+      if (!localStream || !me || peerName === me.name) return;
+      const pc = getPeer(peerName);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      send({ t: 'voice_sig', to: peerName, data: { sdp: pc.localDescription } });
+    }
+
+    async function handleVoiceSig(from, data) {
+      if (!localStream) return;
+      const pc = getPeer(from);
+      if (data.sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        if (data.sdp.type === 'offer') {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          send({ t: 'voice_sig', to: from, data: { sdp: pc.localDescription } });
+        }
+      } else if (data.cand) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(data.cand)); } catch (_) {}
+      }
+    }
+
+    /* ==================== 60FPS CANVAS BATTLE GRAPHICS ==================== */
+    const canvas = document.getElementById('arenaCanvas');
+    const ctx = canvas.getContext('2d');
+    const stars = Array.from({ length: 55 }, () => ({
+      x: Math.random() * 960,
+      y: Math.random() * 260,
+      r: 0.8 + Math.random() * 1.8,
+      s: 0.3 + Math.random() * 1.1
+    }));
+    const floaters = [];
+    const beams = [];
+    let shake = 0;
+
+    function spawnFx(fx) {
+      if (!fx) return;
+      shake = 10;
+      if (fx.type === 'enemy_hit') playSfx('hit');
+      else if (fx.type === 'attack') playSfx('hit');
+      else playSfx('skill');
+
+      const fromRight = fx.type === 'enemy_hit';
+      const x = fromRight ? 230 : 720;
+      const y = 110 + (Math.random() * 30 - 15);
+      beams.push({
+        x1: fromRight ? 720 : 230,
+        y1: 130,
+        x2: x,
+        y2: 130,
+        color: fromRight ? '#ef4444' : (fx.type === 'meteor' ? '#f59e0b' : '#38bdf8'),
+        life: 1.0
+      });
+      if (fx.val !== undefined) {
+        floaters.push({
+          x,
+          y,
+          text: fx.val === 0 ? 'BLOCKED!' : `-${fx.val}`,
+          color: fx.val === 0 ? '#60a5fa' : (fromRight ? '#f87171' : '#facc15'),
+          life: 1.0
+        });
+      }
+    }
+
+    function drawArena() {
+      requestAnimationFrame(drawArena);
+      if (!room || document.getElementById('battleView').style.display === 'none') return;
+
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        shake *= 0.84;
+        if (shake < 0.4) shake = 0;
+      }
+
+      // Cosmic Gradient Sky
+      const grad = ctx.createLinearGradient(0, 0, 960, 260);
+      grad.addColorStop(0, '#070b19');
+      grad.addColorStop(0.5, '#111836');
+      grad.addColorStop(1, '#1e0b24');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 960, 260);
+
+      // Moving Stars
+      ctx.fillStyle = '#e2e8f0';
+      for (const st of stars) {
+        st.x -= st.s;
+        if (st.x < 0) st.x = 960;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Arena Ground Platform
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(230, 195, 110, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(720, 195, 125, 25, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const t = Date.now() / 350;
+      const allies = (room.units || []).filter(u => u.team === 1);
+      const enemies = (room.units || []).filter(u => u.team === 2);
+
+      allies.forEach((u, idx) => {
+        const bob = Math.sin(t + idx) * 6;
+        const ux = 210 - idx * 55;
+        const uy = 145 + bob;
+        ctx.font = '54px serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(u.e || '🧙', ux, uy);
+        if (u.shield > 0) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(ux, uy - 18, 42, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        (u.pets || []).forEach((pe, pi) => {
+          ctx.font = '24px serif';
+          ctx.fillText(pe, ux - 48 + pi * 32, uy + 32 + Math.cos(t * 1.4 + pi) * 4);
+        });
+      });
+
+      enemies.forEach((u, idx) => {
+        const bob = Math.cos(t + idx) * 7;
+        const ux = 720 + idx * 60;
+        const uy = 148 + bob;
+        ctx.font = u.boss ? '74px serif' : '54px serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(u.e || '👾', ux, uy);
+        if (u.stun > 0) {
+          ctx.font = '20px sans-serif';
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillText('❄️ STUNNED', ux, uy - 58);
+        }
+      });
+
+      // Projectile Beams
+      for (let i = beams.length - 1; i >= 0; i--) {
+        const b = beams[i];
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 6 * b.life;
+        ctx.globalAlpha = b.life;
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+        b.life -= 0.08;
+        if (b.life <= 0) beams.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+
+      // Floating Damage Numbers
+      for (let i = floaters.length - 1; i >= 0; i--) {
+        const f = floaters[i];
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillStyle = f.color;
+        ctx.globalAlpha = f.life;
+        ctx.fillText(f.text, f.x, f.y);
+        f.y -= 1.2;
+        f.life -= 0.025;
+        if (f.life <= 0) floaters.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+    requestAnimationFrame(drawArena);
+
+    /* ==================== NETWORK & UI ==================== */
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(proto + location.host);
+      ws.onopen = () => {
+        const tok = localStorage.getItem('eu_tok');
+        if (tok) send({ t: 'resume', tok });
+      };
+      ws.onmessage = e => {
+        try { handle(JSON.parse(e.data)); } catch (_) {}
+      };
+      ws.onclose = () => { setTimeout(connect, 1500); };
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    }
+
+    function auth(type) {
+      document.getElementById('authErr').textContent = '';
+      send({
+        t: type,
+        name: document.getElementById('uName').value,
+        pass: document.getElementById('uPass').value
+      });
+    }
+
+    function logout() {
+      localStorage.removeItem('eu_tok');
+      send({ t: 'logout' });
+      location.reload();
+    }
+
+    function addToast(text) {
+      const box = document.getElementById('toasts');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = text;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('#navTabs button').forEach(b => b.classList.remove('active'));
+      const panel = document.getElementById('tab-' + name);
+      if (panel) panel.classList.add('active');
+      if (btn) btn.classList.add('active');
+      send({ t: 'where', tab: name });
+      if (name === 'ranks') send({ t: 'ranks' });
+    }
+
+    function renderPoll() {
+      const box = document.getElementById('pollBanner');
+      if (!currentPoll) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      document.getElementById('pollQuestion').textContent = '📊 ' + currentPoll.question;
+      document.getElementById('pollMeta').textContent = `By ${currentPoll.by} • ${currentPoll.total} vote(s)`;
+      const total = Math.max(1, currentPoll.total);
+      document.getElementById('pollOptions').innerHTML = currentPoll.options.map((opt, idx) => {
+        const cnt = currentPoll.counts[idx] || 0;
+        const pct = currentPoll.total ? Math.round((cnt / total) * 100) : 0;
+        return `
+          <div class="poll-opt" data-vote-opt="${idx}">
+            <div class="poll-bar" style="width:${pct}%"></div>
+            <span>${esc(opt)}</span>
+            <span>${cnt} (${pct}%)</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function handle(m) {
+      if (!m || typeof m.t !== 'string') return;
+      if (m.t === 'err' && !m.silent) {
+        document.getElementById('authErr').textContent = m.text;
+      } else if (m.t === 'welcome') {
+        localStorage.setItem('eu_tok', m.tok);
+        gameData = m;
+        me = m.me;
+        currentPoll = m.poll || null;
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('app').style.display = 'flex';
+        document.getElementById('adminTabBtn').style.display = me.admin ? 'inline-block' : 'none';
+        renderPoll();
+        renderAll();
+      } else if (m.t === 'me') {
+        me = m.me;
+        document.getElementById('adminTabBtn').style.display = me.admin ? 'inline-block' : 'none';
+        renderAll();
+      } else if (m.t === 'poll') {
+        currentPoll = m.poll;
+        renderPoll();
+      } else if (m.t === 'toast') {
+        addToast(m.text);
+      } else if (m.t === 'bc') {
+        addToast('📢 [' + m.from + '] ' + m.text);
+      } else if (m.t === 'chat') {
+        const log = document.getElementById('chatLog');
+        const div = document.createElement('div');
+        div.innerHTML = `<strong>[${esc(m.title || 'Player')}] ${esc(m.from)}:</strong> ${esc(m.text)}`;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      } else if (m.t === 'online') {
+        document.getElementById('onlineList').innerHTML =
+          (m.list || []).map(u => `${esc(u.name)} ${u.voice ? '🎙️' : ''} (${esc(u.where)})`).join('<br>') || 'None';
+      } else if (m.t === 'ranks') {
+        document.getElementById('rankGrid').innerHTML = (m.list || []).map((u, idx) =>
+          `<div class="card"><h3>#${idx + 1} ${esc(u.name)}</h3><div class="muted">Lv.${u.level} • Kills: ${u.kills} • Wins: ${u.wins}</div></div>`
+        ).join('');
+      } else if (m.t === 'state' || m.t === 'room') {
+        room = m.room || m;
+        document.getElementById('nextStageBtn').style.display = 'none';
+        if (m.fx) spawnFx(m.fx);
+        renderBattle();
+      } else if (m.t === 'left' || m.t === 'over') {
+        if (m.win) playSfx('win');
+        if (m.msg) addToast(m.msg);
+        if (m.win && m.nextStage !== null && m.nextStage !== undefined) {
+          document.getElementById('nextStageBtn').style.display = 'inline-block';
+        } else {
+          room = null;
+          document.getElementById('battleView').style.display = 'none';
+        }
+      } else if (m.t === 'clog') {
+        document.getElementById('cmdOut').textContent = m.text;
+      } else if (m.t === 'voice_join') {
+        handleVoiceJoin(m.name);
+      } else if (m.t === 'voice_leave') {
+        const pc = peers.get(m.name);
+        if (pc) { pc.close(); peers.delete(m.name); }
+        const aud = document.getElementById('va_' + m.name);
+        if (aud) aud.remove();
+      } else if (m.t === 'voice_sig') {
+        handleVoiceSig(m.from, m.data);
+      } else if (m.t === 'kicked') {
+        alert(m.reason || 'Disconnected');
+        logout();
+      }
+    }
+
+    function renderAll() {
+      if (!me) return;
+      document.getElementById('topStats').innerHTML = `
+        <span class="stat-pill">🧙 <strong>${esc(me.name)}</strong> (${esc(me.title)})</span>
+        <span class="stat-pill">⭐ Lv.${me.level} (${me.xp}/${me.need})</span>
+        <span class="stat-pill">🪙 ${me.coins.toLocaleString()}</span>
+        <span class="stat-pill">🎃 ${me.drapkins.toLocaleString()}</span>
+        <span class="stat-pill">⚔️ Dmg: ${me.wdmg} | 🐾 Pet: ${me.pp}</span>
+      `;
+      const st = me.stage || 0;
+      const stBoss = (gameData.BOSSES || [])[st];
+      if (stBoss) {
+        document.getElementById('campaignTitle').textContent = `🚀 Universe Campaign — Stage ${st + 1} / ${gameData.BOSSES.length}: ${stBoss.e} ${stBoss.n}`;
+        document.getElementById('campaignSub').textContent = `${stBoss.sub} • HP: ${stBoss.hp.toLocaleString()} • Reward: ${stBoss.coin.toLocaleString()} 🪙`;
+      }
+      document.getElementById('upgBtn').textContent = `🗡️ Upgrade Weapon +${me.weapon + 1} (${me.upg.toLocaleString()} 🪙)`;
+      document.getElementById('streakTxt').textContent = `Current Streak: ${me.streak} day(s)`;
+
+      document.getElementById('bossGrid').innerHTML = (gameData.BOSSES || []).map((b, i) => `
+        <div class="card">
+          <div>
+            <h3>${esc(b.e)} ${esc(b.n)}</h3>
+            <div class="muted">${esc(b.sub || '')}</div>
+            <div class="muted">HP: ${b.hp.toLocaleString()} • DMG: ${b.dmg.toLocaleString()}</div>
+            <div class="muted">Reward: ${b.coin.toLocaleString()} 🪙, ${b.xp.toLocaleString()} XP</div>
+          </div>
+          <button data-action="boss" data-idx="${i}">⚔️ Fight Boss</button>
+        </div>
+      `).join('');
+
+      const owned = Object.entries(me.pets || {});
+      document.getElementById('petGrid').innerHTML = owned.length ? owned.map(([id, count]) => {
+        const p = (gameData.PETS || []).find(x => x.id === id) || { n: id, e: '🐾', tier: '?', p: 0 };
+        const eq = (me.equip || []).includes(id);
+        return `
+          <div class="card">
+            <div>
+              <h3>${esc(p.e)} ${esc(p.n)} (×${count})</h3>
+              <div class="muted">${esc(p.tier)} • Power: +${p.p.toLocaleString()}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="${eq ? 'gold' : 'sec'}" data-action="equip" data-id="${esc(id)}">${eq ? 'Equipped' : 'Equip'}</button>
+              ${count >= 3 ? `<button data-action="fuse" data-id="${esc(id)}">🔮 Fuse 3×</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') : '<p class="muted">No pets yet. Buy one in the Shop or hatch an egg!</p>';
+
+      document.getElementById('shopGrid').innerHTML = (gameData.PETS || []).filter(p => p.cur !== 'x').map(p => {
+        const pr = Math.max(1, Math.ceil(p.price * (me.shopM || 1)));
+        const curIcon = p.cur === 'd' ? '🎃' : '🪙';
+        return `
+          <div class="card">
+            <div>
+              <h3>${esc(p.e)} ${esc(p.n)}</h3>
+              <div class="muted">${esc(p.tier)} • Power: +${p.p.toLocaleString()}</div>
+            </div>
+            <button data-action="buy" data-id="${esc(p.id)}">Buy (${pr.toLocaleString()} ${curIcon})</button>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('questGrid').innerHTML = (gameData.QUESTS || []).map((q, i) => {
+        const prog = (me.q && me.q[q.k]) || 0;
+        const claimed = Boolean(me.q && me.q.claimed && me.q.claimed[i]);
+        const done = prog >= q.n;
+        return `
+          <div class="card">
+            <div>
+              <h3>${esc(q.txt)}</h3>
+              <div class="muted">Progress: ${Math.min(prog, q.n)} / ${q.n}</div>
+              <div class="muted">Reward: ${q.coins} 🪙 ${q.drap ? '+ ' + q.drap + ' 🎃' : ''}</div>
+            </div>
+            <button ${(!done || claimed) ? 'disabled' : ''} data-action="qclaim" data-idx="${i}">${claimed ? 'Claimed' : done ? 'Claim' : 'In Progress'}</button>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('pendingList').innerHTML = (me.pending || []).map(n =>
+        `${esc(n)} <button data-action="facc" data-name="${esc(n)}">✓</button> <button class="danger" data-action="fdec" data-name="${esc(n)}">✕</button>`
+      ).join('<br>') || 'None';
+      document.getElementById('friendList').innerHTML = (me.friends || []).map(n =>
+        `${esc(n)} <button class="danger" data-action="funf" data-name="${esc(n)}">Remove</button>`
+      ).join('<br>') || 'None';
+    }
+
+    function renderBattle() {
+      if (!room || !room.units) return;
+      const view = document.getElementById('battleView');
+      view.style.display = 'block';
+      document.getElementById('roomTitle').textContent = room.title || 'Battle';
+      const myUnit = room.units.find(u => u.id === 'u:' + me.name.toLowerCase());
+      const enemies = room.units.filter(u => myUnit && u.team !== myUnit.team && u.hp > 0);
+      if (!targetId || !enemies.some(e => e.id === targetId)) {
+        targetId = enemies[0] ? enemies[0].id : null;
+      }
+      document.getElementById('unitList').innerHTML = room.units.map(u => {
+        const pct = Math.max(0, Math.min(100, Math.round((u.hp / u.max) * 100)));
+        const isEnemy = myUnit && u.team !== myUnit.team;
+        const isTarget = u.id === targetId && isEnemy;
+        return `
+          <div class="unit ${isTarget ? 'target' : ''}" data-unit-id="${esc(u.id)}">
+            <div><strong>${esc(u.e)} ${esc(u.name)}</strong> ${isEnemy ? '🎯' : '🛡️'}</div>
+            <div class="muted">HP: ${Math.max(0, Math.round(u.hp)).toLocaleString()} / ${u.max.toLocaleString()}</div>
+            <div class="hp-bar"><div class="hp-fill ${isEnemy ? 'enemy' : ''}" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('skillBar').innerHTML = (gameData.SKILLS || []).filter(s => (me.sk || []).includes(s.id)).map(s => `
+        <button class="sec" data-action="skill" data-id="${esc(s.id)}">${esc(s.e)} ${esc(s.n)}</button>
+      `).join('');
+    }
+
+    function sendChat() {
+      const inp = document.getElementById('chatInput');
+      if (!inp.value.trim()) return;
+      send({ t: 'chat', text: inp.value });
+      inp.value = '';
+    }
+
+    function runCmd() {
+      const inp = document.getElementById('cmdInput');
+      if (!inp.value.trim()) return;
+      send({ t: 'cmd', line: inp.value });
+      inp.value = '';
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    /* Static Listeners */
+    document.getElementById('loginBtn').addEventListener('click', () => auth('login'));
+    document.getElementById('regBtn').addEventListener('click', () => auth('register'));
+    document.getElementById('logoutBtn').addEventListener('click', logout);
+    document.getElementById('musicBtn').addEventListener('click', toggleMusic);
+    document.getElementById('voiceBtn').addEventListener('click', toggleVoice);
+    document.getElementById('leaveBtn').addEventListener('click', () => send({ t: 'leave' }));
+    document.getElementById('nextStageBtn').addEventListener('click', () => {
+      document.getElementById('nextStageBtn').style.display = 'none';
+      send({ t: 'queue', k: 'campaign' });
+    });
+    document.getElementById('attackBtn').addEventListener('click', () => send({ t: 'act', a: 'attack', target: targetId }));
+    document.getElementById('campaignBtn').addEventListener('click', () => send({ t: 'queue', k: 'campaign' }));
+    document.getElementById('pvp1Btn').addEventListener('click', () => send({ t: 'queue', k: 'pvp1' }));
+    document.getElementById('pvp2Btn').addEventListener('click', () => send({ t: 'queue', k: 'pvp2' }));
+    document.getElementById('upgBtn').addEventListener('click', () => send({ t: 'upg' }));
+    document.getElementById('eggBtn').addEventListener('click', () => send({ t: 'egg' }));
+    document.getElementById('dailyBtn').addEventListener('click', () => send({ t: 'daily' }));
+    document.getElementById('wheelBtn').addEventListener('click', () => send({ t: 'wheel' }));
+    document.getElementById('convBtn').addEventListener('click', () => send({ t: 'convert', n: Number(document.getElementById('convAmt').value) }));
+    document.getElementById('friendAddBtn').addEventListener('click', () => send({ t: 'fadd', name: document.getElementById('friendInput').value }));
+    document.getElementById('chatSendBtn').addEventListener('click', sendChat);
+    document.getElementById('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+    document.getElementById('cmdRunBtn').addEventListener('click', runCmd);
+    document.getElementById('cmdInput').addEventListener('keydown', e => { if (e.key === 'Enter') runCmd(); });
+
+    /* Admin Quick Buttons */
+    document.getElementById('launchPollBtn').addEventListener('click', () => {
+      const q = document.getElementById('pollQInput').value.trim();
+      const opts = document.getElementById('pollOptsInput').value.trim();
+      if (!q || !opts) return addToast('Enter a question and options separated by |');
+      send({ t: 'cmd', line: `poll ${q} | ${opts}` });
+    });
+    document.getElementById('closePollBtn').addEventListener('click', () => send({ t: 'cmd', line: 'endpoll' }));
+    document.getElementById('unlockAllBtn').addEventListener('click', () => send({ t: 'cmd', line: 'unlockall' }));
+    document.getElementById('godToggleBtn').addEventListener('click', () => send({ t: 'cmd', line: 'god' }));
+    document.getElementById('oneHitToggleBtn').addEventListener('click', () => send({ t: 'cmd', line: 'onehit' }));
+
+    document.getElementById('navTabs').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-tab]');
+      if (btn) showTab(btn.dataset.tab, btn);
+    });
+
+    document.addEventListener('click', e => {
+      const voteEl = e.target.closest('[data-vote-opt]');
+      if (voteEl) {
+        send({ t: 'vote', opt: Number(voteEl.dataset.voteOpt) });
+        return;
+      }
+      const unitCard = e.target.closest('.unit[data-unit-id]');
+      if (unitCard) {
+        targetId = unitCard.dataset.unitId;
+        renderBattle();
+        return;
+      }
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      if (action === 'boss') send({ t: 'queue', k: 'boss', i: Number(btn.dataset.idx) });
+      else if (action === 'equip') send({ t: 'equip', id: btn.dataset.id });
+      else if (action === 'fuse') send({ t: 'fuse', id: btn.dataset.id });
+      else if (action === 'buy') send({ t: 'buy', id: btn.dataset.id });
+      else if (action === 'qclaim') send({ t: 'qclaim', i: Number(btn.dataset.idx) });
+      else if (action === 'facc') send({ t: 'facc', name: btn.dataset.name });
+      else if (action === 'fdec') send({ t: 'fdec', name: btn.dataset.name });
+      else if (action === 'funf') send({ t: 'funf', name: btn.dataset.name });
+      else if (action === 'skill') send({ t: 'act', a: 'skill', s: btn.dataset.id });
+    });
+
+    connect();
+  </script>
+</body>
+</html>
