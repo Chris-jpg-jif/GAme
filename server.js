@@ -1699,7 +1699,7 @@ const H = {
     if (find(name)) return c.send({ t: 'err', text: 'That username is taken' });
     const rl = regLog.get(c.ip) || [];
     const fresh = rl.filter(t => Date.now() - t < 3600000);
-    if (fresh.length >= 6) return c.send({ t: 'err', text: 'Too many accounts from this network. Try later.' });
+    if (fresh.length >= 6 && !c.local) return c.send({ t: 'err', text: 'Too many accounts from this network. Try later.' });
     const reserved = key(name) === OWNER;
     if (reserved && !codeOK(m.code)) {
       ipFail(c.ip);
