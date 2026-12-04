@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v5 — by Chris and Adam
+  EXPLODED UNIVERSE v6 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, DATA_FILE
@@ -674,10 +674,14 @@ function titleOf(u) {
   return 'Space Cadet';
 }
 function price(p) { return Math.max(1, Math.ceil(p.price * evMult('shop'))); }
+/* level shown in the online list (trade screen needs it fresh) — one broadcast per burst of level changes */
+let lvT = null;
+function lvlDirty() { if (lvT) return; lvT = setTimeout(() => { lvT = null; broadcastOnline(); }, 700); }
 function addXp(u, n) {
   u.xp += n;
   let g = 0;
   while (u.xp >= needXp(u.level) && u.level < 999) { u.xp -= needXp(u.level); u.level += 1; u.sp += 1; g += 1; }
+  if (g) lvlDirty();
   return g;
 }
 function traitVal(u, p) { return p.tv * (u.sh && u.sh[p.id] ? 1.5 : 1) * (1 + 0.03 * Math.min(9, (u.pets[p.id] || 1) - 1)); }
@@ -715,7 +719,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [] };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false };
 
 function ensureUser(u) {
   const defaults = {
@@ -780,6 +784,8 @@ try {
     DB.news = typeof raw.news === 'string' ? raw.news : '';
     DB.tokens = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : {};
     DB.feedback = Array.isArray(raw.feedback) ? raw.feedback.filter(f => f && typeof f.text === 'string' && Array.isArray(f.votes)) : [];
+    DB.trades = Array.isArray(raw.trades) ? raw.trades.filter(x => x && typeof x.a === 'string' && typeof x.b === 'string').slice(-300) : [];
+    DB.tradeOff = Boolean(raw.tradeOff);
   }
 } catch (err) {
   console.warn('Starting with fresh data store:', err.message);
@@ -865,8 +871,10 @@ function checkAch(u) {
   return got;
 }
 function editUser(u, fn) {
+  const lv0 = u.level;
   fn(u);
   clampUser(u);
+  if (u.level !== lv0) lvlDirty();
   const got = checkAch(u);
   clampUser(u);
   saveSoon();
@@ -1046,6 +1054,7 @@ class Conn {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.pingTimer);
+    if (this.user) tradeDrop(this, `${this.user.name} left the game.`);
     leaveAll(this);
     if (this.user) {
       this.user.lastSeen = Date.now();
@@ -1138,6 +1147,7 @@ function login(c, u) {
     tok
   });
   c.send({ t: 'online', list: onlineList() });
+  c.send({ t: 'summons', list: summonsFor(c) });
   c.send({ t: 'chathist', list: chatHist.slice(-40) });
   broadcastOnline();
   if (DB.motd) c.send({ t: 'bc', text: DB.motd, from: 'MOTD' });
@@ -1510,6 +1520,7 @@ function placeAll(r) {
   });
 }
 function startRoom(mode, conns, o) {
+  for (const cn of conns) if (cn && cn.user) tradeDrop(cn, `${cn.user.name} was pulled into a battle — trade cancelled.`);
   o = o || {};
   const r = baseRoom(mode, o.title || '', { diff: o.diff || 0, mods: o.mods || [], bossIdx: o.bossIdx || 0, rushList: o.rushList || null, gal: o.gal || null, base: o.base != null ? o.base : null });
   r.floor = (mode === 'tower' || mode === 'rush') ? (mode === 'tower' ? 1 : 0) : 0;
@@ -2541,10 +2552,11 @@ const H = {
 
   ping(c) { c.send({ t: 'pong' }); },
   where(c, m) {
-    if (['play', 'pets', 'shop', 'gear', 'quests', 'friends', 'chat', 'ranks', 'admin', 'settings'].includes(m.tab)) c.where = m.tab;
+    if (['play', 'pets', 'shop', 'gear', 'quests', 'friends', 'chat', 'ranks', 'admin', 'settings', 'trade'].includes(m.tab)) c.where = m.tab;
   },
 
   logout(c) {
+    if (c.user) tradeDrop(c, `${c.user.name} logged out.`);
     leaveAll(c);
     if (c.user) {
       const k = key(c.user.name);
@@ -3596,29 +3608,323 @@ function launchBoss(group, b, d) {
   startRoom(group.length > 1 ? 'coop' : 'boss', group, { bossIdx: b.idx, diff: d, mods: rollMods(DIFF[d].mut) });
   for (const cn of group) toast(cn, `😈 An admin summoned ${b.e} ${b.n}!`, 'ach');
 }
-function summonBoss(c, b, spec, diffArg) {
-  const conns = targetConns(c, spec);
-  if (!conns.length) return 'Nobody to fight it. Use: me, all, or an online player name (name1,name2 for a team).';
-  const d = num(diffArg, 0, 0, 2);
-  const pool = isAll(spec) ? shuf(conns) : conns, size = isAll(spec) ? 3 : 4;
-  let fights = 0;
-  for (let i = 0; i < pool.length; i += size) { launchBoss(pool.slice(i, i + size), b, d); fights += 1; }
-  if (isAll(spec)) all({ t: 'announce', text: `😈 ADMIN ABUSE: ${b.e} ${b.n} has been unleashed!`, from: c.user.name, sec: 6, style: 'red' });
-  return `Summoned ${b.e} ${b.n} (${DIFF[d].n}) for ${conns.length} player(s) in ${fights} fight(s).`;
+/* ---- v6: SUMMONED BOSS CARDS. An admin summon shows up on the FRONT PAGE (PLAY tab) of the players it is for, with a FIGHT button.
+   Friends who press FIGHT within a few seconds are pulled into the same co-op raid. Cards expire (default 10 min) or can be removed with "endsummon". ---- */
+const summons = new Map();
+let summonSeq = 0;
+const SUMMON_MIN = 10, SUMMON_LOBBY_MS = 6000;
+const summonVisible = (s, c) => Boolean(c && c.user && (s.aud === 'all' || s.aud.has(key(c.user.name))));
+function summonView(s, c) {
+  const L = s.lobby;
+  return { id: s.id, boss: s.b.id, n: s.b.n, e: s.b.e, sub: s.b.sub, d: s.d, by: s.by, left: Math.max(0, s.until - Date.now()), max: s.max, fights: s.fights, aud: s.aud === 'all' ? 0 : s.aud.size, hm: s.b.hm, dm: s.b.dm, bounty: s.b.bounty, vamp: s.b.vamp ? 1 : 0, enrage: s.b.enrage ? 1 : 0, lobby: L ? { n: L.list.length, left: Math.max(0, L.until - Date.now()), mine: L.list.includes(c) } : null };
 }
-for (const b of ABOSS) def('summon_' + b.id, `summon_${b.id} [me|all|name,name2] [diff 0-2]   (${b.e} ${b.n})`, 'Admin Bosses', (c, a) => summonBoss(c, b, a[0], a[1]));
-def('summon_random', 'summon_random [me|all|name,..] [diff 0-2]', 'Admin Bosses', (c, a) => summonBoss(c, pick(ABOSS), a[0], a[1]));
-def('summon_chaos', 'summon_chaos [diff 0-2]   (every online player gets their OWN random admin boss)', 'Admin Bosses', (c, a) => {
-  const d = num(a[0], 0, 0, 2); const conns = onlineConns();
-  for (const cn of conns) launchBoss([cn], pick(ABOSS), d);
+const summonsFor = c => [...summons.values()].filter(s => summonVisible(s, c)).map(s => summonView(s, c));
+function pushSummons() { for (const c of onlineConns()) c.send({ t: 'summons', list: summonsFor(c) }); }
+function postSummon(by, b, aud, d, mins, max, quiet) {
+  const s = { id: ++summonSeq, b, d, by: by.user.name, t0: Date.now(), until: Date.now() + mins * 60000, aud, max: max || 4, lobby: null, fights: 0 };
+  summons.set(s.id, s);
+  if (!quiet) pushSummons();
+  return s;
+}
+function endSummon(s, quiet) {
+  if (s.lobby) { clearTimeout(s.lobby.timer); s.lobby = null; }
+  summons.delete(s.id);
+  if (!quiet) pushSummons();
+}
+function runSummonLobby(s) {
+  const L = s.lobby; if (!L) return;
+  clearTimeout(L.timer); s.lobby = null;
+  const grp = L.list.filter(cn => cn.user && !cn.closed && !cn.room && online.get(key(cn.user.name)) === cn);
+  if (grp.length) {
+    s.fights += 1;
+    for (const cn of grp) if (cn.queue || cn.pen || cn.spec) leaveAll(cn);
+    startRoom(grp.length > 1 ? 'coop' : 'boss', grp, { bossIdx: s.b.idx, diff: s.d, mods: rollMods(DIFF[s.d].mut) });
+    for (const cn of grp) toast(cn, `⚔️ ${s.b.e} ${s.b.n}${grp.length > 1 ? ' — raid team of ' + grp.length : ''}. Good luck!`, 'ach');
+  }
+  pushSummons();
+}
+H.summonfight = function (c, m) {
+  const s = summons.get(Number(m && m.sid));
+  if (!s || s.until < Date.now()) return toast(c, 'That boss has already left.', 'bad');
+  if (!summonVisible(s, c)) return toast(c, 'That boss was not summoned for you.', 'bad');
+  if (c.room) return toast(c, 'Finish or leave your current battle first.', 'bad');
+  let L = s.lobby;
+  if (L && L.list.includes(c)) { if (m.now) runSummonLobby(s); return; }
+  if (!L) { L = s.lobby = { list: [], until: Date.now() + SUMMON_LOBBY_MS, timer: null }; L.timer = setTimeout(() => runSummonLobby(s), SUMMON_LOBBY_MS); }
+  if (L.list.length >= s.max) return toast(c, 'That raid is full — hop in the next one.', 'bad');
+  L.list.push(c);
+  const alone = s.aud !== 'all' && s.aud.size === 1;
+  if (alone || (m.solo && L.list.length === 1) || L.list.length >= s.max) return runSummonLobby(s);
+  toast(c, `🤝 Raid lobby open — friends can still join (${Math.round(SUMMON_LOBBY_MS / 1000)}s)…`);
+  pushSummons();
+};
+setInterval(() => { const now = Date.now(); let ch = false; for (const s of [...summons.values()]) if (s.until <= now) { endSummon(s, true); ch = true; } if (ch) pushSummons(); }, 2000).unref();
+
+// summon_<id> [me|all|name,name2] [diff 0-2] [minutes] [now]
+function summonBoss(c, b, spec, rest) {
+  let sp = spec, fl = (rest || []).map(x => String(x == null ? '' : x));
+  if (['now', 'force'].includes(key(sp))) { fl.unshift(sp); sp = 'me'; }
+  const now = fl.some(x => ['now', 'force'].includes(key(x)));
+  const nums = fl.filter(x => /^\d+$/.test(x)).map(Number);
+  const d = num(nums[0], 0, 0, 2), mins = num(nums[1], SUMMON_MIN, 1, 240);
+  const conns = targetConns(c, sp);
+  if (!conns.length) return 'Nobody to fight it. Use: me, all, or an online player name (name1,name2 for a team).';
+  const every = isAll(sp);
+  if (now) { // old behaviour: throw them straight into the fight
+    const pool = every ? shuf(conns) : conns, size = every ? 3 : 4;
+    let fights = 0;
+    for (let i = 0; i < pool.length; i += size) { launchBoss(pool.slice(i, i + size), b, d); fights += 1; }
+    if (every) all({ t: 'announce', text: `😈 ADMIN ABUSE: ${b.e} ${b.n} has been unleashed!`, from: c.user.name, sec: 6, style: 'red' });
+    return `Forced ${b.e} ${b.n} (${DIFF[d].n}) onto ${conns.length} player(s) in ${fights} fight(s).`;
+  }
+  const s = postSummon(c, b, every ? 'all' : new Set(conns.map(cn => key(cn.user.name))), d, mins, 4);
+  for (const cn of conns) toast(cn, `😈 ${b.e} ${b.n} has been summoned! Press FIGHT on the front page.`, 'ach');
+  if (every) all({ t: 'announce', text: `😈 ADMIN ABUSE: ${b.e} ${b.n} has been summoned! Press FIGHT on the front page!`, from: c.user.name, sec: 7, style: 'red' });
+  return `Summoned ${b.e} ${b.n} (${DIFF[d].n}). It is on the FRONT PAGE of ${every ? 'everyone online' : conns.length + ' player(s)'} for ${mins} min (card #${s.id}). Add "now" to force the fight, or type: endsummon ${s.id}`;
+}
+for (const b of ABOSS) def('summon_' + b.id, `summon_${b.id} [me|all|name,name2] [diff 0-2] [minutes] [now]   (${b.e} ${b.n} — shows on the front page with a FIGHT button)`, 'Admin Bosses', (c, a) => summonBoss(c, b, a[0], a.slice(1)));
+def('summon_random', 'summon_random [me|all|name,..] [diff 0-2] [minutes] [now]', 'Admin Bosses', (c, a) => summonBoss(c, pick(ABOSS), a[0], a.slice(1)));
+def('summon_chaos', 'summon_chaos [diff 0-2] [now]   (every online player gets their OWN random admin boss on their front page; "now" throws them straight in)', 'Admin Bosses', (c, a) => {
+  const now = a.some(x => key(x) === 'now'); const d = num(a.find(x => /^\d+$/.test(String(x))), 0, 0, 2); const conns = onlineConns();
+  for (const cn of conns) {
+    const b = pick(ABOSS);
+    if (now) launchBoss([cn], b, d);
+    else { postSummon(c, b, new Set([key(cn.user.name)]), d, SUMMON_MIN, 1, true); toast(cn, `😈 ${b.e} ${b.n} wants a fight! Check the front page.`, 'ach'); }
+  }
+  if (!now) pushSummons();
   all({ t: 'announce', text: '😈 ADMIN ABUSE: CHAOS! Everyone gets a boss!', from: c.user.name, sec: 6, style: 'red' });
-  return `Chaos: ${conns.length} different admin boss fight(s) started.`;
+  return `Chaos: ${conns.length} different admin boss ${now ? 'fight(s) started' : 'card(s) posted'}.`;
 });
-def('summon_team', 'summon_team <name,name,...> <bossid> [diff 0-2]   (one co-op raid)', 'Admin Bosses', (c, a) => {
+def('summon_team', 'summon_team <name,name,...> <bossid> [diff 0-2] [minutes] [now]   (one co-op raid card for a team)', 'Admin Bosses', (c, a) => {
   const b = ABOSS.find(x => x.id === key(a[1]));
   if (!b) return 'Unknown admin boss. Type: abosses';
-  return summonBoss(c, b, a[0], a[2]);
+  return summonBoss(c, b, a[0], a.slice(2));
 });
+def('summons', 'summons   (list the bosses currently on players\' front pages)', 'Admin Bosses', () => {
+  if (!summons.size) return 'No summoned bosses are waiting right now.';
+  return [...summons.values()].map(s => `#${s.id} ${s.b.e} ${s.b.n} (${DIFF[s.d].n}) by ${s.by} · for ${s.aud === 'all' ? 'EVERYONE' : [...s.aud].join(', ')} · ${Math.max(0, Math.round((s.until - Date.now()) / 1000))}s left · ${s.fights} fight(s) so far`).join('\n');
+});
+def('endsummon', 'endsummon [id|all]   (take a summoned boss off the front page)', 'Admin Bosses', (c, a) => {
+  if (!summons.size) return 'No summoned bosses are waiting.';
+  const k = key(a[0] || 'all'); let n = 0;
+  for (const s of [...summons.values()]) if (k === 'all' || String(s.id) === k) { endSummon(s, true); n += 1; }
+  pushSummons();
+  return n ? `Removed ${n} summoned boss card(s).` : 'No summoned boss with that id. Type: summons';
+});
+/* ============================ PLAYER TRADING (v6) ============================
+   Request -> shared window -> both LOCK -> short cooldown -> both CONFIRM -> one atomic swap.
+   Anything that changes an offer unlocks both sides and bumps a revision number, so a stale click can never confirm something that was swapped at the last second.
+   Offers are rebuilt from what each player REALLY owns on every change and again right before the swap. */
+const TRADE_MIN_LEVEL = 3, TRADE_REQ_MS = 45000, TRADE_CONFIRM_MS = 4000, TRADE_IDLE_MS = 240000;
+const TRADE_ITEMS = ['tonic', 'ward', 'phoenix'];
+const tradeReqs = new Map(); // id -> { id, from, to, timer }
+const tradesBy = new Map();  // user key -> session
+let tradeSeq = 0;
+const tradableCos = z => Boolean(z && z.cur !== 'x' && z.price > 0);
+const emptyOffer = () => ({ pets: [], coins: 0, drap: 0, items: {}, cos: [] });
+const offerEmpty = o => !o.pets.length && !o.coins && !o.drap && !Object.keys(o.items).length && !o.cos.length;
+const offerSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function cleanOffer(u, raw) {
+  const o = emptyOffer(); raw = raw && typeof raw === 'object' ? raw : {};
+  const seen = new Set();
+  for (const p of (Array.isArray(raw.pets) ? raw.pets : []).slice(0, 24)) {
+    if (!p || typeof p.id !== 'string' || seen.has(p.id)) continue;
+    const pet = petById(p.id); if (!pet) continue;
+    const have = u.pets[pet.id] || 0; if (have < 1) continue;
+    const n = Math.max(1, Math.min(have, Math.floor(Number(p.n)) || 1));
+    let sh = Boolean(p.sh && u.sh[pet.id]);
+    if (u.sh[pet.id] && n >= have) sh = true; // the shiny always travels with the last copy
+    seen.add(pet.id); o.pets.push({ id: pet.id, n, sh });
+  }
+  o.pets.sort((x, y) => (x.id < y.id ? -1 : 1));
+  o.coins = Math.max(0, Math.min(Math.floor(u.coins), Math.floor(Number(raw.coins)) || 0));
+  o.drap = Math.max(0, Math.min(Math.floor(u.drapkins), Math.floor(Number(raw.drap)) || 0));
+  for (const k of TRADE_ITEMS) { const n = Math.floor(Number(raw.items && raw.items[k])) || 0, have = (u.inv && u.inv[k]) || 0; if (n > 0 && have > 0) o.items[k] = Math.min(n, have); }
+  const cs = new Set();
+  for (const id of (Array.isArray(raw.cos) ? raw.cos : []).slice(0, 16)) { const z = COSM[id]; if (z && tradableCos(z) && u.cos[z.id] && !cs.has(z.id)) { cs.add(z.id); o.cos.push(z.id); } }
+  o.cos.sort();
+  return o;
+}
+function offerText(o) {
+  const out = [];
+  for (const p of o.pets) { const pt = petById(p.id); out.push(`${pt.e} ${pt.n}${p.n > 1 ? ' x' + p.n : ''}${p.sh ? ' ✨' : ''}`); }
+  for (const id of o.cos) out.push(`${COSM[id].e} ${COSM[id].n}`);
+  for (const k of TRADE_ITEMS) if (o.items[k]) out.push(`${ITEM[k].e} ${ITEM[k].n} x${o.items[k]}`);
+  if (o.coins) out.push(`${o.coins.toLocaleString('en-US')}\u00a0🪙`);
+  if (o.drap) out.push(`${o.drap.toLocaleString('en-US')}\u00a0🎃`);
+  return out.join(', ') || 'nothing';
+}
+const tradeOf = c => (c && c.user ? tradesBy.get(key(c.user.name)) || null : null);
+const tradeSide = (T, c) => (T.a.c === c ? 'a' : T.b.c === c ? 'b' : null);
+function tradeBlock(c, other) {
+  const u = c.user; if (!u) return 'Not logged in.';
+  if (DB.tradeOff) return 'Trading is switched off right now.';
+  if (u.level < TRADE_MIN_LEVEL && !u.admin) return other ? `${u.name} needs to reach level ${TRADE_MIN_LEVEL} first.` : `Reach level ${TRADE_MIN_LEVEL} to trade.`;
+  if ((u.tbn || 0) > Date.now()) return other ? `${u.name} can't trade right now.` : 'You are banned from trading for now.';
+  if (c.room || c.spec || c.queue || c.pen) return other ? `${u.name} is busy in a battle.` : 'Finish your battle first.';
+  if (other && c.tradeDnd) return `${u.name} is not accepting trade requests.`;
+  return '';
+}
+function tradeView(T, side) {
+  const me = T[side], them = T[side === 'a' ? 'b' : 'a'], U = them.c.user || {};
+  return { t: 'trade', k: 'state', tid: T.id, rev: T.rev, phase: T.phase, confirmLeft: T.phase === 'confirm' ? Math.max(0, T.confirmAt - Date.now()) : 0,
+    other: { name: U.name, av: U.av, lv: U.level }, mine: { offer: me.offer, locked: me.locked, ok: me.ok }, theirs: { offer: them.offer, locked: them.locked, ok: them.ok }, say: T.say.slice(-14) };
+}
+function tradePush(T) { T.last = Date.now(); for (const sd of ['a', 'b']) if (T[sd].c && !T[sd].c.closed) T[sd].c.send(tradeView(T, sd)); }
+function tradeEnd(T, byConn, text) {
+  clearInterval(T.timer);
+  for (const sd of ['a', 'b']) {
+    const cn = T[sd].c; if (!cn || !cn.user) continue;
+    if (tradesBy.get(key(cn.user.name)) === T) tradesBy.delete(key(cn.user.name));
+    if (!cn.closed) cn.send({ t: 'trade', k: 'closed', tid: T.id, why: byConn === cn ? 'You cancelled the trade.' : text });
+  }
+}
+function tradeDrop(c, text) {
+  const T = tradeOf(c); if (T) tradeEnd(T, null, text || 'The trade was cancelled.');
+  for (const r of [...tradeReqs.values()]) if (r.from === c || r.to === c) {
+    clearTimeout(r.timer); tradeReqs.delete(r.id);
+    const other = r.from === c ? r.to : r.from;
+    if (other && other.user && !other.closed) other.send({ t: 'trade', k: 'reqend', id: r.id, why: 'cancelled' });
+  }
+}
+function startTrade(a, b) {
+  const T = { id: ++tradeSeq, a: { c: a, offer: emptyOffer(), locked: false, ok: false }, b: { c: b, offer: emptyOffer(), locked: false, ok: false }, phase: 'edit', rev: 1, confirmAt: 0, say: [], last: Date.now(), timer: null };
+  tradesBy.set(key(a.user.name), T); tradesBy.set(key(b.user.name), T);
+  T.timer = setInterval(() => { if (Date.now() - T.last > TRADE_IDLE_MS) tradeEnd(T, null, 'The trade timed out.'); }, 5000);
+  tradePush(T);
+  return T;
+}
+function tradeReset(T) { T.a.locked = T.b.locked = T.a.ok = T.b.ok = false; T.phase = 'edit'; T.rev += 1; }
+function execTrade(T) {
+  const A = T.a.c, B = T.b.c, ua = A.user, ub = B.user;
+  const abort = msg => { tradeReset(T); tradePush(T); for (const cn of [A, B]) toast(cn, msg, 'bad'); };
+  if (!ua || !ub || A.closed || B.closed) return tradeEnd(T, null, 'A player disconnected.');
+  if (DB.tradeOff) return tradeEnd(T, null, 'Trading was switched off.');
+  const oa = cleanOffer(ua, T.a.offer), ob = cleanOffer(ub, T.b.offer);
+  if (!offerSame(oa, T.a.offer) || !offerSame(ob, T.b.offer)) { T.a.offer = oa; T.b.offer = ob; return abort('Something in an offer changed, so nothing was swapped. Check it and lock again.'); }
+  if (offerEmpty(oa) && offerEmpty(ob)) return abort('Both offers are empty.');
+  for (const [to, off] of [[ub, oa], [ua, ob]]) for (const id of off.cos) if (to.cos[id]) return abort(`${to.name} already owns ${COSM[id].n}.`);
+  const mv = (from, to, off) => {
+    for (const p of off.pets) { addPet(from, p.id, -p.n); addPet(to, p.id, p.n); if (p.sh) { delete from.sh[p.id]; to.sh[p.id] = true; } }
+    from.coins -= off.coins; to.coins += off.coins;
+    from.drapkins -= off.drap; to.drapkins += off.drap;
+    for (const k of TRADE_ITEMS) if (off.items[k]) { from.inv[k] = (from.inv[k] || 0) - off.items[k]; to.inv[k] = (to.inv[k] || 0) + off.items[k]; }
+    for (const id of off.cos) { const z = COSM[id]; delete from.cos[id]; if (from.look && from.look[z.slot] === id) delete from.look[z.slot]; to.cos[id] = 1; }
+  };
+  mv(ua, ub, oa); mv(ub, ua, ob);
+  ua.tc = (ua.tc || 0) + 1; ub.tc = (ub.tc || 0) + 1;
+  DB.trades.push({ t: Date.now(), a: ua.name, b: ub.name, ga: offerText(oa), gb: offerText(ob) });
+  if (DB.trades.length > 300) DB.trades.splice(0, DB.trades.length - 300);
+  editUser(ua, () => {}); editUser(ub, () => {});
+  clearInterval(T.timer);
+  for (const sd of ['a', 'b']) { const cn = T[sd].c; tradesBy.delete(key(cn.user.name)); }
+  A.send({ t: 'trade', k: 'done', tid: T.id, with: ub.name, gave: offerText(oa), got: offerText(ob) });
+  B.send({ t: 'trade', k: 'done', tid: T.id, with: ua.name, gave: offerText(ob), got: offerText(oa) });
+}
+H.trade = function (c, m) {
+  const u = c.user; if (!u || !m || typeof m.k !== 'string') return;
+  const T = tradeOf(c), sd = T ? tradeSide(T, c) : null;
+  switch (m.k) {
+    case 'req': {
+      const bad = tradeBlock(c, false); if (bad) return toast(c, bad, 'bad');
+      if (T) return toast(c, 'Finish your current trade first.', 'bad');
+      const to = pickConn(String(m.to || ''));
+      if (!to || to === c || !to.user) return toast(c, 'That player is not online.', 'bad');
+      const bad2 = tradeBlock(to, true); if (bad2) return toast(c, bad2, 'bad');
+      if (tradeOf(to)) return toast(c, `${to.user.name} is already trading.`, 'bad');
+      const cross = [...tradeReqs.values()].find(r => r.from === to && r.to === c);
+      if (cross) { clearTimeout(cross.timer); tradeReqs.delete(cross.id); return void startTrade(to, c); }
+      if (Date.now() - (c.tradeReqAt || 0) < 2500) return toast(c, 'Slow down a little…', 'bad');
+      c.tradeReqAt = Date.now();
+      const mine = [...tradeReqs.values()].filter(r => r.from === c);
+      if (mine.some(r => r.to === to)) return toast(c, `You already asked ${to.user.name}.`, 'bad');
+      if (mine.length >= 3) return toast(c, 'You have too many open requests.', 'bad');
+      const id = ++tradeSeq; const r = { id, from: c, to, timer: null };
+      r.timer = setTimeout(() => { tradeReqs.delete(id); for (const cn of [c, to]) if (cn.user && !cn.closed) cn.send({ t: 'trade', k: 'reqend', id, why: 'expired' }); }, TRADE_REQ_MS);
+      tradeReqs.set(id, r);
+      to.send({ t: 'trade', k: 'req', id, from: { name: u.name, av: u.av, lv: u.level }, left: TRADE_REQ_MS });
+      c.send({ t: 'trade', k: 'sent', id, to: to.user.name, left: TRADE_REQ_MS });
+      return;
+    }
+    case 'accept': case 'decline': case 'cancelreq': {
+      const r = tradeReqs.get(Number(m.id));
+      if (!r || (m.k === 'cancelreq' ? r.from !== c : r.to !== c)) return toast(c, 'That request has expired.', 'bad');
+      clearTimeout(r.timer); tradeReqs.delete(r.id);
+      if (m.k === 'cancelreq') { if (r.to.user && !r.to.closed) r.to.send({ t: 'trade', k: 'reqend', id: r.id, why: 'cancelled' }); return; }
+      if (m.k === 'decline') { if (r.from.user && !r.from.closed) { toast(r.from, `${u.name} declined your trade request.`, 'bad'); r.from.send({ t: 'trade', k: 'reqend', id: r.id, why: 'declined' }); } return; }
+      const bad = tradeBlock(c, false) || (r.from.user && !r.from.closed ? tradeBlock(r.from, true) : 'They left.');
+      if (bad) { toast(c, bad, 'bad'); r.from.send({ t: 'trade', k: 'reqend', id: r.id, why: 'cancelled' }); return; }
+      if (tradeOf(c) || tradeOf(r.from)) return toast(c, 'One of you is already in a trade.', 'bad');
+      r.from.send({ t: 'trade', k: 'reqend', id: r.id, why: 'accepted' });
+      return void startTrade(r.from, c);
+    }
+    case 'dnd': { c.tradeDnd = Boolean(m.on); return toast(c, c.tradeDnd ? '🔕 Trade requests are off.' : '🔔 Trade requests are on.'); }
+    case 'hist': {
+      const k0 = key(u.name);
+      return c.send({ t: 'trade', k: 'hist', list: DB.trades.filter(x => key(x.a) === k0 || key(x.b) === k0).slice(-20).reverse().map(x => ({ t: x.t, with: key(x.a) === k0 ? x.b : x.a, gave: key(x.a) === k0 ? x.ga : x.gb, got: key(x.a) === k0 ? x.gb : x.ga })), count: u.tc || 0 });
+    }
+  }
+  if (!T || !sd || T.id !== Number(m.tid)) return;
+  const me = T[sd], them = T[sd === 'a' ? 'b' : 'a'];
+  switch (m.k) {
+    case 'set': {
+      if (me.locked) return toast(c, 'Unlock your offer first.', 'bad');
+      const nx = cleanOffer(u, m.offer);
+      if (offerSame(nx, me.offer)) return tradePush(T);          // nothing really changed: keep everybody's locks
+      me.offer = nx; tradeReset(T); tradePush(T); return;
+    }
+    case 'lock': {
+      if (Number(m.rev) !== T.rev) { tradePush(T); return toast(c, 'The trade just changed — take another look.', 'bad'); }
+      const fresh = cleanOffer(u, me.offer);
+      if (!offerSame(fresh, me.offer)) { me.offer = fresh; tradeReset(T); tradePush(T); return toast(c, 'Your offer changed because you no longer own something in it.', 'bad'); }
+      if (offerEmpty(me.offer) && offerEmpty(them.offer)) return toast(c, 'Add something to the trade first.', 'bad');
+      me.locked = true;
+      if (me.locked && them.locked) { T.phase = 'confirm'; T.rev += 1; T.confirmAt = Date.now() + TRADE_CONFIRM_MS; me.ok = them.ok = false; }
+      tradePush(T); return;
+    }
+    case 'unlock': { tradeReset(T); tradePush(T); return; }
+    case 'ok': {
+      if (T.phase !== 'confirm' || Number(m.rev) !== T.rev) { tradePush(T); return toast(c, 'The trade just changed — take another look.', 'bad'); }
+      if (Date.now() < T.confirmAt) return toast(c, 'Read both offers first — confirm unlocks in a moment.', 'bad');
+      me.ok = true;
+      if (me.ok && them.ok) return execTrade(T);
+      tradePush(T); return;
+    }
+    case 'cancel': return tradeEnd(T, c, `${u.name} cancelled the trade.`);
+    case 'say': {
+      const text = String(m.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
+      if (!text || DB.mutes.includes(key(u.name))) return;
+      if (Date.now() - (c.tradeSayAt || 0) < 700) return; c.tradeSayAt = Date.now();
+      T.say.push({ n: u.name, text }); if (T.say.length > 30) T.say.shift();
+      return tradePush(T);
+    }
+  }
+};
+def('trades', 'trades   (live trades + the most recent finished ones)', 'Trading', () => {
+  const act = [...new Set(tradesBy.values())].map(T => `#${T.id} ${T.a.c.user.name} <-> ${T.b.c.user.name} [${T.phase}${T.a.locked ? ' A🔒' : ''}${T.b.locked ? ' B🔒' : ''}] A: ${offerText(T.a.offer)} | B: ${offerText(T.b.offer)}`);
+  const rec = DB.trades.slice(-8).reverse().map(x => `${new Date(x.t).toISOString().slice(11, 19)} ${x.a} gave [${x.ga}] ⇄ ${x.b} gave [${x.gb}]`);
+  return `Trading is ${DB.tradeOff ? 'OFF' : 'ON'} · ${act.length} live · ${DB.trades.length} finished (kept)\n` + (act.length ? 'LIVE:\n  ' + act.join('\n  ') + '\n' : '') + (rec.length ? 'RECENT:\n  ' + rec.join('\n  ') : 'No finished trades yet.');
+});
+def('tradelog', 'tradelog [user] [n]   (finished trades, optionally for one player)', 'Trading', (c, a) => {
+  const k0 = a[0] && !/^\d+$/.test(a[0]) ? key(a[0]) : '', n = num(/^\d+$/.test(a[0] || '') ? a[0] : a[1], 15, 1, 100);
+  const list = DB.trades.filter(x => !k0 || key(x.a) === k0 || key(x.b) === k0).slice(-n).reverse();
+  return list.length ? list.map(x => `${new Date(x.t).toISOString().replace('T', ' ').slice(0, 19)}  ${x.a} gave [${x.ga}]  ⇄  ${x.b} gave [${x.gb}]`).join('\n') : 'No trades found.';
+});
+def('canceltrade', 'canceltrade <user|all>   (stop live trades)', 'Trading', (c, a) => {
+  const k0 = key(a[0] || 'all'); let n = 0;
+  for (const T of [...new Set(tradesBy.values())]) if (k0 === 'all' || key(T.a.c.user.name) === k0 || key(T.b.c.user.name) === k0) { tradeEnd(T, null, 'An admin cancelled the trade.'); n += 1; }
+  return n ? `Cancelled ${n} trade(s).` : 'No live trade matched.';
+});
+def('tradeban', 'tradeban <user> [minutes 1-100000]   (stop a player from trading)', 'Trading', (c, a) => {
+  const t = userArg(a[0]); if (!t) return 'Unknown player.';
+  const mins = num(a[1], 1440, 1, 100000); t.tbn = Date.now() + mins * 60000; saveSoon();
+  const cn = online.get(key(t.name)); if (cn) tradeDrop(cn, 'An admin cancelled the trade.');
+  return `${t.name} can't trade for ${mins} minute(s).`;
+});
+def('tradeunban', 'tradeunban <user>', 'Trading', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player.'; t.tbn = 0; saveSoon(); return `${t.name} can trade again.`; });
+def('tradeoff', 'tradeoff   (switch trading off for everyone and cancel live trades)', 'Trading', () => { DB.tradeOff = true; saveSoon(); let n = 0; for (const T of [...new Set(tradesBy.values())]) { tradeEnd(T, null, 'Trading was switched off by an admin.'); n += 1; } return `Trading is OFF (${n} live trade(s) cancelled).`; });
+def('tradeon', 'tradeon   (switch trading back on)', 'Trading', () => { DB.tradeOff = false; saveSoon(); return 'Trading is ON.'; });
+
 def('abosses', 'abosses   (list every admin-only boss)', 'Admin Bosses', () => `${ABOSS.length} admin-only bosses (summon_<id> [me|all|name]):\n` + ABOSS.map(b => `  ${b.e} ${b.id.padEnd(12)} ${b.n} — ${b.sub}`).join('\n'));
 def('abinfo', 'abinfo <bossid>   (stats + attack kit of an admin boss)', 'Admin Bosses', (c, a) => {
   const b = ABOSS.find(x => x.id === key(a[0])); if (!b) return 'Unknown admin boss. Type: abosses';
@@ -3866,6 +4172,6 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`EXPLODED UNIVERSE v5 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v6 listening on port ${PORT}`);
   if (ADMIN_CODE === DEFAULT_CODE) console.warn('⚠️  ADMIN_CODE is the default from the source file. Set the ADMIN_CODE env var before going public!');
 });
