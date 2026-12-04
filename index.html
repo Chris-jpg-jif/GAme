@@ -468,6 +468,61 @@ body.spectating #dpad{display:none!important}
 .dimbars{display:inline-flex;gap:2px;vertical-align:middle}
 .dimbars i{width:9px;height:16px;border-radius:3px;background:linear-gradient(to top,var(--cyan) calc(var(--p)*100%),rgba(255,255,255,.12) 0)}
 tr.gtlive td{background:rgba(140,255,90,.07)}
+
+/* ---------- v6: summoned boss card on the front page ---------- */
+.summon{position:relative;margin-bottom:14px;border:3px solid #ff3b5c;background:radial-gradient(120% 140% at 0% 0%,#5a0f2e 0%,#2a0d3d 55%,#16143a 100%);overflow:hidden;animation:sumGlow 1.6s ease-in-out infinite}
+.summon::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 72%,rgba(255,210,63,.22) 82%,transparent 92%);animation:sumSpin 6s linear infinite;pointer-events:none}
+.summon>*{position:relative}
+.summon .stag{display:inline-flex;align-items:center;gap:6px;font-family:var(--disp);font-size:11px;letter-spacing:.14em;color:#fff;background:var(--coral);border:2px solid #000;border-radius:99px;padding:3px 10px;box-shadow:0 3px 0 #000}
+.summon .srow{display:flex;gap:14px;align-items:center}
+.summon .sart{flex:0 0 auto;width:86px;height:86px;border-radius:22px;border:3px solid #000;background:radial-gradient(circle at 50% 35%,#ffd23f55,#ff4d6d33 60%,#0003);display:grid;place-items:center;font-size:52px;animation:sumBob 1.8s ease-in-out infinite;box-shadow:0 5px 0 #000,0 0 26px #ff4d6d99}
+.summon h2{margin:6px 0 0;font-size:24px}
+.summon .sbtn{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.summon .lob{margin-top:12px;padding:10px 12px;border-radius:14px;border:2px solid var(--yellow);background:#0008;font-weight:700}
+.summon .lob .bar{height:10px;margin-top:8px}
+@keyframes sumGlow{50%{box-shadow:0 6px 0 #05040f,0 0 28px #ff3b5c99}}
+@keyframes sumSpin{to{transform:rotate(360deg)}}
+@keyframes sumBob{50%{transform:translateY(-5px) rotate(-3deg)}}
+#summonPill{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 64px);z-index:60;display:none;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:99px;background:linear-gradient(90deg,#ff3b5c,#ff9a3d);border:3px solid #000;box-shadow:0 5px 0 #000,0 0 24px #ff3b5caa;color:#fff;font-weight:800;max-width:calc(100vw - 24px);animation:sumGlow 1.6s ease-in-out infinite}
+#summonPill.on{display:flex}
+#summonPill .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;min-width:0}
+@media (max-width:520px){.summon .sart{width:64px;height:64px;font-size:38px}.summon h2{font-size:20px}}
+
+/* ---------- v6: trading post ---------- */
+.trovl{position:fixed;inset:0;z-index:50;background:rgba(5,4,15,.84);backdrop-filter:blur(6px);display:grid;place-items:center;padding:12px;animation:fade .2s}
+.trw{width:min(940px,100%);max-height:calc(100vh - 24px);overflow:auto;display:flex;flex-direction:column;gap:12px;border-color:var(--cyan);box-shadow:0 6px 0 #05040f,0 0 40px #3be8ff33}
+.trh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.trh h3{margin:0;flex:1;min-width:0;font-size:18px}
+.trcols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.trcol{border:2px solid var(--line);border-radius:16px;padding:10px;background:#0b0a2299;min-width:0;transition:border-color .2s,box-shadow .2s}
+.trcol.locked{border-color:var(--lime);box-shadow:0 0 18px #8cff5a55}
+.trcol h4{margin:0 0 8px;font-family:var(--disp);font-size:12px;letter-spacing:.06em;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.trlist{display:flex;flex-direction:column;gap:6px;min-height:84px}
+.trchip{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:12px;background:var(--panel2);border:2px solid var(--tc,var(--line));font-weight:700;font-size:13px;min-width:0}
+.trchip .e{font-size:20px;flex:0 0 auto}.trchip .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trchip .ctl{display:flex;gap:4px;align-items:center;flex:0 0 auto}
+.trchip button{background:#0008;border:2px solid var(--line2);color:var(--tx);border-radius:8px;min-width:26px;height:26px;cursor:pointer;font-weight:800;padding:0 4px}
+.trchip button.sh.on{border-color:var(--yellow);color:var(--yellow);background:#ffd23f22}
+.trnums{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+.trnums label{display:flex;align-items:center;gap:6px;font-weight:700;flex:1;min-width:120px}
+.trnums input{width:100%;min-width:0;padding:8px 10px}
+.trstat{padding:8px 12px;border-radius:12px;background:#0b0a22;border:2px dashed var(--line2);font-weight:700;text-align:center}
+.trbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.trinv .tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.trinv .tabs button{font-family:var(--disp);font-size:12px;padding:7px 12px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
+.trinv .tabs button.on{background:var(--cyan);color:#001;border-color:#000}
+.trgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;max-height:210px;overflow:auto;padding:2px}
+.trtile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:12px;background:var(--panel2);border:2px solid var(--tc,var(--line));color:var(--tx);cursor:pointer;font-family:var(--body);min-width:0}
+.trtile .e{font-size:26px}.trtile .n{font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trtile .c{font-size:10px;color:var(--mut)}
+.trtile.used{box-shadow:inset 0 0 0 2px var(--yellow)}
+.trtile:disabled{opacity:.45;cursor:not-allowed}
+.trchat{display:flex;flex-direction:column;gap:6px}
+#trLog{max-height:84px;overflow:auto;font-size:13px;background:#0b0a22;border-radius:10px;padding:6px 8px;min-height:36px;word-break:break-word}
+#trReqBox{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:55;display:flex;flex-direction:column;gap:8px;width:min(430px,calc(100vw - 24px))}
+.trreq{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:linear-gradient(90deg,#1d1a4a,#16143a);border:3px solid var(--cyan);box-shadow:0 5px 0 #000,0 0 20px #3be8ff55;font-weight:700;animation:fade .2s}
+.trrow{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.trhist{display:flex;flex-direction:column;gap:2px;padding:10px 12px}
+@media (max-width:640px){.trcols{grid-template-columns:1fr}.trh h3{font-size:15px}}
 </style>
 </head>
 <body>
@@ -577,7 +632,7 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == n
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ignore */ } };
 const S = {
   me: null, D: null, online: [], chat: [], ranks: {}, tab: 'play', sel: null, diff: 0, rankCat: 'level', poll: null, events: [],
-  daily: null, inBattle: false, room: null, lastQ: null, skMax: {}, connected: false, unread: 0, clog: ''
+  daily: null, summons: [], inBattle: false, room: null, lastQ: null, skMax: {}, connected: false, unread: 0, clog: ''
 };
 // any boss by index, including the admin-only ones (S.D.BOSSES only holds the public roster)
 const bossOf = i => ((S.D && (S.D.ALLB || S.D.BOSSES)) || [])[i];
@@ -1021,8 +1076,8 @@ const Voice = (() => {
    ===================================================================== */
 const Scene3D = (() => {
   let gl = null, cv = null, ok = false, W = 1, H = 1, dpr = 1, realm = 0, t = 0;
-  let pG, pP, pS, pPt, pM, quad, pbuf, psize;
-  let dl = [], cur = I4(), stk = [];
+  let pG, pP, pS, pPt, pM, pO, pSh, shq, quad, pbuf, psize, camO = null;
+  let dl = [], sdl = [], cur = I4(), stk = [];
   function I4() { return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; }
   let VP = null, eye = [0, 0, 0], horizonY = 0.3, camK = 1, fovv = 44 * Math.PI / 180;
   const props = [], meshes = {}, NP = 240;
@@ -1095,15 +1150,36 @@ void main(){
   if(uWin>0.){ float gy=floor(vW.y*1.4), gx=floor((vW.x+vW.z)*1.1); float on=step(.55,fract(vW.y*1.4))*step(.35,fract((vW.x+vW.z)*1.1))*step(.6,fract(sin(gy*12.9+gx*78.2)*43758.5)); c+=mix(vec3(0.,.9,1.),vec3(1.,.2,.8),step(.5,fract(gy*.37)))*on*.95; }
   float f=1.-exp(-length(vW-uEye)*uFogD); c=mix(c,uFog,clamp(f,0.,1.));
   gl_FragColor=vec4(c,1.);}`;
-  const MD_V = `attribute vec3 aPos,aNor; uniform mat4 uVP,uM; varying vec3 vN,vW; void main(){vec4 w=uM*vec4(aPos,1.); vW=w.xyz; vN=(uM*vec4(aNor,0.)).xyz; gl_Position=uVP*w;}`;
-  const MD_F = `precision mediump float; varying vec3 vN,vW; uniform vec3 uCol,uEmi,uFog,uEye,uLight,uAmb,uRim; uniform float uFogD,uFlash;
+  const MD_V = `attribute vec3 aPos,aNor; uniform mat4 uVP,uM; uniform mat3 uN; varying vec3 vN,vW,vL; void main(){vec4 w=uM*vec4(aPos,1.); vW=w.xyz; vN=uN*aNor; vL=aPos; gl_Position=uVP*w;}`;
+  const MD_F = `precision mediump float; varying vec3 vN,vW,vL; uniform vec3 uCol,uEmi,uFog,uEye,uLight,uSky,uGnd,uKey,uRim; uniform float uFogD,uFlash,uMetal,uGloss,uUnlit;
 void main(){
-  vec3 n=normalize(vN); float l=max(dot(n,normalize(uLight)),0.); vec3 c=uCol*(uAmb+l*.85);
-  vec3 v=normalize(uEye-vW); float rim=pow(1.-max(dot(n,v),0.),2.5); c+=uRim*rim*.35+uEmi;
-  float sp=pow(max(dot(reflect(-normalize(uLight),n),v),0.),24.); c+=vec3(.25)*sp;
-  c=mix(c,vec3(1.),uFlash);
-  float f=1.-exp(-length(vW-uEye)*uFogD); c=mix(c,uFog,clamp(f,0.,.85));
-  gl_FragColor=vec4(c,1.);}`;
+  vec3 n=normalize(vN), L=normalize(uLight), v=normalize(uEye-vW);
+  float h=dot(n,L)*.5+.5;
+  float band=smoothstep(.34,.52,h)*.45+smoothstep(.58,.86,h)*.55;
+  vec3 hemi=mix(uGnd,uSky,n.y*.5+.5);
+  float ao=mix(.64,1.,smoothstep(-.6,.5,vL.y));
+  vec3 lit=uCol*(hemi+uKey*band*.8)*ao;
+  float fr=pow(1.-max(dot(n,v),0.),2.4);
+  lit+=uRim*fr*.27*(.35+.65*(n.y*.5+.5));
+  vec3 hv=normalize(L+v);
+  float sp=pow(max(dot(n,hv),0.),mix(26.,80.,uGloss))*(.14+.6*uMetal+.9*uGloss);
+  lit+=mix(vec3(1.),uCol*1.5,uMetal)*sp*(.3+.7*band);
+  lit+=uEmi;
+  lit=mix(lit,uCol+uEmi,uUnlit);
+  float lum=dot(lit,vec3(.299,.587,.114)); lit=mix(vec3(lum),lit,1.12);
+  lit=mix(lit,vec3(1.),uFlash);
+  float f=1.-exp(-length(vW-uEye)*uFogD); lit=mix(lit,uFog,clamp(f,0.,.85));
+  gl_FragColor=vec4(lit,1.);}`;
+  const OL_V = `attribute vec3 aPos,aSm; uniform mat4 uVP,uM; uniform mat3 uN; uniform vec2 uRes; uniform float uW;
+void main(){
+  vec4 c=uVP*(uM*vec4(aPos,1.));
+  vec4 d=uVP*vec4(normalize(uN*aSm),0.);
+  vec2 dp=d.xy*uRes; float l=length(dp); dp=l>1e-4?dp/l:vec2(0.);
+  c.xy+=dp*(uW*2.)/uRes*c.w; c.z+=.0009*c.w;
+  gl_Position=c;}`;
+  const OL_F = `precision mediump float; uniform vec3 uCol; void main(){gl_FragColor=vec4(uCol,1.);}`;
+  const SH_V = `attribute vec2 aP; uniform mat4 uVP,uM; varying vec2 vP; void main(){vP=aP; gl_Position=uVP*(uM*vec4(aP.x,0.,aP.y,1.));}`;
+  const SH_F = `precision mediump float; varying vec2 vP; uniform float uA; void main(){float d=length(vP)*2.; float a=smoothstep(1.,.1,d); a*=a*(3.-2.*a)*uA; gl_FragColor=vec4(.02,.0,.05,a);}`;
   const PT_V = `attribute vec3 aP; attribute float aS; uniform mat4 uVP; uniform float uSize; void main(){gl_Position=uVP*vec4(aP,1.); gl_PointSize=clamp(uSize*aS/gl_Position.w,1.,48.);}`;
   const PT_F = `precision mediump float; uniform vec3 uCol; void main(){float d=length(gl_PointCoord-.5); float a=smoothstep(.5,0.,d); gl_FragColor=vec4(uCol*a,a);}`;
 
@@ -1116,31 +1192,94 @@ void main(){
     return { p, u };
   }
 
-  /* ---- meshes (flat shaded) ---- */
-  function build(tris, cy) {
-    const d = [];
-    for (const [a, b, c] of tris) {
-      let n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]); n = norm(n);
-      const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3 - cy, (a[2] + b[2] + c[2]) / 3];
-      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) n = [-n[0], -n[1], -n[2]];
-      for (const v of [a, b, c]) d.push(v[0], v[1], v[2], n[0], n[1], n[2]);
+  /* ---- meshes: smooth-shaded where round (sphere, cylinder, rounded cube, torus), faceted where crystalline.
+         Every vertex also carries a welded "outline normal" that the toon-outline pass pushes outwards. ---- */
+  const STRIDE = 36;
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  function build(tris, cy, nors) {
+    const kq = v => Math.round(v[0] * 400) + '|' + Math.round(v[1] * 400) + '|' + Math.round(v[2] * 400);
+    const acc = new Map(), T = [];
+    for (let i = 0; i < tris.length; i++) {
+      let a = tris[i][0], b = tris[i][1], c = tris[i][2], vn = nors ? nors[i].slice() : null, flip;
+      let n = norm(cross(sub3(b, a), sub3(c, a)));
+      if (vn) flip = n[0] * (vn[0][0] + vn[1][0] + vn[2][0]) + n[1] * (vn[0][1] + vn[1][1] + vn[2][1]) + n[2] * (vn[0][2] + vn[1][2] + vn[2][2]) < 0;
+      else { const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3 - cy, (a[2] + b[2] + c[2]) / 3]; flip = n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0; }
+      if (flip) { const t0 = b; b = c; c = t0; n = [-n[0], -n[1], -n[2]]; if (vn) { const t1 = vn[1]; vn[1] = vn[2]; vn[2] = t1; } }
+      T.push([a, b, c, n, vn]);
+      for (const v of [a, b, c]) { const k = kq(v), q = acc.get(k) || [0, 0, 0]; q[0] += n[0]; q[1] += n[1]; q[2] += n[2]; acc.set(k, q); }
     }
+    const d = [];
+    for (const [a, b, c, n, vn] of T) [a, b, c].forEach((v, j) => { const q = norm(acc.get(kq(v))), w = vn ? vn[j] : n; d.push(v[0], v[1], v[2], w[0], w[1], w[2], q[0], q[1], q[2]); });
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW);
-    return { buf, n: d.length / 6 };
+    return { buf, n: d.length / 9 };
   }
+  // faceted (props, crystals)
   function cone(n, r, h) { const tris = [], ring = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832; ring.push([Math.cos(a) * r, 0, Math.sin(a) * r]); } for (let i = 0; i < n; i++) { tris.push([[0, h, 0], ring[i], ring[i + 1]]); tris.push([[0, 0, 0], ring[i], ring[i + 1]]); } return build(tris, h / 2); }
   function box(topScale) { const s = topScale == null ? 1 : topScale; const b = [[-.5, 0, -.5], [.5, 0, -.5], [.5, 0, .5], [-.5, 0, .5]], tp = [[-.5 * s, 1, -.5 * s], [.5 * s, 1, -.5 * s], [.5 * s, 1, .5 * s], [-.5 * s, 1, .5 * s]]; const tris = []; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tris.push([b[i], b[j], tp[j]], [b[i], tp[j], tp[i]]); } tris.push([tp[0], tp[1], tp[2]], [tp[0], tp[2], tp[3]], [b[0], b[1], b[2]], [b[0], b[2], b[3]]); return build(tris, .5); }
   function octa() { const P = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]], eq = [[2, 4], [4, 3], [3, 5], [5, 2]]; const tris = []; for (const [a, b] of eq) { tris.push([P[0], P[a], P[b]], [P[1], P[a], P[b]]); } return build(tris, 0); }
-
-  function sphere(nu, nv) { const tris = [], g = []; for (let j = 0; j <= nv; j++) { const row = []; const th = j / nv * Math.PI; for (let i = 0; i <= nu; i++) { const ph = i / nu * 6.2832; row.push([Math.sin(th) * Math.cos(ph) * .5, Math.cos(th) * .5, Math.sin(th) * Math.sin(ph) * .5]); } g.push(row); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { tris.push([g[j][i], g[j + 1][i], g[j + 1][i + 1]]); tris.push([g[j][i], g[j + 1][i + 1], g[j][i + 1]]); } return build(tris, 0); }
-  function cyl(n, topS) { const tris = [], ts = topS == null ? 1 : topS; const a = [], b = []; for (let i = 0; i <= n; i++) { const t = i / n * 6.2832; a.push([Math.cos(t) * .5, -.5, Math.sin(t) * .5]); b.push([Math.cos(t) * .5 * ts, .5, Math.sin(t) * .5 * ts]); } for (let i = 0; i < n; i++) { tris.push([a[i], a[i + 1], b[i + 1]], [a[i], b[i + 1], b[i]]); tris.push([[0, .5, 0], b[i], b[i + 1]]); tris.push([[0, -.5, 0], a[i + 1], a[i]]); } return build(tris, 0); }
-  function cube() { const t = []; const V = [[-.5, -.5, -.5], [.5, -.5, -.5], [.5, .5, -.5], [-.5, .5, -.5], [-.5, -.5, .5], [.5, -.5, .5], [.5, .5, .5], [-.5, .5, .5]]; for (const [a, b, c, d] of [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]) t.push([V[a], V[b], V[c]], [V[a], V[c], V[d]]); return build(t, 0); }
   function pyr(n) { const tris = [], ring = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832 + .785; ring.push([Math.cos(a) * .5, -.5, Math.sin(a) * .5]); } for (let i = 0; i < n; i++) { tris.push([[0, .5, 0], ring[i], ring[i + 1]]); tris.push([[0, -.5, 0], ring[i + 1], ring[i]]); } return build(tris, 0); }
+  // smooth: sphere (cut < 1 gives a dome with a flat floor)
+  function sphere(nu, nv, cut) {
+    const tm = (cut || 1) * Math.PI, g = [], tris = [], nors = [], P = p => [p[0] * .5, p[1] * .5, p[2] * .5];
+    for (let j = 0; j <= nv; j++) { const th = j / nv * tm, row = []; for (let i = 0; i <= nu; i++) { const ph = i / nu * 6.2832; row.push([Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]); } g.push(row); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const A = g[j][i], B = g[j + 1][i], C = g[j + 1][i + 1], D = g[j][i + 1];
+      tris.push([P(A), P(C), P(B)]); nors.push([A, C, B]); tris.push([P(A), P(D), P(C)]); nors.push([A, D, C]);
+    }
+    if (cut && cut < 1) { const y = Math.cos(tm) * .5, r = Math.sin(tm) * .5; for (let i = 0; i < nu; i++) { const a0 = i / nu * 6.2832, a1 = (i + 1) / nu * 6.2832; tris.push([[0, y, 0], [Math.cos(a1) * r, y, Math.sin(a1) * r], [Math.cos(a0) * r, y, Math.sin(a0) * r]]); nors.push([[0, -1, 0], [0, -1, 0], [0, -1, 0]]); } }
+    return build(tris, 0, nors);
+  }
+  // smooth: cylinder / cone (ts = top radius ratio): round sides, flat caps
+  function cyl(n, ts) {
+    ts = ts == null ? 1 : ts; const tris = [], nors = [], r0 = .5, r1 = .5 * ts, ny = r0 - r1;
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * 6.2832, a1 = (i + 1) / n * 6.2832, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const b0 = [c0 * r0, -.5, s0 * r0], b1 = [c1 * r0, -.5, s1 * r0], t0 = [c0 * r1, .5, s0 * r1], t1 = [c1 * r1, .5, s1 * r1], n0 = norm([c0, ny, s0]), n1 = norm([c1, ny, s1]);
+      tris.push([b0, t1, b1]); nors.push([n0, n1, n1]); tris.push([b0, t0, t1]); nors.push([n0, n0, n1]);
+      if (ts >= .06) { tris.push([[0, .5, 0], t1, t0]); nors.push([[0, 1, 0], [0, 1, 0], [0, 1, 0]]); }
+      tris.push([[0, -.5, 0], b0, b1]); nors.push([[0, -1, 0], [0, -1, 0], [0, -1, 0]]);
+    }
+    return build(tris, 0, nors);
+  }
+  // smooth: rounded cube (bevel radius r, as a fraction of the unit cube)
+  function rbox(r) {
+    const neg = [45, 30, 15, 0].map(a => -(.5 - r) - r * Math.tan(a * Math.PI / 180)), G = neg.concat(neg.slice().reverse().map(x => -x)), h = .5 - r;
+    const cl = x => Math.max(-h, Math.min(h, x)), tris = [], nors = [];
+    const pt = (k, sg, a, b, ga, gb) => { const p = [0, 0, 0]; p[k] = sg * .5; p[(k + 1) % 3] = ga; p[(k + 2) % 3] = gb; const inn = [cl(p[0]), cl(p[1]), cl(p[2])], dl = norm(sub3(p, inn)); return [[inn[0] + dl[0] * r, inn[1] + dl[1] * r, inn[2] + dl[2] * r], dl]; };
+    for (let k = 0; k < 3; k++) for (const sg of [-1, 1]) for (let i = 0; i < G.length - 1; i++) for (let j = 0; j < G.length - 1; j++) {
+      const A = pt(k, sg, 0, 0, G[i], G[j]), B = pt(k, sg, 0, 0, G[i + 1], G[j]), C = pt(k, sg, 0, 0, G[i + 1], G[j + 1]), D = pt(k, sg, 0, 0, G[i], G[j + 1]);
+      tris.push([A[0], B[0], C[0]]); nors.push([A[1], B[1], C[1]]); tris.push([A[0], C[0], D[0]]); nors.push([A[1], C[1], D[1]]);
+    }
+    return build(tris, 0, nors);
+  }
+  // smooth: torus (centre-line radius .5, tube radius r)
+  function torus(nu, nv, r) {
+    const tris = [], nors = [], pt = (u, v) => { const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v); return [[(.5 + r * cv) * cu, r * sv, (.5 + r * cv) * su], [cv * cu, sv, cv * su]]; };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const u0 = i / nu * 6.2832, u1 = (i + 1) / nu * 6.2832, v0 = j / nv * 6.2832, v1 = (j + 1) / nv * 6.2832;
+      const A = pt(u0, v0), B = pt(u1, v0), C = pt(u1, v1), D = pt(u0, v1);
+      tris.push([A[0], B[0], C[0]]); nors.push([A[1], B[1], C[1]]); tris.push([A[0], C[0], D[0]]); nors.push([A[1], C[1], D[1]]);
+    }
+    return build(tris, 0, nors);
+  }
 
   /* ---- model transform stack: Scene3D.X ---- */
   const TM = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
   /* A transform called as a plain statement persists; a transform chain that ends in .part() is temporary. */
-  const rawPart = (mesh, sx, sy, sz, col, emi, fl) => { if (!ok || !meshes[mesh]) return; dl.push({ mesh: meshes[mesh], m: mul(cur, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1]), col, emi: emi || null, fl: fl || 0 }); };
+  /* mt (optional 7th argument) = material flags: 1 metal, 2 glossy, 4 no outline, 8 unlit (flat colour). Flat floor discs are automatically unlit + outline-free. */
+  function nmat(m) { // inverse-transpose of the upper-left 3x3 (so lighting stays right under non-uniform scale)
+    const a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+    const c00 = e * i - h * f, c01 = -(b * i - h * c), c02 = b * f - e * c, c10 = -(d * i - g * f), c11 = a * i - g * c, c12 = -(a * f - d * c), c20 = d * h - g * e, c21 = -(a * h - g * b), c22 = a * e - d * b;
+    const det = a * c00 + d * c01 + g * c02, k = Math.abs(det) < 1e-9 ? 1 : 1 / det;
+    return { n: [c00 * k, c10 * k, c20 * k, c01 * k, c11 * k, c21 * k, c02 * k, c12 * k, c22 * k], neg: det < 0 };
+  }
+  const rawPart = (mesh, sx, sy, sz, col, emi, fl, mt) => {
+    if (!ok || !meshes[mesh]) return;
+    const m = mul(cur, [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1]);
+    let f = mt || 0; if (mesh === 'cyl' && sy <= .035) f |= 12;
+    const nm = nmat(m), sz2 = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
+    dl.push({ mesh: meshes[mesh], m, nm: nm.n, neg: nm.neg, col, emi: emi || null, fl: fl || 0, mt: f, ol: !(f & 4) && sz2 >= .14 });
+  };
   const mT = (x, y, z) => mul(cur, TM(x, y, z));
   const mRX = a => { const c = Math.cos(a), s = Math.sin(a); return mul(cur, [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
   const mRZ = a => { const c = Math.cos(a), s = Math.sin(a); return mul(cur, [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
@@ -1159,6 +1298,7 @@ void main(){
     RX(a) { base = cur; cur = mRX(a); return chain; }, RZ(a) { base = cur; cur = mRZ(a); return chain; },
     RY(a) { base = cur; cur = mul(cur, X.mRY(a)); return chain; }, S(x, y, z) { base = cur; cur = mS(x, y, z); return chain; },
     part: rawPart,
+    blob(r, a) { if (ok) sdl.push({ m: mul(cur, [r * 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, r * 2, 0, 0, 0, 0, 1]), a: a == null ? .5 : a }); },
     hsl
   };
 
@@ -1208,10 +1348,12 @@ void main(){
     try {
       gl = cv.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) || cv.getContext('experimental-webgl');
       if (!gl) return false;
-      pS = prog(SKY_V, SKY_F); pG = prog(GR_V, GR_F); pP = prog(PR_V, PR_F); pPt = prog(PT_V, PT_F); pM = prog(MD_V, MD_F);
+      pS = prog(SKY_V, SKY_F); pG = prog(GR_V, GR_F); pP = prog(PR_V, PR_F); pPt = prog(PT_V, PT_F); pM = prog(MD_V, MD_F); pO = prog(OL_V, OL_F); pSh = prog(SH_V, SH_F);
+      shq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, shq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, .5, .5, -.5, -.5, .5, .5, -.5, .5]), gl.STATIC_DRAW);
       quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const gnd = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gnd); const Z = 160; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-Z, 0, -Z, Z, 0, -Z, Z, 0, Z, -Z, 0, -Z, Z, 0, Z, -Z, 0, Z]), gl.STATIC_DRAW); meshes.ground = { buf: gnd, n: 6, flat: true };
-      meshes.cone = cone(7, .5, 1); meshes.cone4 = cone(4, .5, 1); meshes.box = box(1); meshes.octa = octa(); meshes.sph = sphere(12, 9); meshes.cyl = cyl(12, 1); meshes.cube = cube(); meshes.cn = cyl(10, 0.02); meshes.pyr = pyr(4); meshes.tcyl = cyl(10, 0.55);
+      meshes.cone = cone(7, .5, 1); meshes.cone4 = cone(4, .5, 1); meshes.box = box(1); meshes.octa = octa(); meshes.sph = sphere(22, 15); meshes.cyl = cyl(20, 1); meshes.cube = rbox(.11); meshes.cn = cyl(16, 0.02); meshes.pyr = pyr(4); meshes.tcyl = cyl(16, 0.55);
+      meshes.dome = sphere(22, 8, .5); meshes.tor = torus(28, 12, .085); meshes.torT = torus(28, 10, .045); meshes.torF = torus(28, 12, .16);
       pbuf = gl.createBuffer(); psize = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, psize); gl.bufferData(gl.ARRAY_BUFFER, psz, gl.STATIC_DRAW);
       ok = true; buildProps();
@@ -1223,8 +1365,8 @@ void main(){
 
   function camera(tm) {
     const asp = W / H; camK = 1;
-    const d = Math.max(14, 11.8 / (Math.tan(fovv / 2) * asp));
-    const yaw = Math.sin(tm * .13) * .05, pit = (asp < 1 ? 30 : 19) * Math.PI / 180, tg = [0, .8, 2.6];
+    let yaw = Math.sin(tm * .13) * .05, pit = (asp < 1 ? 30 : 19) * Math.PI / 180, tg = [0, .8, 2.6], d = Math.max(14, 11.8 / (Math.tan(fovv / 2) * asp));
+    if (camO) { if (camO.d != null) d = camO.d; if (camO.yaw != null) yaw = camO.yaw; if (camO.pit != null) pit = camO.pit * Math.PI / 180; if (camO.tg) tg = camO.tg; }
     eye = [tg[0] + Math.sin(yaw) * Math.cos(pit) * d, tg[1] + Math.sin(pit) * d, tg[2] + Math.cos(yaw) * Math.cos(pit) * d];
     VP = mul(persp(fovv, asp, .5, 400), lookAt(eye, tg, [0, 1, 0]));
     const far = project(eye[0] - Math.sin(yaw) * 900, 0, eye[2] - Math.cos(yaw) * 900);
@@ -1269,7 +1411,7 @@ void main(){
     gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uFog, fog); gl.uniform3fv(u.uEye, eye); gl.uniform3f(u.uLight, -.45, .8, .5); gl.uniform3fv(u.uAmb, hsl(hue, .3, .25)); gl.uniform3fv(u.uRim, hsl(hue + 30, .9, .5)); gl.uniform1f(u.uFogD, fogD);
     let cur = null;
     for (const p of props) {
-      if (cur !== p.mesh) { cur = p.mesh; gl.bindBuffer(gl.ARRAY_BUFFER, p.mesh.buf); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 24, 12); }
+      if (cur !== p.mesh) { cur = p.mesh; gl.bindBuffer(gl.ARRAY_BUFFER, p.mesh.buf); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, STRIDE, 0); gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, STRIDE, 12); }
       if (p.spin) p.rot += p.spin * dt;
       const by = p.y + (p.bob ? Math.sin(t * 1.2 + p.ph) * p.bob : 0);
       gl.uniform3f(u.uPos, p.x, by, p.z); gl.uniform3f(u.uScale, p.sx, p.sy, p.sz); gl.uniform1f(u.uRot, p.rot); gl.uniform3fv(u.uCol, p.col);
@@ -1278,18 +1420,47 @@ void main(){
       gl.drawArrays(gl.TRIANGLES, 0, p.mesh.n);
     }
     gl.disableVertexAttribArray(aP); gl.disableVertexAttribArray(aN);
-    // models (characters, bosses)
+    // contact shadows (soft blobs on the floor)
+    if (sdl.length) {
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.useProgram(pSh.p); u = pSh.u;
+      const sa = gl.getAttribLocation(pSh.p, 'aP'); gl.bindBuffer(gl.ARRAY_BUFFER, shq); gl.enableVertexAttribArray(sa); gl.vertexAttribPointer(sa, 2, gl.FLOAT, false, 0, 0);
+      gl.uniformMatrix4fv(u.uVP, false, VP);
+      for (const q of sdl) { gl.uniformMatrix4fv(u.uM, false, q.m); gl.uniform1f(u.uA, q.a); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+      gl.disableVertexAttribArray(sa); gl.depthMask(true); gl.disable(gl.BLEND);
+    }
+    sdl = [];
+    // models (characters, bosses): smooth toon-ish shading, then a thin dark outline pass
     if (dl.length) {
       gl.useProgram(pM.p); u = pM.u;
       const mP = gl.getAttribLocation(pM.p, 'aPos'), mN = gl.getAttribLocation(pM.p, 'aNor'); gl.enableVertexAttribArray(mP); gl.enableVertexAttribArray(mN);
-      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uFog, fog); gl.uniform3fv(u.uEye, eye); gl.uniform3f(u.uLight, -.45, .85, .55); gl.uniform3fv(u.uAmb, hsl(hue, .25, .38)); gl.uniform3fv(u.uRim, hsl(hue + 30, .9, .6)); gl.uniform1f(u.uFogD, fogD * .66);
+      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uFog, fog); gl.uniform3fv(u.uEye, eye); gl.uniform3f(u.uLight, -.45, .85, .55);
+      const mc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+      // the realm only tints the light a little, so skin, armour and fur keep their own colours in every dimension
+      gl.uniform3fv(u.uSky, mc(hsl(hue, .5, .62), [.84, .86, .92], .66)); gl.uniform3fv(u.uGnd, mc(hsl(hue + 20, .5, .26), [.44, .41, .46], .55)); gl.uniform3fv(u.uKey, mc(hsl(hue + 35, .4, .94), [1, .97, .92], .6)); gl.uniform3fv(u.uRim, hsl(hue + 30, .9, .6)); gl.uniform1f(u.uFogD, fogD * .66);
       let cm = null;
       for (const d of dl) {
-        if (cm !== d.mesh) { cm = d.mesh; gl.bindBuffer(gl.ARRAY_BUFFER, d.mesh.buf); gl.vertexAttribPointer(mP, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(mN, 3, gl.FLOAT, false, 24, 12); }
-        gl.uniformMatrix4fv(u.uM, false, d.m); gl.uniform3fv(u.uCol, d.col); gl.uniform3fv(u.uEmi, d.emi || [0, 0, 0]); gl.uniform1f(u.uFlash, d.fl);
+        if (cm !== d.mesh) { cm = d.mesh; gl.bindBuffer(gl.ARRAY_BUFFER, d.mesh.buf); gl.vertexAttribPointer(mP, 3, gl.FLOAT, false, STRIDE, 0); gl.vertexAttribPointer(mN, 3, gl.FLOAT, false, STRIDE, 12); }
+        gl.uniformMatrix4fv(u.uM, false, d.m); gl.uniformMatrix3fv(u.uN, false, d.nm); gl.uniform3fv(u.uCol, d.col); gl.uniform3fv(u.uEmi, d.emi || [0, 0, 0]); gl.uniform1f(u.uFlash, d.fl);
+        gl.uniform1f(u.uMetal, d.mt & 1 ? 1 : 0); gl.uniform1f(u.uGloss, d.mt & 2 ? 1 : 0); gl.uniform1f(u.uUnlit, d.mt & 8 ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, d.mesh.n);
       }
-      gl.disableVertexAttribArray(mP); gl.disableVertexAttribArray(mN);
+      gl.disableVertexAttribArray(mN);
+      // outline pass: inverted hull pushed out in screen space, front faces culled
+      gl.useProgram(pO.p); u = pO.u;
+      const oS = gl.getAttribLocation(pO.p, 'aSm'); gl.enableVertexAttribArray(oS);
+      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform1f(u.uW, Math.max(1.3, 1.5 * dpr));
+      gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); let neg = false; cm = null;
+      for (const d of dl) {
+        if (!d.ol) continue;
+        if (cm !== d.mesh) { cm = d.mesh; gl.bindBuffer(gl.ARRAY_BUFFER, d.mesh.buf); gl.vertexAttribPointer(mP, 3, gl.FLOAT, false, STRIDE, 0); gl.vertexAttribPointer(oS, 3, gl.FLOAT, false, STRIDE, 24); }
+        if (d.neg !== neg) { neg = d.neg; gl.cullFace(neg ? gl.BACK : gl.FRONT); }
+        const e = d.emi || [0, 0, 0];
+        gl.uniformMatrix4fv(u.uM, false, d.m); gl.uniformMatrix3fv(u.uN, false, d.nm); gl.uniform3f(u.uCol, (d.col[0] + e[0] * .5) * .2, (d.col[1] + e[1] * .5) * .2 + .004, (d.col[2] + e[2] * .5) * .2 + .018);
+        gl.drawArrays(gl.TRIANGLES, 0, d.mesh.n);
+      }
+      gl.disable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+      gl.disableVertexAttribArray(mP); gl.disableVertexAttribArray(oS);
       dl = [];
     }
     // particles
@@ -1321,7 +1492,8 @@ void main(){
   }
   return {
     init, resize, setRealm, render, project, X,
-    clearModels() { dl = []; },
+    clearModels() { dl = []; sdl = []; },
+    setCam(o) { camO = o || null; VP = null; },
     get ok() { return ok; }, get k() { return camK; },
     setBoss(x, z, amt, hue) { boss.x = x; boss.z = z; boss.amt = amt; boss.col = hsl(hue, 1, .5); }
   };
@@ -1350,8 +1522,8 @@ const Models = (() => {
     const h = SKIN[id] != null ? SKIN[id] : hueOf(id);
     return { c: hsl(h, 0.7, 0.45), e: null };
   }
-  function hat(id, y, t, fl) {
-    X.push(); X.T(0, y, 0);
+  function hat(id, y, t, fl, k) {
+    X.push(); X.T(0, y, 0); if (k) X.S(k, k, k);
     const h = hueOf(id), c1 = hsl(h, 0.8, 0.55), e = [0, 0, 0];
     if (/party/.test(id)) { X.T(0, .22, 0).part('cn', .34, .5, .34, hsl(300, .9, .6)); X.T(0, .27, 0).part('sph', .1, .1, .1, [1, 1, 0.3], [.5, .5, 0]); }
     else if (/tophat/.test(id)) { X.part('cyl', .62, .06, .62, [.08, .08, .1]); X.T(0, .22, 0).part('cyl', .38, .42, .38, [.08, .08, .1]); X.T(0, -.1, 0).part('cyl', .4, .08, .4, [.7, .1, .15]); }
@@ -1372,90 +1544,224 @@ const Models = (() => {
     else { X.T(0, .2, 0).RY(t).part('pyr', .22, .22, .22, c1, mix(c1, [0, 0, 0], .5)); }
     X.pop();
   }
-  function cape(id, w, ytop, len, sway) {
-    const c = hsl(hueOf(id), .7, .4);
-    X.push(); X.T(0, ytop, -.28).RX(.12 + sway);
-    X.T(0, -len / 2, 0).part('cube', w, len, .06, c, mix(c, [0, 0, 0], .6));
+  function cape(id, w, ytop, len, sway, t, zb) {
+    const hu = hueOf(id), c = hsl(hu, .72, .44), hem = hsl(hu + 24, .85, .3), N = 3, seg = len / N;
+    X.push(); X.T(0, ytop, zb == null ? -.3 : zb);
+    for (let i = 0; i < N; i++) {
+      X.RX(.07 + sway * (.45 + i * .45) + Math.sin(t * 2.4 + i * .9) * .03);
+      X.T(0, -seg / 2, 0); X.part('cube', w * (1 + i * .12), seg * 1.05, .07, mix(c, hem, i / (N - 1)), mix(c, [0, 0, 0], .72));
+      X.T(0, -seg / 2, 0);
+    }
     X.pop();
   }
   function aura(id, t, r) {
     const h = hueOf(id), c = hsl(h, .9, .6), e = hsl(h, 1, .35);
-    X.push(); X.T(0, .03, 0).part('cyl', r * 2.3, .02, r * 2.3, c, e); X.pop();
-    for (let i = 0; i < 6; i++) { const a = t * 1.6 + i * 1.047; X.push(); X.T(Math.cos(a) * r * 1.1, .6 + Math.sin(t * 3 + i) * .4 + i * .14, Math.sin(a) * r * 1.1).part('sph', .12, .12, .12, c, e); X.pop(); }
+    X.push(); X.T(0, .04, 0).part('tor', r * 2.5, .25, r * 2.5, c, e, 0, 12); X.pop();
+    X.push(); X.T(0, .04, 0).part('tor', r * 1.6, .25, r * 1.6, c, e, 0, 12); X.pop();
+    for (let i = 0; i < 6; i++) { const a = t * 1.6 + i * 1.047; X.push(); X.T(Math.cos(a) * r * 1.1, .6 + Math.sin(t * 3 + i) * .4 + i * .14, Math.sin(a) * r * 1.1).part('sph', .14, .14, .14, c, e, 0, 8); X.pop(); }
   }
 
   /* ---------- player classes ---------- */
-  function bone(x1, y1, z1, x2, y2, z2, r, col, e, fl) { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, L = Math.hypot(dx, dy, dz) || 1; X.push(); X.T((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2); X.RY(Math.atan2(dx, dz)); X.RX(Math.acos(Math.max(-1, Math.min(1, dy / L)))); X.part('cyl', r, L, r, col, e, fl); X.pop(); }
+  function bone(x1, y1, z1, x2, y2, z2, r, col, e, fl, mt) { const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, L = Math.hypot(dx, dy, dz) || 1; X.push(); X.T((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2); X.RY(Math.atan2(dx, dz)); X.RX(Math.acos(Math.max(-1, Math.min(1, dy / L)))); X.part('cyl', r, L, r, col, e, fl, mt); X.pop(); }
   function limb(w, l, col, e, fl) { X.part('cube', w, l, w, col, e, fl); }
-  function knight(o, L, P) {
-    const { t, walk, atk, sw, fl } = o, pri = P.c, pe = P.e;
-    const stp = Math.sin(t * 9) * .6 * walk;
-    const steel = [.6, .65, .75];
-    for (const s of [-1, 1]) { X.push(); X.T(s * .2, .95, 0).RX(s * stp); X.T(0, -.45, 0); limb(.26, .9, steel, null, fl); X.T(0, -.45, .06).part('cube', .28, .12, .4, [.25, .25, .3], null, fl); X.pop(); }
-    X.push(); X.T(0, 1.4 + Math.abs(stp) * .05, 0);
-    X.part('cube', .8, .8, .5, mix(steel, pri, .35), pe, fl);
-    X.T(0, -.38, 0).part('cube', .84, .1, .54, [.35, .2, .1], null, fl); X.T(0, .38, .26).part('cube', .3, .3, .02, pri, mix(pri, [0, 0, 0], .5), fl);
-    for (const s of [-1, 1]) { X.push(); X.T(s * .52, .3, 0).part('sph', .3, .3, .3, steel, null, fl); X.pop(); }
-    // head
-    X.T(0, .66, 0); X.part('sph', .4, .42, .4, SKINC, null, fl); X.T(0, .06, 0).part('tcyl', .5, .46, .5, steel, null, fl); X.T(0, 0, .22).part('cube', .34, .06, .04, [.02, .02, .04]);
-    X.T(0, .3, -.04).RX(-.3 + Math.sin(t * 3) * .05).part('sph', .1, .5, .12, [.9, .1, .15], null, fl);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const STEEL = [.68, .72, .82], STEEL_D = [.4, .43, .53], LEATH = [.46, .29, .16], LEATH_D = [.27, .17, .1], GOLD = [1, .78, .26], GOLD_E = [.28, .18, 0];
+  // a big friendly cartoon face on a head centred at the origin (head radius about .42)
+  function face(o) {
+    const t = o.t, blink = ((t * .29) % 1) > .957 ? .12 : 1, mad = o.atk > .08 || o.wind > .35, hurt = o.fl > .25, z0 = .375;
+    for (const s of [-1, 1]) {
+      X.push(); X.T(s * .165, .015, z0 - .03);
+      X.part('sph', .13, .19 * blink, .08, [.025, .025, .04], null, 0, 2);
+      X.T(s * .026, .052 * blink, .036).part('sph', .056, .056 * blink, .03, [1, 1, 1], [.6, .6, .6], 0, 12);
+      X.pop();
+      X.push(); X.T(s * .165, .185 + (hurt ? .035 : 0), z0 - .05).RZ(s * (mad ? .45 : hurt ? -.28 : .1)).part('cube', .17, .05, .045, [.16, .1, .07]); X.pop();
+      X.push(); X.T(s * .275, -.105, z0 - .09).part('sph', .12, .075, .05, [1, .52, .5]); X.pop();
+    }
+    X.push(); X.T(0, -.165, z0 - .02);
+    if (mad || hurt) X.part('sph', .14, .12 + (hurt ? .05 : 0), .05, [.22, .02, .05]); else X.part('cube', .11, .03, .03, [.3, .12, .1]);
     X.pop();
-    // shield arm (left)
-    X.push(); X.T(-.55, 1.55, .05).RX(-.3 - o.par * 1.2); X.T(0, -.4, 0); limb(.2, .75, steel, null, fl); X.T(-.12, 0, .22).RZ(0).part('cyl', .72, .1, .72, pri, mix(pri, [0, 0, 0], .6), fl); X.RX(1.57); X.pop();
-    // sword arm (right)
-    X.push(); X.T(.55, 1.6, 0).RX(-.2 - Math.sin(Math.min(1, atk) * 3.14) * 2.4 + Math.sin(t * 2) * .05 + stp * -.4); X.T(0, -.4, 0); limb(.2, .75, steel, null, fl);
-    X.T(0, -.4, .15).RX(1.2); X.T(0, .7, 0).part('cube', .1, 1.5, .24, [.88, .9, .98], [.1, .12, .2], fl); X.T(0, -.78, 0).part('cube', .5, .1, .14, [.5, .3, .1]); X.pop();
-    if (L.cape) cape(L.cape, .7, 1.75, 1.2, walk * .35 + Math.sin(t * 2) * .05);
+  }
+  function knight(o, L, P) {
+    const { t, walk, atk, fl } = o, pri = P.c, pe = P.e, hatOn = Boolean(L.hat);
+    const stp = Math.sin(t * 9) * .62 * walk, bnc = Math.abs(stp) * .07 + Math.sin(t * 2.2) * .018;
+    const armor = mix(STEEL, pri, .2), plume = [.92, .14, .2];
+    for (const s of [-1, 1]) { // legs
+      X.push(); X.T(s * .2, .8, 0).RX(s * stp);
+      X.T(0, -.28, 0); X.part('cyl', .27, .58, .27, STEEL_D, null, fl, 1);
+      X.T(0, .03, .13).part('sph', .3, .24, .22, STEEL, null, fl, 1);
+      X.T(0, -.42, .09).part('sph', .37, .28, .6, LEATH_D, null, fl);
+      X.T(0, -.3, -.03).part('cyl', .31, .2, .31, LEATH, null, fl);
+      X.pop();
+    }
+    X.push(); X.T(0, 1.2 + bnc, 0).RX(walk * .07);
+    X.part('cube', .86, .82, .6, armor, pe, fl, 1);
+    X.T(0, -.1, .31).part('cube', .52, .78, .05, pri, mix(pri, [0, 0, 0], .72), fl);
+    X.T(0, .08, .345).part('octa', .2, .24, .05, GOLD, GOLD_E, 0, 9);
+    X.T(0, -.06, -.31).part('cube', .58, .78, .05, pri, mix(pri, [0, 0, 0], .72), fl);
+    X.T(0, .06, -.345).part('octa', .22, .26, .05, GOLD, GOLD_E, 0, 9);
+    X.T(0, .36, -.4).RZ(1.5708).part('cyl', .21, .96, .21, LEATH, null, fl);
+    X.T(0, .36, -.4).RZ(1.5708).part('tor', .2, .3, .2, GOLD, GOLD_E, 0, 1);
+    X.T(0, -.42, 0).part('cube', .92, .14, .66, LEATH, null, fl);
+    X.T(0, -.42, .35).part('cube', .17, .17, .05, GOLD, GOLD_E, 0, 1);
+    X.T(0, .46, 0).part('cyl', .44, .14, .42, STEEL_D, null, fl, 1);
+    for (const s of [-1, 1]) { X.T(s * .54, .3, 0).part('sph', .44, .34, .44, STEEL, null, fl, 1); X.T(s * .54, .27, 0).part('tor', .46, .55, .46, GOLD, GOLD_E, 0, 1); }
+    X.push(); X.T(0, -.52, .27).RX(-.08 - Math.abs(stp) * .3); X.T(0, -.2, 0).part('cube', .46, .42, .05, pri, mix(pri, [0, 0, 0], .72), fl); X.pop();
+    // head
+    X.push(); X.T(0, .94, .03).RZ(Math.sin(t * 1.3) * .03).RX(-walk * .05 - atk * .12);
+    X.part('sph', .86, .82, .82, SKINC, null, fl);
+    face(o);
+    if (!hatOn) {
+      X.T(0, .2, -.02).part('dome', .94, .74, .94, STEEL, null, fl, 1);
+      X.T(0, .2, -.02).part('tor', .94, .9, .94, GOLD, GOLD_E, 0, 1);
+      X.T(0, 0, .405).part('cube', .08, .38, .07, STEEL, null, fl, 1);
+      for (const s of [-1, 1]) X.T(s * .4, -.03, 0).part('sph', .13, .32, .34, STEEL, null, fl, 1);
+      for (let i = 0; i < 4; i++) { const k = i / 3, sw = Math.sin(t * 3 + i * .7) * .04 + walk * .12 * k; X.T(0, .58 - k * .1, .16 - k * .5 - sw).part('sph', .15 - k * .04, .22, .3, plume, [.18, 0, .02], fl); }
+    }
+    X.pop();
+    // shield arm: the shield always faces forward, even when raised to parry
+    const aL = -.15 - o.par * 1.25 + stp * .5;
+    X.push(); X.T(-.6, .34, .02).RX(aL);
+    X.T(0, -.28, 0); X.part('cyl', .25, .58, .25, STEEL_D, null, fl, 1);
+    X.T(0, -.33, 0); X.part('sph', .3, .28, .3, STEEL, null, fl, 1);
+    X.RX(-aL); X.T(-.06, .04, .3 + o.par * .12).RX(1.5708);
+    X.part('cyl', .92, .12, .92, pri, mix(pri, [0, 0, 0], .65), fl);
+    X.part('tor', .92, 1.1, .92, STEEL, null, fl, 1);
+    X.T(0, .1, 0).part('sph', .3, .2, .3, GOLD, GOLD_E, 0, 1);
+    X.T(0, .13, 0).part('octa', .14, .2, .14, [1, 1, 1], [.5, .5, .5], 0, 8);
+    X.pop();
+    // sword arm
+    const aR = -.2 - Math.sin(Math.min(1, atk) * 3.14) * 2.4 + Math.sin(t * 2) * .05 - stp * .4, glow = atk > .05 ? .34 : .12;
+    X.push(); X.T(.6, .34, 0).RX(aR);
+    X.T(0, -.28, 0); X.part('cyl', .25, .58, .25, STEEL_D, null, fl, 1);
+    X.T(0, -.33, 0); X.part('sph', .3, .28, .3, STEEL, null, fl, 1);
+    X.T(0, -.02, .08).RX(1.2);
+    X.part('cyl', .1, .38, .1, LEATH_D, null, fl);
+    X.T(0, -.25, 0).part('sph', .17, .17, .17, GOLD, GOLD_E, 0, 1);
+    X.T(0, .22, 0).part('cube', .6, .11, .18, GOLD, GOLD_E, 0, 1);
+    X.T(0, 1.0, 0).part('cube', .13, 1.5, .28, [.9, .92, 1], [glow * .6, glow * .75, glow], fl, 3);
+    X.T(0, 1.78, 0).part('cn', .28, .34, .13, [.9, .92, 1], [glow * .6, glow * .75, glow], fl, 3);
+    X.T(0, 1.0, .1).part('cube', .05, 1.3, .03, [.6, .75, 1], [.12, .25, .6], 0, 12);
+    X.pop();
+    if (L.cape) cape(L.cape, .75, .38, 1.3, walk * .35 + Math.sin(t * 2) * .04, t, -.34);
+    X.pop();
   }
   function archer(o, L, P) {
-    const { t, walk, atk, fl } = o, pri = P.c, pe = P.e;
-    const stp = Math.sin(t * 11) * .7 * walk, grn = mix([.2, .55, .25], pri, .4), brown = [.4, .26, .14];
-    for (const s of [-1, 1]) { X.push(); X.T(s * .15, .92, 0).RX(s * stp); X.T(0, -.46, 0); limb(.2, .92, [.25, .22, .15], null, fl); X.T(0, -.46, .05).part('cube', .22, .1, .36, brown, null, fl); X.pop(); }
-    X.push(); X.T(0, 1.38, 0);
-    X.part('cube', .6, .8, .4, grn, pe, fl); X.T(0, -.36, 0).part('cube', .64, .08, .44, brown); X.T(0, -.52, 0).part('cube', .66, .28, .42, mix(grn, [0, 0, 0], .3), null, fl);
-    X.push(); X.T(.1, .1, -.28).RZ(.35).part('cyl', .2, .7, .2, brown, null, fl); for (let i = 0; i < 3; i++) { X.push(); X.T(-.04 + i * .05, .38, 0).part('cube', .02, .2, .02, [.9, .9, .85]); X.pop(); } X.pop();
-    X.T(0, .65, 0); X.part('sph', .38, .4, .38, SKINC, null, fl); X.T(0, .1, -.03).RX(-.1).part('cn', .56, .55, .56, grn, pe, fl); X.T(0, -.06, .2).part('cube', .3, .05, .03, [.02, .02, .03]);
+    const { t, walk, fl } = o, pri = P.c, pe = P.e, hatOn = Boolean(L.hat), dr = Math.min(1, o.draw || 0);
+    const stp = Math.sin(t * 11) * .7 * walk, bnc = Math.abs(stp) * .06 + Math.sin(t * 2.4) * .016;
+    const grn = mix([.2, .58, .28], pri, .3), grnD = mix(grn, [0, 0, 0], .38), feather = [.95, .25, .3], pants = mix(grnD, LEATH_D, .45);
+    for (const s of [-1, 1]) { // legs
+      X.push(); X.T(s * .16, .8, 0).RX(s * stp);
+      X.T(0, -.28, 0); X.part('cyl', .22, .58, .22, pants, null, fl);
+      X.T(0, -.42, .07).part('sph', .31, .27, .52, LEATH, null, fl);
+      X.T(0, -.26, -.01).part('cyl', .26, .24, .26, LEATH_D, null, fl);
+      X.pop();
+    }
+    X.push(); X.T(0, 1.2 + bnc, 0).RX(walk * .1);
+    X.part('cube', .66, .8, .46, grn, pe, fl);
+    X.T(0, -.46, 0).part('tcyl', .76, .32, .58, grnD, null, fl);
+    X.T(0, -.32, 0).part('cube', .7, .12, .5, LEATH, null, fl);
+    X.T(.3, -.42, .22).part('sph', .2, .24, .14, LEATH_D, null, fl);
+    X.T(0, .44, 0).part('tor', .5, .7, .42, pri, mix(pri, [0, 0, 0], .7), fl);
+    X.push(); X.T(-.12, .42, -.22).RX(.4 + walk * .9 + Math.sin(t * 5) * .1 * (.4 + walk)); X.T(0, -.25, 0).part('cube', .2, .5, .06, pri, mix(pri, [0, 0, 0], .7), fl); X.pop();
+    // quiver
+    X.push(); X.T(.13, .12, -.34).RZ(.3).RX(.12);
+    X.part('cyl', .26, .78, .26, LEATH_D, null, fl);
+    X.T(0, .38, 0).part('tor', .27, .7, .27, GOLD, GOLD_E, 0, 1);
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + .3, px = Math.cos(a) * .06, pz = Math.sin(a) * .06; X.T(px, .6 + (i % 2) * .08, pz).part('cyl', .035, .5, .035, [.9, .88, .8]); X.T(px, .86 + (i % 2) * .08, pz).part('sph', .09, .14, .05, i % 2 ? feather : [.95, .95, .9]); }
     X.pop();
-    // bow (left, extended)
-    const draw = o.draw;
-    X.push(); X.T(-.38, 1.55, .15).RX(-1.35 + Math.sin(t * 2) * .03); X.T(0, -.38, 0); limb(.15, .7, grn, null, fl);
-    X.T(0, -.4, .08);
-    for (let i = -2; i <= 2; i++) { X.push(); const a = i * .42; X.T(0, i * .24, Math.cos(a) * -.06 + 0.1 - Math.abs(i) * .02).RX(-a * .7).part('cube', .06, .3, .06, [.55, .35, .15]); X.pop(); }
-    X.T(0, 0, -.1 - draw * .32).part('cube', .012, 1.0, .012, [.95, .95, .9]);
-    if (draw > .05 && draw < .98) { X.T(0, 0, .22 + draw * .25).RX(1.57).part('cube', .03, .85, .03, [.85, .8, .6]); X.T(0, .44, 0).part('cn', .1, .16, .1, [.8, .8, .85]); }
+    // head
+    X.push(); X.T(0, .94, .03).RZ(Math.sin(t * 1.4) * .035).RX(-dr * .1);
+    X.part('sph', .84, .8, .8, SKINC, null, fl);
+    face(o);
+    for (const s of [-1, 1]) X.T(s * .42, .05, -.02).RZ(-s * 1.15).part('cn', .13, .34, .1, SKINC, null, fl);
+    if (!hatOn) {
+      X.T(0, .13, -.06).RX(-.1).part('dome', .98, .82, .98, grn, pe, fl);
+      X.T(0, .13, -.06).RX(-.1).part('tor', .98, .9, .98, grnD, null, fl);
+      X.T(0, .1, -.46).RX(-1.15 - walk * .3).part('cn', .52, .75, .52, grn, pe, fl);
+      X.T(.26, .5, -.1).RZ(-.5).RX(-.5).part('sph', .09, .55, .2, feather, null, fl);
+    }
     X.pop();
-    // draw arm
-    X.push(); X.T(.4, 1.62, 0).RX(-1.1 - draw * .5); X.T(0, -.38, 0); limb(.15, .7, grn, null, fl); X.pop();
-    if (L.cape) cape(L.cape, .55, 1.75, 1.0, walk * .35);
+    // bow arm (reaches forward when drawing) and draw arm, built from two bones each
+    const k = Math.min(1, dr * 2.5), HL = [-.42, lerp(-.2, .36, k), lerp(.4, .95, k)], tipZ = HL[2] - .2, N = [HL[0], HL[1], tipZ - dr * .6];
+    const HR = [lerp(.46, N[0] + .04, k), lerp(-.25, N[1], k), lerp(.25, N[2] - .02, k)];
+    const arm = (S, H, ex, ey, ez, sleeve) => { const E = [(S[0] + H[0]) / 2 + ex, (S[1] + H[1]) / 2 + ey, (S[2] + H[2]) / 2 + ez]; bone(S[0], S[1], S[2], E[0], E[1], E[2], .22, sleeve, null, fl); bone(E[0], E[1], E[2], H[0], H[1], H[2], .19, mix(sleeve, LEATH, .4), null, fl); X.push(); X.T(H[0], H[1], H[2]).part('sph', .22, .22, .22, SKINC, null, fl); X.pop(); };
+    arm([-.42, .33, 0], HL, -.1, -.12, -.05, grn);
+    arm([.42, .33, 0], HR, .16, -.1 - dr * .1, -.12, grn);
+    // bow: a curved limb of tapered segments, with a real string
+    const BP = []; for (let i = -4; i <= 4; i++) BP.push([HL[0], HL[1] + i * .19, HL[2] + .06 - .24 * Math.pow(Math.abs(i) / 4, 2)]);
+    for (let i = 0; i < 8; i++) bone(BP[i][0], BP[i][1], BP[i][2], BP[i + 1][0], BP[i + 1][1], BP[i + 1][2], .1 - Math.abs(i - 3.5) * .008, [.58, .36, .16], null, fl);
+    X.push(); X.T(HL[0], HL[1], HL[2]).part('cyl', .13, .3, .13, LEATH_D, null, fl); X.pop();
+    for (const e of [BP[0], BP[8]]) { X.push(); X.T(e[0], e[1], e[2]).part('sph', .09, .09, .09, GOLD, GOLD_E, 0, 1); X.pop(); }
+    bone(BP[8][0], BP[8][1], BP[8][2], N[0], N[1], N[2], .022, [.95, .95, .9], null, 0, 4); bone(N[0], N[1], N[2], BP[0][0], BP[0][1], BP[0][2], .022, [.95, .95, .9], null, 0, 4);
+    if (dr > .05 && dr < .98) { bone(N[0], N[1], N[2], N[0], N[1], N[2] + 1.0, .04, [.88, .82, .6], null, fl); X.push(); X.T(N[0], N[1], N[2] + 1.08).RX(1.5708).part('cn', .11, .2, .11, STEEL, null, fl, 1); X.T(N[0], N[1], N[2] + .1).part('sph', .09, .09, .24, feather, null, fl); X.pop(); }
+    if (L.cape) cape(L.cape, .6, .38, 1.1, walk * .35, t, -.3);
+    X.pop();
   }
   function rider(o, L, P) {
-    const { t, walk, atk, fl } = o, pri = P.c, pe = P.e;
-    const g = Math.sin(t * 12) * .5 * walk;
-    const bull = [.28, .17, .1], dark = [.08, .05, .04];
-    X.push(); X.T(0, .55 + Math.abs(g) * .12, 0).RX(-g * .12);
-    X.part('cube', .9, .9, 1.7, bull, null, fl); X.T(0, .1, .5).part('sph', 1, 1.05, .95, bull, null, fl);
-    X.T(0, -.05, 1.0).part('sph', .6, .62, .75, [.35, .22, .14], null, fl); X.T(0, -.2, .35).part('cube', .4, .18, .12, [.9, .6, .6]); // snout + nose ring
-    X.T(0, -.2, .43).part('cyl', .16, .04, .16, [1, .85, .3], [.2, .15, 0]);
-    for (const s of [-1, 1]) { X.push(); X.T(s * .3, .32, .05).RZ(-s * .9).part('cn', .13, .62, .13, [.97, .95, .85], null, fl); X.T(0, .22, 0); X.pop(); X.push(); X.T(s * .22, .2, .22).part('sph', .09, .09, .09, [1, .2, .1], [.7, .1, 0]); X.pop(); }
-    X.T(0, .1, -.95).RX(.9 + Math.sin(t * 4) * .15).T(0, -.3, 0).part('cube', .1, .7, .1, dark);
+    const { t, walk, atk, fl } = o, pri = P.c, pe = P.e, hatOn = Boolean(L.hat);
+    const g = Math.sin(t * 12) * .5 * walk, bob = Math.abs(g) * .1, bull = [.45, .26, .15], bullL = [.92, .8, .64], dark = [.12, .08, .06], horn = [.98, .95, .85], denim = [.2, .32, .62];
+    // ---- the bull ----
+    X.push(); X.T(0, .88 + bob, 0).RX(-g * .1);
+    X.part('sph', 1.15, 1.1, 2.0, bull, null, fl);
+    X.T(0, .1, .5).part('sph', .98, .95, .95, bull, null, fl);
+    X.T(0, .5, .32).part('sph', .8, .52, .75, mix(bull, [1, 1, 1], .05), null, fl);
+    X.T(0, -.3, .05).part('sph', .85, .46, 1.5, bullL, null, fl);
+    X.T(0, .08, -.72).part('sph', .98, .92, .85, bull, null, fl);
+    X.push(); X.T(0, .14, 1.2).RX(.1 + Math.sin(t * 3) * .03 + atk * .3);
+    X.part('sph', .84, .8, .92, bull, null, fl);
+    X.T(0, -.22, .52).part('sph', .62, .46, .5, [.88, .64, .54], null, fl);
+    for (const s of [-1, 1]) {
+      X.T(s * .11, -.2, .76).part('sph', .09, .07, .06, dark);
+      X.T(s * .3, .13, .36).part('sph', .2, .22, .1, [1, 1, 1], null, 0, 2);
+      X.T(s * .3, .12, .41).part('sph', .11, .13, .06, [.95, .15, .1], [.5, .05, 0], 0, 2);
+      X.T(s * .3, .12, .44).part('sph', .06, .09, .04, [.02, .02, .03], null, 0, 2);
+      X.T(s * .28, .3, .36).RZ(-s * .5).part('cube', .26, .06, .05, [.12, .07, .05]);
+      X.T(s * .52, .25, -.08).RZ(-s * .9).part('sph', .4, .16, .24, bull, null, fl);
+      X.push(); X.T(s * .3, .36, .0).RZ(-s * 1.15); X.T(0, .17, 0).part('cn', .2, .36, .2, horn, null, fl); X.T(0, .3, 0).RZ(s * .95); X.T(0, .16, 0).part('cn', .14, .34, .14, horn, null, fl); X.pop();
+    }
+    X.T(0, -.4, .82).RX(1.5708).part('tor', .3, .3, .3, GOLD, GOLD_E, 0, 1);
     X.pop();
-    for (const [sx, sz, ph] of [[-.3, .7, 0], [.3, .7, Math.PI], [-.3, -.6, Math.PI], [.3, -.6, 0]]) { X.push(); X.T(sx, .6, sz).RX(Math.sin(t * 12 + ph) * .7 * walk); X.T(0, -.3, 0); limb(.18, .62, dark, null, fl); X.T(0, -.34, .02).part('cube', .22, .1, .26, [.6, .6, .6]); X.pop(); }
-    // cowboy
-    X.push(); X.T(0, 1.3 + Math.abs(g) * .1, -.1).RX(-g * .1);
-    X.part('cube', .58, .7, .38, [.95, .95, .95], null, fl);
-    for (let i = -2; i <= 2; i++) { X.push(); X.T(0, i * .12, .2).part('cube', .56, .06, .02, i % 2 ? [1, 1, 1] : [.85, .1, .15]); X.pop(); }
-    X.push(); X.T(-.12, .2, .2).part('cube', .22, .24, .02, [.1, .2, .7]); X.pop();
-    X.T(0, -.4, 0).part('cube', .6, .2, .4, [.15, .25, .6]);
-    X.T(0, .55, 0); X.part('sph', .36, .38, .36, SKINC, null, fl); X.T(0, -.1, .12).part('cube', .38, .1, .16, [.9, .1, .15]);
-    X.T(0, .22, 0).part('cyl', .78, .05, .78, pri, pe, fl); X.T(0, .13, 0).part('cyl', .38, .26, .38, pri, pe, fl);
+    X.push(); X.T(0, .22, -1.0).RX(.9 + Math.sin(t * 4) * .15); X.T(0, -.38, 0).part('cyl', .12, .76, .12, bull, null, fl); X.T(0, -.8, 0).part('sph', .22, .3, .22, dark, null, fl); X.pop();
     X.pop();
-    // arms: lasso arm swings in an arc when attacking
-    X.push(); X.T(.4, 1.48, -.08).RX(-.8 - Math.sin(Math.min(1, atk) * 3.14) * 2.0 + Math.sin(t * 5) * .1); X.T(0, -.35, 0); limb(.16, .66, [.95, .95, .95], null, fl);
-    X.T(0, -.4, 0).part('sph', .2, .2, .2, SKINC);
-    X.T(0, -.1, .2).RX(1.4).part('cyl', .9 + Math.sin(atk * 3) * .1, .04, .9 + Math.sin(atk * 3) * .1, [.85, .7, .4], [.12, .1, .05]);
+    for (const [sx, sz, ph] of [[-.36, .72, 0], [.36, .72, Math.PI], [-.36, -.62, Math.PI], [.36, -.62, 0]]) { X.push(); X.T(sx, .62, sz).RX(Math.sin(t * 12 + ph) * .7 * walk); X.T(0, -.3, 0); X.part('cyl', .27, .62, .27, bull, null, fl); X.T(0, -.34, .03).part('cube', .3, .14, .34, dark, null, fl); X.pop(); }
+    // saddle blanket
+    X.push(); X.T(0, 1.48 + bob, -.1).RX(-g * .1);
+    X.part('cube', 1.05, .12, 1.2, pri, mix(pri, [0, 0, 0], .7), fl);
+    X.T(0, .14, -.06).part('cube', .74, .17, .72, LEATH, null, fl);
+    X.T(0, .27, .3).part('sph', .28, .2, .2, LEATH_D, null, fl);
     X.pop();
-    X.push(); X.T(-.4, 1.48, -.08).RX(-.5 + g * .3); X.T(0, -.35, 0); limb(.16, .66, [.95, .95, .95], null, fl); X.pop();
-    if (L.cape) cape(L.cape, .6, 1.62, 1.0, walk * .35);
+    // ---- the cowboy ----
+    const sa = -.8 - Math.sin(Math.min(1, atk) * 3.14) * 2.0 + Math.sin(t * 5) * .1, shirt = [.97, .95, .9];
+    X.push(); X.T(0, 1.98 + bob, -.1).RX(-g * .1);
+    X.part('cube', .62, .72, .44, shirt, null, fl);
+    X.T(0, 0, .24).part('cube', .6, .7, .05, pri, mix(pri, [0, 0, 0], .72), fl);
+    X.T(0, 0, -.24).part('cube', .6, .7, .05, pri, mix(pri, [0, 0, 0], .72), fl);
+    X.T(0, -.4, 0).part('cube', .7, .14, .5, LEATH, null, fl);
+    X.T(0, -.4, .26).part('cube', .18, .16, .05, GOLD, GOLD_E, 0, 1);
+    X.T(0, .38, .06).part('tor', .46, .8, .4, [.9, .12, .16], [.16, 0, 0], fl);
+    X.T(0, .3, .22).RX(.4).part('cn', .34, .32, .14, [.9, .12, .16], null, fl);
+    // legs straddling the bull
+    for (const s of [-1, 1]) { bone(s * .22, -.4, 0, s * .6, -.55, .28, .27, denim, null, fl); bone(s * .6, -.55, .28, s * .66, -1.0, .12, .24, denim, null, fl); X.push(); X.T(s * .66, -1.12, .22).part('cube', .3, .28, .5, LEATH, null, fl); X.T(s * .66, -1.14, -.05).part('octa', .1, .14, .1, STEEL, null, fl, 1); X.pop(); }
+    // head
+    X.push(); X.T(0, .88, .05).RZ(Math.sin(t * 1.5) * .03).RX(-atk * .1);
+    X.part('sph', .84, .8, .8, SKINC, null, fl);
+    face(o);
+    X.T(0, -.04, .43).part('sph', .09, .09, .07, mix(SKINC, [1, .5, .4], .3));
+    if (!hatOn) {
+      X.T(0, .27, 0).part('cyl', .5, .32, .5, pri, pe, fl);
+      X.T(0, .45, 0).part('dome', .5, .2, .5, pri, pe, fl);
+      X.T(0, .18, 0).part('cyl', 1.05, .07, 1.05, pri, pe, fl);
+      X.T(0, .2, 0).part('tor', 1.04, .5, 1.04, mix(pri, [0, 0, 0], .45), null, fl);
+      X.T(0, .3, 0).part('tor', .5, .9, .5, [.35, .15, .12], null, fl);
+    }
+    X.pop();
+    // lasso arm swings in an arc when attacking; the other hand holds the reins
+    X.push(); X.T(.42, .3, 0).RX(sa); X.T(0, -.3, 0); X.part('cyl', .22, .6, .22, shirt, null, fl); X.T(0, -.34, 0).part('sph', .22, .22, .22, SKINC, null, fl);
+    X.T(0, -.1, .22).RX(1.4); const lr = .5 + Math.min(1, atk) * .45 + Math.sin(t * 6) * .03; X.part('tor', lr, 1, lr, [.9, .75, .42], [.14, .1, .04], 0, 8); X.pop();
+    bone(-.42, .3, 0, -.5, -.05, .35, .22, shirt, null, fl); bone(-.5, -.05, .35, -.22, -.55, .9, .2, shirt, null, fl);
+    X.push(); X.T(-.22, -.55, .9).part('sph', .22, .22, .22, SKINC, null, fl); X.pop();
+    if (L.cape) cape(L.cape, .66, .36, 1.1, walk * .35, t, -.26);
+    X.pop();
   }
   const CLASS_FN = { knight, archer, rider }, CLASS_COL = { knight: 215, archer: 120, rider: 28 };
 
@@ -1490,32 +1796,69 @@ const Models = (() => {
     const body = hsl(h, .42, .27 + r() * .06), alt = hsl(h + 25, .55, .4), trim = hsl(h + 180, .6, .5), glow = hsl(danger, 1, .55), ge = hsl(danger, 1, .42);
     const hornN = 2 + Math.floor(r() * 4), spikes = 3 + Math.floor(r() * 5), eyes = ph >= 3 ? 3 : 2 + (r() < .3 ? 1 : 0), wings = r() < .4;
     const w = o.wind, lunge = Math.sin(Math.min(1, o.atk) * 3.14), br = Math.sin(t * 1.6) * .03, walkS = Math.sin(t * 6) * o.walk;
-    const S0 = 1; const eye = (x, y, z, sz) => { X.push(); X.T(x, y, z).part('sph', sz, sz * .8, sz * .5, glow, ge); X.pop(); };
-    const horns = (y, spread, len) => { for (let i = 0; i < hornN; i++) { const s = i % 2 ? 1 : -1, k = Math.floor(i / 2); X.push(); X.T(s * (spread + k * .12), y + k * .1, -.05 * k).RZ(-s * (.5 + k * .25)).T(0, len / 2, 0).part('cn', .2, len * (1 - k * .15), .2, [.9, .88, .8], null, fl); X.pop(); } };
+    const S0 = 1, BONE = [.93, .9, .8];
+    // a proper menacing eye: lit white, glowing iris, slit pupil and a heavy brow (ang = 0 for no brow)
+    const eye = (x, y, z, sz, ang) => {
+      const sd = x < 0 ? -1 : 1, an = ang == null ? .42 : ang;
+      X.push(); X.T(x, y, z);
+      X.T(0, 0, 0).part('sph', sz * 1.25, sz * 1.05, sz * .6, [1, 1, 1], [.5, .5, .5], 0, 2);
+      X.T(0, -sz * .03, sz * .2).part('sph', sz * .76, sz * .9, sz * .42, glow, ge, 0, 8);
+      X.T(0, -sz * .03, sz * .36).part('sph', sz * .22, sz * .74, sz * .3, [.02, .01, .02], null, 0, 2);
+      X.pop();
+      if (an) { X.push(); X.T(x, y + sz * .82, z + sz * .1).RZ(sd * an).part('cube', sz * 1.7, sz * .4, sz * .6, mix(body, [0, 0, 0], .55), null, fl); X.pop(); }
+    };
+    // curved horns: sweep out, then hook back up
+    const horns = (y, spread, len) => { for (let i = 0; i < hornN; i++) { const sd = i % 2 ? 1 : -1, k = Math.floor(i / 2), Lh = len * (1 - k * .18); X.push(); X.T(sd * (spread + k * .14), y + k * .12, -.06 * k).RZ(-sd * (.78 + k * .2)); X.T(0, Lh * .27, 0).part('cn', .26, Lh * .56, .26, BONE, null, fl, 2); X.T(0, Lh * .52, 0).RZ(sd * .85); X.T(0, Lh * .24, 0).part('cn', .16, Lh * .5, .16, BONE, null, fl, 2); X.pop(); } };
     const spikeRow = (n, len, y, z) => { for (let i = 0; i < n; i++) { const a = (i / (n - 1) - .5); X.push(); X.T(a * 1.6, y + Math.cos(a * 3) * .15, z).RZ(-a * .9).T(0, len / 2, 0).part('cn', .22, len, .22, alt, mix(alt, [0, 0, 0], .6), fl); X.pop(); } };
     switch (kind) {
       case 'adam': case 'brute': case 'dragan': {
-        const big = kind === 'adam' ? 1.15 : 1;
-        const armor = kind === 'adam' ? [.55, .55, .65] : kind === 'dragan' ? [.1, .2, .55] : body;
-        for (const s of [-1, 1]) { X.push(); X.T(s * .55, 1.3, 0).RX(s * walkS * .8); X.T(0, -.65, 0); limb(.6, 1.3, mix(armor, [0, 0, 0], .25), null, fl); X.T(0, -.7, .1).part('cube', .7, .22, .9, [.15, .12, .1], null, fl); X.pop(); }
-        X.push(); X.T(0, 2.3 + br, 0).RX(-w * .4 + lunge * .3);
-        X.part('cube', 1.9, 1.5, 1.1, armor, kind === 'adam' ? [.04, .05, .08] : null, fl);
-        X.T(0, 0, .56).part('cube', 1.0, .9, .06, trim, mix(trim, [0, 0, 0], .5), fl);
-        X.T(0, -.7, -.56).part('cube', 1.95, .25, 1.15, [.18, .12, .08], null, fl);
-        spikeRow(spikes, .7, .8, -.1);
-        X.push(); X.T(0, 1.2, .1); X.part('sph', .85, .8, .8, body, null, fl);
-        if (kind === 'adam') { X.T(0, .52, 0).part('cyl', .8, .22, .8, [1, .8, .2], [.28, .2, 0]); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; X.push(); X.T(Math.cos(a) * .35, .24, Math.sin(a) * .35).part('cn', .14, .3, .14, [1, .85, .3], [.3, .22, 0]); X.pop(); } }
-        else horns(.1, .35, .9);
-        eye(-.2, .05, .36, .24); eye(.2, .05, .36, .24); X.T(0, -.28, .36).part('cube', .5, .14, .1, [.1, 0, 0]);
-        X.pop(); X.pop();
-        for (const s of [-1, 1]) {
-          X.push(); X.T(s * 1.25, 2.9, 0).RX(s > 0 ? -w * 1.6 - lunge * 2.2 + walkS * .5 : -w * 1.2 - walkS * .5).RZ(-s * (.2 + w * .4));
-          X.T(0, -.8, 0); limb(.5, 1.6, mix(armor, [0, 0, 0], .15), null, fl);
-          X.T(0, -.95, 0).part('sph', kind === 'dragan' ? 1.2 : .82, kind === 'dragan' ? 1.2 : .82, kind === 'dragan' ? 1.2 : .82, kind === 'dragan' ? [1, .85, .2] : [.2, .15, .12], kind === 'dragan' ? [.3, .25, .05] : null, fl);
-          if (kind === 'adam' && s > 0) { X.T(0, -.5, .2).RX(1.3).T(0, 1.8, 0).part('cube', .22, 3.6, .5, [.85, .88, .98], [.12, .14, .22], fl); X.T(0, -1.9, 0).part('cube', 1, .2, .3, [1, .8, .2]); }
+        const A = kind === 'adam', D = kind === 'dragan', GOLDc = [1, .8, .24], GEc = [.3, .2, 0];
+        const armor = A ? [.6, .62, .8] : D ? [.14, .27, .74] : mix(body, alt, .3), plate = A ? [.9, .92, 1] : D ? [.4, .56, 1] : mix(alt, [1, 1, 1], .22), dark = mix(armor, [0, 0, 0], .5);
+        const skin = A ? [.97, .83, .7] : hsl(h + 8, .36, .52);
+        for (const sd of [-1, 1]) { // legs: thick pillars, knee guards, chunky boots
+          X.push(); X.T(sd * .62, 1.45, 0).RX(sd * walkS * .8); X.T(0, -.72, 0); X.part('cyl', .72, 1.45, .72, dark, null, fl, 1);
+          X.T(0, .12, .32).part('sph', .82, .6, .56, plate, null, fl, 1);
+          X.T(0, -.2, 0).part('tor', .8, .6, .8, GOLDc, GEc, 0, 1);
+          X.T(0, -.8, .16).part('sph', .92, .5, 1.3, [.17, .12, .1], null, fl);
+          X.T(0, -.66, 0).part('cyl', .86, .4, .86, [.24, .16, .12], null, fl);
           X.pop();
         }
-        if (kind === 'adam') cape(h * 3 + 'adam', 2.2, 3.0, 2.8, o.walk * .3);
+        X.push(); X.T(0, 2.45 + br, 0).RX(-w * .4 + lunge * .3);
+        X.part('cube', 2.05, 1.6, 1.25, armor, A ? [.03, .04, .07] : null, fl, 1);
+        X.T(0, -.85, 0).part('cube', 1.75, .6, 1.1, dark, null, fl);
+        X.T(0, .1, .66).part('cube', 1.4, 1.05, .14, plate, null, fl, 1);
+        X.T(0, .1, .78).part('octa', .58, .74, .16, glow, ge, 0, 9);
+        X.T(0, -.58, .64).part('cube', 1.6, .3, .14, GOLDc, GEc, 0, 1);
+        X.T(0, -.58, .72).part('sph', .36, .36, .12, GOLDc, GEc, 0, 1);
+        X.T(0, .82, -.05).part('cube', 2.0, .28, 1.3, plate, null, fl, 1);
+        for (const sd of [-1, 1]) { // spiked pauldrons
+          X.T(sd * 1.28, .72, 0).part('sph', 1.2, .9, 1.2, plate, null, fl, 1);
+          for (let i = 0; i < 3; i++) { X.push(); X.T(sd * (1.28 + (i - 1) * .12), 1.0, (i - 1) * .34).RZ(-sd * (.25 + i * .06)).T(0, .28, 0).part('cn', .24, .56 + (i === 1 ? .22 : 0), .24, A ? GOLDc : alt, A ? GEc : null, fl, 1); X.pop(); }
+        }
+        if (!A) spikeRow(spikes, .7, .85, -.66);
+        // head with a real face
+        X.push(); X.T(0, 1.6, .1).RX(-w * .25);
+        X.part('sph', 1.05, 1.0, .98, skin, null, fl);
+        X.T(0, -.34, .2).part('sph', .86, .52, .72, skin, null, fl);
+        if (A) { X.T(0, .54, 0).part('cyl', .95, .34, .95, GOLDc, GEc, fl, 1); for (let i = 0; i < 7; i++) { const a2 = i / 7 * 6.28; X.push(); X.T(Math.cos(a2) * .4, .3, Math.sin(a2) * .4).part('cn', .2, .5, .2, GOLDc, GEc, fl, 1); X.pop(); } X.T(0, .3, .46).part('sph', .18, .18, .12, [1, .2, .5], [.8, .1, .3], 0, 8); }
+        else { X.T(0, .5, 0).part('dome', 1.08, .8, 1.02, dark, null, fl, 1); horns(.38, .42, 1.0); }
+        eye(-.27, .1, .46, .21); eye(.27, .1, .46, .21);
+        X.T(0, -.1, .52).part('sph', .16, .14, .12, mix(skin, [0, 0, 0], .15));
+        X.T(0, -.42, .52).part('cube', .6, .13, .1, [.16, .02, .04]);
+        for (let i = -2; i <= 2; i++) X.T(i * .12, -.38, .56).part('cube', .08, .12, .06, [.97, .95, .88]);
+        X.pop();
+        X.pop();
+        for (const sd of [-1, 1]) { // arms
+          X.push(); X.T(sd * 1.4, 3.1, 0).RX(sd > 0 ? -w * 1.6 - lunge * 2.2 + walkS * .5 : -w * 1.2 - walkS * .5).RZ(-sd * (.2 + w * .4));
+          X.T(0, -.8, 0); X.part('cyl', .6, 1.6, .6, mix(armor, [0, 0, 0], .2), null, fl, 1);
+          X.T(0, .12, 0).part('tor', .7, .6, .7, GOLDc, GEc, 0, 1);
+          X.T(0, -.55, 0).part('cyl', .76, .6, .76, plate, null, fl, 1);
+          const fr = D ? 1.2 : .86;
+          X.T(0, -.98, 0).part('sph', fr, fr, fr, D ? GOLDc : [.2, .15, .13], D ? GEc : null, fl, D ? 1 : 0);
+          if (A && sd > 0) { X.T(0, -.5, .2).RX(1.3); X.T(0, 1.9, 0).part('cube', .26, 3.8, .55, [.88, .9, 1], [.14, .16, .26], fl, 3); X.T(0, 1.75, .02).part('cube', .08, 3.4, .1, [.55, .7, 1], [.2, .35, .8], 0, 12); X.T(0, 3.9, 0).part('cn', .5, .7, .26, [.88, .9, 1], [.14, .16, .26], fl, 3); X.T(0, -1.95, 0).part('cube', 1.2, .22, .34, GOLDc, GEc, 0, 1); }
+          X.pop();
+        }
+        if (A) cape(h * 3 + 'adam', 2.3, 3.0, 2.8, o.walk * .3);
         break;
       }
       case 'beast': {
@@ -1564,33 +1907,90 @@ const Models = (() => {
         break;
       }
       case 'golem': {
-        for (const s of [-1, 1]) { X.push(); X.T(s * .6, .9, 0).RX(s * walkS * .5); X.T(0, -.45, 0); limb(.8, 1.2, [.3, .3, .34], null, fl); X.T(0, -.55, .1).part('cube', .9, .3, 1.1, [.22, .22, .25], null, fl); X.pop(); }
-        X.push(); X.T(0, 2.4 + br, 0).RX(-w * .3);
-        X.part('cube', 2.2, 1.9, 1.5, [.35, .35, .4], null, fl); X.T(0, 0, .78).part('cube', 1.2, 1.2, .08, glow, ge); X.T(0, 0, .85).part('sph', .5, .5, .2, WHITE, [.6, .6, .6]);
-        spikeRow(spikes, .55, .95, 0);
-        X.T(0, 1.35, .1).part('cube', 1.1, .9, 1.0, [.3, .3, .35], null, fl); eye(-.25, .05, .52, .24); eye(.25, .05, .52, .24); X.pop();
-        for (const s of [-1, 1]) { X.push(); X.T(s * 2.2 + Math.sin(t * 1.5 + s) * .1, 2.3 + Math.sin(t * 2 + s) * .15 + (s > 0 ? lunge * 1.6 : 0), (s > 0 ? lunge * 1.8 : 0) + .4); X.RY(t * .5 * s).part('cube', 1.0, 1.2, 1.0, [.3, .3, .34], null, fl); X.T(0, 0, .52).part('cube', .8, .4, .06, glow, ge); X.pop(); }
+        const stone = hsl(h, .22, .42), stoneD = hsl(h, .24, .29), stoneL = hsl(h, .2, .56), moss = hsl(112, .5, .33);
+        for (const sd of [-1, 1]) {
+          X.push(); X.T(sd * .75, 1.1, 0).RX(sd * walkS * .5); X.T(0, -.55, 0); X.part('cube', 1.0, 1.3, 1.05, stoneD, null, fl);
+          X.T(0, -.66, .16).part('cube', 1.2, .4, 1.4, stone, null, fl);
+          X.T(0, .38, .12).part('sph', .85, .5, .62, stoneL, null, fl);
+          X.pop();
+        }
+        X.push(); X.T(0, 2.6 + br, 0).RX(-w * .3);
+        X.part('cube', 2.35, 2.0, 1.65, stone, null, fl);
+        X.T(0, -.92, 0).part('cube', 2.05, .5, 1.45, stoneD, null, fl);
+        X.T(0, .1, .86).part('cube', 1.35, 1.3, .1, stoneD, null, fl);
+        X.T(0, .1, .96).part('octa', .78, .95, .22, glow, ge, 0, 9);
+        X.T(-.6, 1.02, .1).part('sph', 1.0, .24, 1.1, moss, null, fl);
+        X.T(.7, 1.02, -.25).part('sph', .75, .22, .8, moss, null, fl);
+        for (const sd of [-1, 1]) X.T(sd * 1.2, .85, 0).part('sph', 1.1, .8, 1.1, stoneL, null, fl);
+        for (let i = 0; i < Math.min(spikes, 6); i++) { const a2 = i / 5 - .5; X.push(); X.T(a2 * 1.8, 1.0, -.6).RZ(-a2 * .9).RX(-.35).T(0, .5, 0).part('cn', .34, 1.2 - Math.abs(a2) * .5, .34, glow, ge, fl, 2); X.pop(); }
+        X.push(); X.T(0, 1.65, .12);
+        X.part('cube', 1.3, 1.05, 1.15, stoneL, null, fl);
+        X.T(0, .6, 0).part('cube', .95, .32, .95, stoneD, null, fl);
+        eye(-.31, .06, .6, .27); eye(.31, .06, .6, .27);
+        X.T(0, -.34, .6).part('cube', .66, .13, .08, [.04, .03, .03]);
+        X.pop();
+        X.pop();
+        for (const sd of [-1, 1]) { // floating fists
+          X.push(); X.T(sd * 2.3 + Math.sin(t * 1.5 + sd) * .1, 2.4 + Math.sin(t * 2 + sd) * .15 + (sd > 0 ? lunge * 1.6 : 0), (sd > 0 ? lunge * 1.8 : 0) + .4); X.RY(t * .5 * sd);
+          X.part('cube', 1.1, 1.25, 1.1, stone, null, fl);
+          X.T(0, -.05, .56).part('cube', .9, .38, .08, glow, ge, 0, 8);
+          for (let i = -1; i <= 1; i++) X.T(i * .3, .52, .3).part('sph', .3, .3, .3, stoneL, null, fl);
+          X.T(0, .64, 0).part('sph', .96, .22, .96, moss, null, fl);
+          X.pop();
+        }
         break;
       }
       case 'caster': {
-        X.push(); X.T(0, 1.65 + Math.sin(t * 1.4) * .15, 0).RX(w * .2);
-        X.T(0, 0, 0).part('cn', 2.1, 3.2, 2.1, body, null, fl); X.T(0, -1.5, 0).part('cyl', 2.3, .15, 2.3, alt, mix(alt, [0, 0, 0], .5));
-        X.T(0, 2.0, 0).part('sph', .8, .85, .8, [.12, .1, .14], null, fl); X.T(0, 0, .3).part('sph', .6, .5, .3, [.05, .02, .08]); eye(-.15, .05, .36, .16); eye(.15, .05, .36, .16);
-        X.T(0, .55, 0).part('cn', .95, 1.1, .95, body, null, fl); X.T(0, .66, 0).part('sph', .2, .2, .2, [1, .9, .3], [.6, .5, 0]);
+        const robe = mix(body, alt, .35), robeD = mix(body, [0, 0, 0], .4), gold = [1, .8, .26], GEc = [.3, .2, 0], skinC = [.9, .76, .64], hover = Math.sin(t * 1.4) * .15;
+        X.push(); X.T(0, 1.65 + hover, 0).RX(w * .2);
+        X.part('cn', 2.3, 3.3, 2.3, robe, null, fl);
+        X.T(0, -1.58, 0).part('cyl', 2.5, .2, 2.5, gold, GEc, 0, 1);
+        X.T(0, -1.0, 0).part('tor', 1.9, .8, 1.9, robeD, null, fl);
+        X.T(0, .55, 0).part('tor', .95, 1.1, .95, gold, GEc, 0, 1);
+        X.T(0, .95, 0).part('sph', 1.7, .85, 1.2, robeD, null, fl);
+        X.T(0, 1.15, 0).part('tor', 1.1, .7, 1.1, gold, GEc, 0, 1);
+        // hood and glowing face
+        X.T(0, 2.08, -.05).part('sph', 1.5, 1.55, 1.4, robe, null, fl);
+        X.T(0, 2.08, .45).part('sph', 1.2, 1.22, .62, [.05, .03, .08], null, 0, 2);
+        eye(-.29, 2.14, .74, .25, .3); eye(.29, 2.14, .74, .25, .3);
+        if ((bid.length & 1) === 0) { X.T(0, 3.15, -.05).part('cn', 1.6, 1.9, 1.6, robeD, null, fl); X.T(0, 2.4, -.05).part('cyl', 2.2, .16, 2.2, robeD, null, fl); X.T(0, 2.5, -.05).part('tor', 1.4, 1.1, 1.4, gold, GEc, 0, 1); X.T(.4, 2.75, .5).part('octa', .24, .3, .12, gold, GEc, 0, 9); }
+        else { X.T(0, 2.95, 0).part('cn', 1.25, 1.2, 1.25, robeD, null, fl); X.T(0, 2.95, .45).part('octa', .34, .46, .18, glow, ge, 0, 9); }
         X.pop();
-        for (const s of [-1, 1]) { X.push(); X.T(s * 1.3, 2.3 + (s > 0 ? Math.sin(Math.min(1, o.atk) * 3.14) * .8 : 0), .6).RX(-.5 - w * 1.2); X.T(0, -.6, 0); limb(.3, 1.2, body, null, fl); X.pop(); }
-        X.push(); X.T(1.7, 2.2, .9).RZ(.1).part('cyl', .12, 3.6, .12, [.3, .2, .1]); X.T(0, 1.9, 0).part('octa', .5 + w * .3, .7 + w * .3, .5 + w * .3, glow, ge); X.pop();
-        for (let i = 0; i < 4; i++) { const a = t * 1.5 + i * 1.57; X.push(); X.T(Math.cos(a) * 1.8, 3.2 + Math.sin(t * 2 + i) * .4, Math.sin(a) * 1.8).part('sph', .32, .32, .32, glow, ge); X.pop(); }
+        for (const sd of [-1, 1]) { // sleeves and floating hands
+          X.push(); X.T(sd * 1.35, 2.3 + (sd > 0 ? Math.sin(Math.min(1, o.atk) * 3.14) * .8 : 0), .6).RX(-.5 - w * 1.2);
+          X.T(0, -.6, 0).part('tcyl', .95, 1.3, .95, robe, null, fl);
+          X.T(0, -1.22, 0).part('cyl', .98, .14, .98, gold, GEc, 0, 1);
+          X.T(0, -1.4, 0).part('sph', .36, .4, .36, skinC, null, fl);
+          X.pop();
+        }
+        X.push(); X.T(1.75, 2.25, .95).RZ(.1); X.part('cyl', .14, 3.7, .14, [.36, .24, .12], null, fl);
+        X.T(0, 1.9, 0).part('tor', .5, .7, .5, gold, GEc, 0, 1);
+        X.T(0, 2.25, 0).part('octa', .55 + w * .3, .75 + w * .3, .55 + w * .3, glow, ge, 0, 9);
+        X.pop();
+        for (let i = 0; i < 4; i++) { const a2 = t * 1.5 + i * 1.57; X.push(); X.T(Math.cos(a2) * 1.8, 3.2 + Math.sin(t * 2 + i) * .4, Math.sin(a2) * 1.8).part('sph', .34, .34, .34, glow, ge, 0, 8); X.pop(); }
         break;
       }
       case 'spider': {
-        X.push(); X.T(0, 1.5 + br, -.6).part('sph', 2.2, 1.8, 2.6, body, null, fl);
-        for (let i = 0; i < 5; i++) { X.push(); X.T((i - 2) * .35, .95, -.2 - Math.abs(i - 2) * .1).part('cn', .2, .55, .2, alt, null, fl); X.pop(); }
-        X.T(0, 0, 1.6).part('sph', 1.3, 1.1, 1.3, mix(body, alt, .3), null, fl); X.T(0, .15, .62);
-        for (let i = 0; i < 4; i++) { const ex = (i % 2 ? 1 : -1) * (.2 + (i > 1 ? .2 : 0)), ey = i > 1 ? .22 : 0; eye(ex, ey, 0, i > 1 ? .13 : .2); }
-        for (const s of [-1, 1]) { X.push(); X.T(s * .25, -.4, .1).RZ(-s * .15).part('cn', .14, .55, .14, [.9, .9, .85], null, fl); X.pop(); }
+        const dark = mix(body, [0, 0, 0], .25), shine = mix(body, alt, .45);
+        X.push(); X.T(0, 1.6 + br, -.75).RX(-.1 - w * .1);
+        X.part('sph', 2.4, 2.0, 2.8, dark, null, fl, 2);
+        X.T(0, .98, -.1).part('sph', .85, .4, 1.3, glow, ge, fl, 2);
+        X.T(0, .94, .35).part('sph', .5, .3, .5, glow, ge, fl, 2);
+        for (let i = 0; i < 11; i++) { const a2 = i * .62; X.push(); X.T(Math.cos(a2) * .95, .35 + Math.sin(a2 * 1.3) * .4, -.4 + Math.sin(a2) * .9).RZ(-Math.cos(a2) * .7).RX(Math.sin(a2) * .5).T(0, .3, 0).part('cn', .13, .6, .13, alt, null, fl); X.pop(); }
+        X.T(0, -.3, -1.55).RX(-.7).part('cn', .55, .95, .55, alt, ge, fl, 2);
         X.pop();
-        for (let i = 0; i < 8; i++) { const sd = i % 2 ? 1 : -1, k = Math.floor(i / 2), ph2 = Math.sin(t * 8 + i * 1.7) * .4 * o.walk, z0 = .9 - k * .55 + ph2 * .3; const hx = sd * .7, kx = sd * 2.0, fx = sd * 2.9, kz = z0 + (k - 1.5) * .5, fz = z0 + (k - 1.5) * .9 + ph2; bone(hx, 1.6, z0, kx, 2.6 + Math.abs(ph2) * .4, kz, .2, mix(body, [0, 0, 0], .35), null, fl); bone(kx, 2.6 + Math.abs(ph2) * .4, kz, fx, 0, fz, .16, mix(body, alt, .4), null, fl); }
+        X.push(); X.T(0, 1.6 + br, 1.0);
+        X.part('sph', 1.45, 1.25, 1.4, shine, null, fl, 2);
+        eye(-.3, .28, .62, .21, .3); eye(.3, .28, .62, .21, .3);
+        for (let i = 0; i < 4; i++) eye((i < 2 ? -1 : 1) * (.62 - (i % 2) * .28), .5 - (i % 2) * .03, .46 + (i % 2) * .08, .11, 0);
+        for (const sd of [-1, 1]) {
+          X.push(); X.T(sd * .3, -.44, .66).RX(-.2 - lunge * .5).RZ(sd * .12).RZ(3.1416); X.T(0, .3, 0).part('cn', .24, .7, .24, BONE, null, fl, 2); X.pop();
+          X.T(sd * .6, -.2, .62).part('sph', .26, .26, .42, dark, null, fl);
+        }
+        X.pop();
+        for (let i = 0; i < 8; i++) { const sd = i % 2 ? 1 : -1, k = Math.floor(i / 2), ph2 = Math.sin(t * 8 + i * 1.7) * .4 * o.walk, z0 = .9 - k * .55 + ph2 * .3; const hx = sd * .8, kx = sd * 2.1, fx = sd * 3.0, kz = z0 + (k - 1.5) * .5, fz = z0 + (k - 1.5) * .9 + ph2, ky = 2.7 + Math.abs(ph2) * .4;
+          bone(hx, 1.6, z0, kx, ky, kz, .24, mix(body, [0, 0, 0], .3), null, fl); bone(kx, ky, kz, fx, 0, fz, .17, mix(body, alt, .4), null, fl);
+          X.push(); X.T(kx, ky, kz).part('sph', .42, .42, .42, alt, null, fl, 2); X.pop(); }
         break;
       }
       case 'jelly': { // Dr. Jellyfinn
@@ -1897,27 +2297,46 @@ const Models = (() => {
         break;
       }
       default: { // wraith
+        const cloak = [.1, .08, .17], cloakE = mix(body, [0, 0, 0], .72);
         X.push(); X.T(0, 1.9 + Math.sin(t * 1.5) * .25, 0).RX(w * .25 + lunge * .4);
-        X.part('cn', 2.0, 3.8, 2.0, [.08, .06, .12], mix(body, [0, 0, 0], .6), fl); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; X.push(); X.T(Math.cos(a) * .9, -1.9 + Math.sin(t * 3 + i) * .2, Math.sin(a) * .9).part('cn', .5, 1.0, .5, [.08, .06, .12], null, fl); X.pop(); }
-        X.T(0, 1.4, .1).part('sph', .95, 1.0, .9, [.9, .9, .85], null, fl); eye(-.22, .05, .4, .25); eye(.22, .05, .4, .25); X.T(0, -.3, .42).part('cube', .4, .1, .06, [.05, .02, .02]);
-        X.T(0, .65, -.1).part('cn', 1.2, 1.2, 1.2, [.08, .06, .12]); horns(.05, .4, .8);
+        X.part('cn', 2.2, 3.9, 2.2, cloak, cloakE, fl);
+        for (let i = 0; i < 9; i++) { const a2 = i / 9 * 6.283; X.push(); X.T(Math.cos(a2) * 1.0, -1.95 + Math.sin(t * 3 + i * 1.3) * .16, Math.sin(a2) * 1.0).RY(a2).RX(.18 + Math.sin(t * 2.6 + i) * .1).T(0, -.4, 0).part('cn', .6, 1.3, .16, cloak, null, fl); X.pop(); }
+        X.T(0, 1.05, 0).part('sph', 1.8, .85, 1.3, cloak, cloakE, fl);
+        X.T(0, 1.6, -.12).part('cn', 1.7, 1.6, 1.7, cloak, cloakE, fl);
+        // skull face
+        X.push(); X.T(0, 1.5, .18);
+        X.part('sph', .98, 1.02, .94, BONE, null, fl);
+        X.T(0, -.46, .12).part('sph', .62, .34, .52, BONE, null, fl);
+        for (const sd of [-1, 1]) { X.T(sd * .26, .08, .4).part('sph', .32, .38, .2, [.02, 0, .03], null, 0, 2); X.T(sd * .26, .08, .5).part('sph', .15, .17, .1, glow, ge, 0, 8); }
+        X.T(0, -.14, .46).part('octa', .12, .17, .07, [.05, .03, .04]);
+        for (let i = -2; i <= 2; i++) X.T(i * .1, -.4, .48).part('cube', .075, .15, .06, [.97, .95, .88]);
         X.pop();
-        for (const s of [-1, 1]) { X.push(); X.T(s * 1.2, 2.5, .5).RX(-.6 - w * 1.3 - (s > 0 ? lunge * 1.8 : 0)); X.T(0, -.8, 0); limb(.3, 1.6, [.1, .08, .15], null, fl); X.pop(); }
-        X.push(); X.T(1.4, 2.4, 1.2).RZ(.3).part('cyl', .1, 4, .1, [.3, .2, .1]); X.T(-.7, 2.1, 0).RZ(-.9).part('cube', 1.5, .15, .5, [.8, .85, .95], [.15, .18, .3], fl); X.pop();
+        horns(2.1, .42, .9);
+        X.pop();
+        for (const sd of [-1, 1]) { // bony arms
+          X.push(); X.T(sd * 1.25, 2.55, .5).RX(-.6 - w * 1.3 - (sd > 0 ? lunge * 1.8 : 0));
+          X.T(0, -.85, 0).part('cn', .7, 1.7, .7, cloak, null, fl); X.T(0, -1.7, 0).part('sph', .3, .46, .3, BONE, null, fl);
+          for (let i = -1; i <= 1; i++) X.T(i * .1, -1.95, .06).part('cn', .06, .36, .06, BONE);
+          X.pop();
+        }
+        X.push(); X.T(1.5, 2.4, 1.2).RZ(.25); X.part('cyl', .12, 4.4, .12, [.34, .23, .12], null, fl);
+        X.T(0, 2.25, 0).RZ(-.2); X.T(-.55, .1, 0).RZ(-.55).part('cube', 1.5, .18, .5, [.82, .88, 1], [.18, .22, .38], fl, 3);
+        X.T(-1.15, -.2, 0).RZ(-.9).part('cn', .34, .8, .22, [.82, .88, 1], [.18, .22, .38], fl, 3);
+        X.pop();
         break;
       }
     }
     if (adm) { // admin-only boss: a crown of orbiting gold shards and a pulsing floor ring
       for (let i = 0; i < 8; i++) { const a2 = t * 1.6 + i * .785; X.push(); X.T(Math.cos(a2) * 2.9, 3.2 + Math.sin(t * 3 + i) * .35, Math.sin(a2) * 2.9).RZ(a2).part('octa', .28, .8, .28, [1, .82, .25], [.9, .6, .05]); X.pop(); }
-      X.push(); X.T(0, .08, 0).part('cyl', 6.2 + Math.sin(t * 2) * .25, .03, 6.2 + Math.sin(t * 2) * .25, [1, .75, .2], [.5, .3, 0]); X.pop();
+      X.push(); X.T(0, .08, 0).part('tor', 6.4 + Math.sin(t * 2) * .25, .22, 6.4 + Math.sin(t * 2) * .25, [1, .75, .2], [.55, .33, 0], 0, 12); X.pop();
     }
     if (ph >= 2) { // phase glow ring
-      X.push(); X.T(0, .06, 0).part('cyl', 4.5 + ph, .03, 4.5 + ph, glow, ge); X.pop();
+      X.push(); X.T(0, .06, 0).part('tor', 4.6 + ph, .2, 4.6 + ph, glow, ge, 0, 12); X.pop();
     }
   }
 
   /* ---------- entry point ---------- */
-  function shadow(r) { X.push(); X.T(0, .02, 0).part('cyl', r * 2, .02, r * 2, [0, 0, 0]); X.pop(); }
+  function shadow(r) { X.push(); X.T(0, .02, 0); X.blob(r * 1.3, .55); X.pop(); }
   function emit(v, t, ctx) {
     if (v.alpha <= 0.02 || v.wx == null) return;
     const dead = v.dead, ds = Math.max(0, v.alpha);
@@ -1951,11 +2370,11 @@ const Models = (() => {
       if (v.victory && !dead) victory(v, t);
       X.S(sc, sc, sc);
       if (cls === 'archer') { o.draw = Math.min(1, v.lungeA * 1.4); o.atk = 0; }
-      const knightScale = cls === 'rider' ? 1.15 : 1;
+      const knightScale = 1;
       X.S(knightScale, knightScale, knightScale);
       CLASS_FN[cls](o, L, P);
       // hat goes on whichever head height this class has
-      if (L.hat) { X.begin(v.wx, y + (dead ? 0 : 0), v.wz, v.face, sc * knightScale); if (!dead) { const hy = cls === 'rider' ? 2.28 : cls === 'archer' ? 2.35 : 2.4; hat(L.hat, hy, t, o.fl); } }
+      if (L.hat) { X.begin(v.wx, y + (dead ? 0 : 0), v.wz, v.face, sc * knightScale); if (!dead) { const hy = cls === 'rider' ? 2.82 : cls === 'archer' ? 2.37 : 2.36, hk = cls === 'rider' ? 1.5 : 1.65; hat(L.hat, hy, t, o.fl, hk); } }
     }
   }
   function victory(v, t) {
@@ -1965,7 +2384,7 @@ const Models = (() => {
     else if (k === 2) { const a = t * 3 % 6.28; X.T(0, Math.max(0, Math.sin(a)) * 1.6, 0).RX(a < 3.14 ? a * 2 : 0); }
     else X.RZ(Math.sin(t * 9) * .18).T(Math.sin(t * 4) * .2, Math.abs(Math.sin(t * 9)) * .2, 0);
   }
-  function shadowAt(v, r, by) { X.push(); X.T(0, -by + .02, 0).part('cyl', r * 2 * (1 - Math.min(.6, by / 14)), .02, r * 2 * (1 - Math.min(.6, by / 14)), [0, 0, 0]); X.pop(); }
+  function shadowAt(v, r, by) { X.push(); X.T(0, -by + .02, 0); X.blob(r * 1.25 * (1 - Math.min(.6, by / 14)), .6 * (1 - Math.min(.7, by / 12))); X.pop(); }
   function teleP(v) { if (!v.tele) return 0; const left = Math.max(0, v.tele.t - (performance.now() - v.teleStamp) / 1000); return 1 - left / Math.max(0.01, v.tele.tot); }
   return { emit };
 })();
@@ -2667,6 +3086,7 @@ const Arena = (() => {
     youPos() { const v = V.get(youId); return v ? [v.px, v.pz] : null; },
     setQuality(q) { quality = q; bgKey = ''; },
     youView() { return V.get(youId); },
+    views() { return [...V.values()]; },
     emoteBurst(e) { const v = V.get(youId); if (v) { v.emote = e; v.emT = 1.8; } }
   };
 })();
@@ -2842,7 +3262,7 @@ const Login = (() => {
    UI — hub screens, modals, battle HUD, message handlers
    ===================================================================== */
 const TR = { crit: ['🎯', 'Crit chance'], regen: ['💚', 'Regen'], ls: ['🩸', 'Lifesteal'], guard: ['🛡️', 'Damage guard'], coin: ['🪙', 'Coin bonus'], xp: ['⭐', 'XP bonus'], haste: ['⚡', 'Attack speed'], ult: ['💫', 'Ult charge'] };
-const TABS = [['play', '🎮', 'PLAY'], ['pets', '🐾', 'PETS'], ['shop', '🛒', 'SHOP'], ['gear', '⚔️', 'GEAR'], ['quests', '📜', 'QUESTS'], ['friends', '👥', 'FRIENDS'], ['chat', '💬', 'CHAT'], ['ranks', '🏆', 'RANKS'], ['admin', '🛡️', 'ADMIN']];
+const TABS = [['play', '🎮', 'PLAY'], ['pets', '🐾', 'PETS'], ['shop', '🛒', 'SHOP'], ['trade', '🔄', 'TRADE'], ['gear', '⚔️', 'GEAR'], ['quests', '📜', 'QUESTS'], ['friends', '👥', 'FRIENDS'], ['chat', '💬', 'CHAT'], ['ranks', '🏆', 'RANKS'], ['admin', '🛡️', 'ADMIN']];
 const petOf = id => S.D.PETS.find(p => p.id === id);
 const relicOf = id => S.D.RELICS.find(r => r.id === id);
 const traitText = (p, shiny) => {
@@ -2944,7 +3364,7 @@ function updateNav() {
   const me = S.me; if (!me) return;
   if (me.admin && !$('#nav [data-t="admin"]')) buildNav();
   const claimable = S.D.QUESTS.some((q, i) => !me.q.claimed[i] && me.q[q.k] >= q.n);
-  const dots = { play: me.dailyOk, quests: claimable || me.wheelOk, friends: me.pending.length > 0, chat: S.unread > 0, ideas: Boolean(me.admin && S.fbNew > 0), galaxy: lsGet('eu_galseen', '0') !== '1' };
+  const dots = { play: me.dailyOk || (S.summons || []).length > 0, quests: claimable || me.wheelOk, friends: me.pending.length > 0, chat: S.unread > 0, ideas: Boolean(me.admin && S.fbNew > 0), galaxy: lsGet('eu_galseen', '0') !== '1' };
   $$('#nav button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === S.tab);
     let d = b.querySelector('.dot');
@@ -2984,7 +3404,7 @@ R.play = () => {
     return `<div class="node ${lock ? 'lock' : ''} ${cur ? 'cur' : ''} ${x.idx === S.sel ? 'sel' : ''} ${x.big ? 'big' : ''}" ${lock ? '' : `data-a="selboss" data-i="${x.idx}"`} title="${lock ? 'Locked' : esc(x.n)}">${lock ? '🔒' : x.e}${done ? '<span class="ck">✓</span>' : ''}</div>`;
   }).join('')}</div></div>`).join('');
   return `
-  ${evHtml}${pollHtml}
+  <div id="summonBox">${summonCards()}</div>${evHtml}${pollHtml}
   ${me.dailyOk ? `<div class="banner b2">🎁 Your daily reward is ready! <span class="sp"></span><button class="btn sm lime" data-a="daily">CLAIM</button></div>` : ''}
   <div class="card hero" style="--h:${b.hue};margin-bottom:14px">
     <div class="art">${b.e}</div>
@@ -3147,7 +3567,7 @@ function showProfile(p) {
   modal(`<div class="row"><div class="avatar" style="width:64px;height:64px;font-size:36px">${esc(p.av)}</div><div><div class="pname" style="font-size:22px">${esc(p.name)}</div><div class="ptitle">${esc(p.title)}</div><span class="chip ${p.online ? 'g' : ''}">${p.online ? '● online' : '○ offline'}</span></div></div>
     <div class="stats" style="margin-top:14px"><div><b>${p.stars ? '★' + p.stars + ' ' : ''}${p.level}</b>LEVEL</div><div><b>${fmt(p.kills)}</b>BOSS KILLS</div><div><b>${p.mmr}</b>PVP MMR</div><div><b>${p.wins}/${p.losses}</b>W / L</div><div><b>${p.tb}</b>TOWER</div><div><b>${p.hb}</b>HORDE</div><div><b>${p.pets}/${D.PETS.length}</b>PETS</div><div><b>${p.ach}/${D.ACH.length}</b>ACHIEVE.</div><div><b>${p.stage}/${D.BOSSES.length - 1}</b>STAGE</div></div>
     <div class="row" style="justify-content:center;font-size:36px;margin:8px 0">${p.equip.map(id => petOf(id) ? petOf(id).e : '').join(' ')}</div>
-    <div class="row">${p.name !== S.me.name ? `<button class="btn lime sp" data-a="fadd2" data-n="${esc(p.name)}">+ FRIEND</button><button class="btn ghost sp" data-a="whisper" data-n="${esc(p.name)}">💬 WHISPER</button>` : ''}<button class="btn ghost sp" data-close>CLOSE</button></div>`);
+    <div class="row">${p.name !== S.me.name ? `<button class="btn lime sp" data-a="fadd2" data-n="${esc(p.name)}">+ FRIEND</button><button class="btn ghost sp" data-a="whisper" data-n="${esc(p.name)}">💬 WHISPER</button>${p.online ? `<button class="btn sp" data-a="trreq" data-n="${esc(p.name)}" data-close>🔄 TRADE</button>` : ''}` : ''}<button class="btn ghost sp" data-close>CLOSE</button></div>`);
 }
 function showHatch(list) {
   const m = modal(`<div class="hatch"><div class="egg">${list[0].fused ? '🔮' : '🥚'}</div><h3 style="margin-top:12px">${list[0].fused ? 'Fusing…' : 'Hatching…'}</h3></div>`);
@@ -3331,6 +3751,9 @@ const ACT = {
   mode: d => { S.lastQ = { t: 'queue', k: d.k }; Net.send(S.lastQ); },
   coop: () => { const code = ($('#partyCode').value || '').toUpperCase(); S.lastQ = { t: 'queue', k: 'coop', i: S.sel, diff: 0, code }; Net.send(S.lastQ); },
   daily: () => Net.send({ t: 'daily' }),
+  summonfight: d => Net.send({ t: 'summonfight', sid: Number(d.sid) }),
+  summonsolo: d => Net.send({ t: 'summonfight', sid: Number(d.sid), solo: true }),
+  summonnow: d => Net.send({ t: 'summonfight', sid: Number(d.sid), now: true }),
   wheel: () => Net.send({ t: 'wheel' }),
   qclaim: d => Net.send({ t: 'qclaim', i: Number(d.i) }),
   upg: d => Net.send({ t: 'upg', n: Number(d.n) }),
@@ -3436,7 +3859,7 @@ Net.on('wheel', m => {
 Net.on('hatch', m => showHatch(m.list));
 Net.on('crate', m => showCrate(m.list));
 Net.on('prof', m => showProfile(m.p));
-Net.on('online', m => { S.online = m.list; if (S.tab === 'chat') fillOnline(); if (S.tab === 'friends' && !$('#hub').classList.contains('hidden')) UI.refresh(); });
+Net.on('online', m => { S.online = m.list; if (S.tab === 'chat') fillOnline(); if ((S.tab === 'friends' || S.tab === 'trade') && !$('#hub').classList.contains('hidden') && !(typeof TP !== 'undefined' && TP.st)) UI.refresh(); });
 Net.on('chathist', m => { S.chat = m.list; });
 Net.on('chat', m => {
   S.chat.push(m); if (S.chat.length > 120) S.chat.shift();
@@ -3446,6 +3869,58 @@ Net.on('chat', m => {
 Net.on('ranks', m => { S.ranks[m.cat] = m.list; if (S.tab === 'ranks') render(false); });
 Net.on('poll', m => { S.poll = m.poll; if (S.tab === 'play') UI.refresh(); });
 Net.on('events', m => { S.events = m.list; if (S.tab === 'play') UI.refresh(); });
+
+/* ---------- v6: summoned bosses — an admin summon shows up on the front page with a FIGHT button ---------- */
+const sumClock = until => { const n = Math.max(0, Math.round((until - Date.now()) / 1000)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+function summonCards() {
+  const D = S.D; if (!D) return '';
+  return (S.summons || []).filter(s => s.until > Date.now()).map(s => {
+    const dn = D.DIFF[s.d] ? D.DIFF[s.d].n : 'Normal', L = s.lobby, group = s.aud !== 1;
+    const lob = L ? `<div class="lob">🤝 RAID GATHERING — <b>${L.n}/${s.max}</b> ready · starts in <b data-lob="${L.until}">${Math.max(0, Math.ceil((L.until - Date.now()) / 1000))}s</b><div class="bar"><i data-lobbar="${L.until}" style="width:${Math.max(0, Math.min(100, (L.until - Date.now()) / 60))}%"></i></div></div>` : '';
+    const btns = L && L.mine ? `<button class="btn xl lime" data-a="summonnow" data-sid="${s.id}">▶ START NOW (${L.n}/${s.max})</button>`
+      : `<button class="btn xl coral" data-a="summonfight" data-sid="${s.id}">${L ? '🤝 JOIN RAID' : '⚔ FIGHT!'}</button>${group && !L ? `<button class="btn ghost" data-a="summonsolo" data-sid="${s.id}" title="Skip the raid lobby and fight it alone">🗡 SOLO</button>` : ''}`;
+    return `<div class="card summon" data-sid="${s.id}">
+      <div class="srow"><div class="sart">${s.e}</div><div style="min-width:0;flex:1">
+        <span class="stag">😈 ADMIN SUMMONED BOSS</span>
+        <h2>${esc(s.n)}</h2><div class="mut" style="font-weight:600">${esc(s.sub)}</div>
+        <div class="row wrap" style="margin-top:8px"><span class="chip y">${esc(dn)}</span><span class="chip r">❤️ ×${s.hm} HP</span><span class="chip r">💥 ×${s.dm} DMG</span><span class="chip g">🎁 ×${s.bounty} rewards</span>${s.vamp ? '<span class="chip r">🧛 VAMPIRIC</span>' : ''}${s.enrage ? '<span class="chip r">🔥 STARTS ENRAGED</span>' : ''}</div>
+      </div></div>
+      <div class="mut" style="font-size:12px;margin-top:8px">Summoned by <b>${esc(s.by)}</b> · leaves in <b data-cd="${s.until}">${sumClock(s.until)}</b>${s.fights ? ' · ' + s.fights + ' fight' + (s.fights === 1 ? '' : 's') + ' so far' : ''}${group ? ' · up to ' + s.max + ' can raid together' : ''}</div>
+      ${lob}<div class="sbtn">${btns}</div>
+    </div>`;
+  }).join('');
+}
+function updatePill() {
+  let p = $('#summonPill');
+  const list = (S.summons || []).filter(s => s.until > Date.now());
+  const show = list.length && S.me && !S.inBattle && !$('#hub').classList.contains('hidden') && S.tab !== 'play' && !(typeof TP !== 'undefined' && TP.st);
+  if (!show) { if (p) p.classList.remove('on'); return; }
+  if (!p) { p = document.createElement('div'); p.id = 'summonPill'; document.body.appendChild(p); }
+  const s = list[0], L = s.lobby, kk = [s.id, list.length, L ? L.n : -1, L && L.mine ? 1 : 0].join(':');
+  if (p.dataset.k !== kk) {
+    p.dataset.k = kk;
+    p.innerHTML = `<span style="font-size:22px">${s.e}</span><span class="t" data-a="tab" data-tab="play"><b>BOSS SUMMONED!</b> ${esc(s.n)}${list.length > 1 ? ' +' + (list.length - 1) + ' more' : ''}</span>` +
+      (L && L.mine ? `<button class="btn sm lime" data-a="summonnow" data-sid="${s.id}">▶ START</button>` : `<button class="btn sm lime" data-a="summonfight" data-sid="${s.id}">${L ? '🤝 JOIN' : '⚔ FIGHT'}</button>`);
+  }
+  p.classList.add('on');
+}
+Net.on('summons', m => {
+  const had = new Set((S.summons || []).map(x => x.id)), t0 = Date.now();
+  S.summons = (m.list || []).map(s => Object.assign({}, s, { until: t0 + s.left, lobby: s.lobby ? Object.assign({}, s.lobby, { until: t0 + s.lobby.left }) : null }));
+  if (!S.me) return;
+  if (S.summons.some(x => !had.has(x.id)) && !S.inBattle) Snd.sfx('ach');
+  updateNav();
+  const box = $('#summonBox');
+  if (box && S.tab === 'play') box.innerHTML = summonCards();
+  updatePill();
+});
+setInterval(() => {
+  const now = Date.now();
+  $$('[data-cd]').forEach(el => { el.textContent = sumClock(+el.dataset.cd); });
+  $$('[data-lob]').forEach(el => { el.textContent = Math.max(0, Math.ceil((+el.dataset.lob - now) / 1000)) + 's'; });
+  $$('[data-lobbar]').forEach(el => { el.style.width = Math.max(0, Math.min(100, (+el.dataset.lobbar - now) / 60)) + '%'; });
+  if (S.me) { if ((S.summons || []).some(x => x.until <= now)) { S.summons = S.summons.filter(x => x.until > now); const box = $('#summonBox'); if (box && S.tab === 'play') box.innerHTML = summonCards(); updateNav(); } updatePill(); }
+}, 400);
 Net.on('bc', m => { const b = $('#bcast'); b.textContent = `📢 ${m.from === 'MOTD' ? '' : m.from + ': '}${m.text}`; b.classList.add('on'); Snd.sfx('ach'); setTimeout(() => b.classList.remove('on'), 7000); });
 Net.on('clog', m => { S.clog += '\n' + m.text; if (S.tab === 'admin' && $('#con')) { $('#con').textContent = S.clog; $('#con').scrollTop = 1e9; } });
 Net.on('kicked', m => { alert(m.reason || 'Disconnected'); lsSet('eu_tok', ''); location.reload(); });
@@ -4162,4 +4637,225 @@ showSettings = function () {
   if (lab) lab.insertAdjacentHTML('beforebegin', row); else c.insertAdjacentHTML('beforeend', row);
   const chk = $('#dpadChk'); if (chk) chk.addEventListener('change', e => { lsSet('eu_dpad', e.target.checked ? '1' : '0'); applyDpad(); });
 };
+
+/* ============================ v6: TRADING POST (client) ============================
+   TRADE tab (who to trade with + history), request pop-ups, and the two-sided trade window.
+   The server is the referee: every offer is cleaned against what you really own, any change unlocks both sides,
+   and the swap only happens after BOTH players confirm the same revision. */
+const TP = { st: null, reqs: [], sent: [], hist: null, tab: 'pets', confirmAt: 0, dnd: false, histAt: 0, logN: 0, wantLock: null };
+const TP_ITEMS = ['tonic', 'ward', 'phoenix'];
+const trPet = id => S.D.PETS.find(p => p.id === id) || { id, e: '🐾', n: id, tier: 'Common' };
+const trItem = id => (S.D.ITEMS || []).find(i => i.id === id) || { id, e: '🎁', n: id };
+const trCos = id => (S.D.COSMETICS || []).find(z => z.id === id) || { id, e: '🎽', n: id, rar: 'Common' };
+const trEmpty = () => ({ pets: [], coins: 0, drap: 0, items: {}, cos: [] });
+const trClone = o => JSON.parse(JSON.stringify(o || trEmpty()));
+
+function trOfferHTML(o, edit, nums) {
+  const out = [];
+  for (const p of o.pets) {
+    const pt = trPet(p.id), own = (S.me.pets && S.me.pets[p.id]) || 0;
+    out.push(`<div class="trchip tier-${pt.tier}"><span class="e">${pt.e}${p.sh ? '✨' : ''}</span><span class="nm">${esc(pt.n)}</span>${edit
+      ? `<span class="ctl"><button data-a="trdec" data-k="pet" data-id="${esc(p.id)}">−</button><b>${p.n}</b><button data-a="tradd" data-k="pet" data-id="${esc(p.id)}">+</button>${S.me.sh && S.me.sh[p.id] && p.n < own ? `<button class="sh ${p.sh ? 'on' : ''}" data-a="trsh" data-id="${esc(p.id)}" title="Include the shiny version">✨</button>` : ''}<button data-a="trrm" data-k="pet" data-id="${esc(p.id)}">✖</button></span>`
+      : `<b>×${p.n}</b>`}</div>`);
+  }
+  for (const id of o.cos) {
+    const z = trCos(id);
+    out.push(`<div class="trchip tier-${z.rar}"><span class="e">${z.e}</span><span class="nm">${esc(z.n)}</span>${edit ? `<span class="ctl"><button data-a="trrm" data-k="cos" data-id="${esc(id)}">✖</button></span>` : '<b>style</b>'}</div>`);
+  }
+  for (const k of TP_ITEMS) {
+    if (!o.items[k]) continue;
+    const it = trItem(k);
+    out.push(`<div class="trchip"><span class="e">${it.e}</span><span class="nm">${esc(it.n)}</span>${edit ? `<span class="ctl"><button data-a="trdec" data-k="item" data-id="${k}">−</button><b>${o.items[k]}</b><button data-a="tradd" data-k="item" data-id="${k}">+</button><button data-a="trrm" data-k="item" data-id="${k}">✖</button></span>` : `<b>×${o.items[k]}</b>`}</div>`);
+  }
+  if (nums && o.coins) out.push(`<div class="trchip"><span class="e">🪙</span><span class="nm">${o.coins.toLocaleString()} coins</span></div>`);
+  if (nums && o.drap) out.push(`<div class="trchip"><span class="e">🎃</span><span class="nm">${o.drap.toLocaleString()} drapkins</span></div>`);
+  return out.join('');
+}
+
+function trInvHTML(offer, locked) {
+  const me = S.me, tab = TP.tab;
+  const tabs = [['pets', '🐾 Pets'], ['items', '🧪 Items'], ['cos', '🎩 Style']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-a="trtab" data-k="${k}">${l}</button>`).join('');
+  let grid = '';
+  const dis = locked ? 'disabled' : '';
+  if (tab === 'pets') {
+    const list = S.D.PETS.filter(p => me.pets[p.id]).sort((a, b) => S.D.TIERS.indexOf(b.tier) - S.D.TIERS.indexOf(a.tier) || b.p - a.p);
+    grid = list.map(p => { const used = (offer.pets.find(x => x.id === p.id) || { n: 0 }).n; return `<button class="trtile tier-${p.tier} ${used ? 'used' : ''}" ${dis} data-a="tradd" data-k="pet" data-id="${esc(p.id)}"><span class="e">${p.e}${me.sh[p.id] ? '✨' : ''}</span><span class="n">${esc(p.n)}</span><span class="c">×${me.pets[p.id]}${used ? ' · ' + used + ' in' : ''}</span></button>`; }).join('') || '<div class="mut">You have no pets yet — hatch some eggs first!</div>';
+  } else if (tab === 'items') {
+    grid = TP_ITEMS.filter(k => (me.inv && me.inv[k]) > 0).map(k => { const it = trItem(k); return `<button class="trtile ${offer.items[k] ? 'used' : ''}" ${dis} data-a="tradd" data-k="item" data-id="${k}"><span class="e">${it.e}</span><span class="n">${esc(it.n)}</span><span class="c">×${me.inv[k]}${offer.items[k] ? ' · ' + offer.items[k] + ' in' : ''}</span></button>`; }).join('') || '<div class="mut">No tradable items. Tonics, wards and phoenix tokens can be traded.</div>';
+  } else {
+    grid = (S.D.COSMETICS || []).filter(z => me.cos[z.id] && z.cur !== 'x' && z.price > 0).map(z => `<button class="trtile tier-${z.rar} ${offer.cos.includes(z.id) ? 'used' : ''}" ${dis} data-a="tradd" data-k="cos" data-id="${esc(z.id)}"><span class="e">${z.e}</span><span class="n">${esc(z.n)}</span><span class="c">${esc(z.slot)}</span></button>`).join('') || '<div class="mut">No tradable style gear. (Boss drops and legend rewards are yours to keep.)</div>';
+  }
+  return `<div class="tabs">${tabs}</div><div class="trgrid">${grid}</div>`;
+}
+
+Object.assign(TP, {
+  on(m) {
+    switch (m.k) {
+      case 'req': TP.reqs.push({ id: m.id, from: m.from, until: Date.now() + m.left }); Snd.sfx('ach'); TP.reqUI(); break;
+      case 'sent': TP.sent.push({ id: m.id, to: m.to, until: Date.now() + m.left }); UI.toast(`🔄 Trade request sent to ${m.to}…`); TP.listUI(); break;
+      case 'reqend': TP.reqs = TP.reqs.filter(r => r.id !== m.id); TP.sent = TP.sent.filter(r => r.id !== m.id); TP.reqUI(); TP.listUI(); break;
+      case 'state': TP.state(m); break;
+      case 'closed': TP.close(m.why); break;
+      case 'done': TP.done(m); break;
+      case 'hist': TP.hist = m; TP.listUI(); break;
+    }
+  },
+  state(m) {
+    const first = !TP.st;
+    TP.st = m; TP.confirmAt = Date.now() + (m.confirmLeft || 0);
+    if (first) { TP.reqs = []; TP.sent = []; TP.reqUI(); TP.open(); Snd.sfx('ui'); }
+    TP.paint();
+    /* "typed coins, then pressed LOCK" — the number box was saved first; now lock, but only if the other side did not change meanwhile */
+    const w = TP.wantLock; TP.wantLock = null;
+    if (w && Date.now() - w.t < 3000 && !m.mine.locked && JSON.stringify(m.theirs.offer) === w.theirs) Net.send({ t: 'trade', k: 'lock', tid: m.tid, rev: m.rev });
+  },
+  open() {
+    if ($('#trWin')) return;
+    const w = document.createElement('div'); w.id = 'trWin'; w.className = 'trovl';
+    w.innerHTML = `<div class="card trw">
+      <div class="trh" id="trHead"></div>
+      <div class="trcols">
+        <div class="trcol" id="trMine"><h4 id="trMineH"></h4><div class="trlist" id="trMineList"></div>
+          <div class="trnums"><label>🪙<input type="number" id="trCoins" min="0" step="1" inputmode="numeric" placeholder="coins"></label><label>🎃<input type="number" id="trDrap" min="0" step="1" inputmode="numeric" placeholder="drapkins"></label></div></div>
+        <div class="trcol" id="trTheirs"><h4 id="trTheirsH"></h4><div class="trlist" id="trTheirsList"></div></div>
+      </div>
+      <div class="trstat" id="trStat"></div>
+      <div class="trbtns" id="trBtns"></div>
+      <div class="trinv" id="trInv"></div>
+      <div class="trchat"><div id="trLog"></div><div class="row"><input type="text" id="trSay" maxlength="100" placeholder="Say something to your trade partner…" style="flex:1"><button class="btn sm" data-a="trsay">SEND</button></div></div>
+    </div>`;
+    document.body.appendChild(w);
+    const upd = () => TP.push(() => {});
+    for (const id of ['trCoins', 'trDrap']) { const el = $('#' + id); el.addEventListener('change', upd); el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); }); }
+    $('#trSay').addEventListener('keydown', e => { if (e.key === 'Enter') ACT.trsay(); });
+  },
+  /* send my edited offer; returns true when something really changed */
+  push(fn) {
+    const st = TP.st; if (!st || st.mine.locked) return false;
+    const o = trClone(st.mine.offer), c = $('#trCoins'), d = $('#trDrap');
+    if (c) o.coins = Math.max(0, Math.floor(Number(c.value) || 0));
+    if (d) o.drap = Math.max(0, Math.floor(Number(d.value) || 0));
+    fn(o);
+    if (JSON.stringify(o) === JSON.stringify(st.mine.offer)) return false;
+    Net.send({ t: 'trade', k: 'set', tid: st.tid, offer: o });
+    return true;
+  },
+  paint() {
+    const st = TP.st; if (!st || !$('#trWin')) return;
+    const mine = st.mine, th = st.theirs, locked = mine.locked, nm = esc(st.other.name);
+    $('#trHead').innerHTML = `<h3 class="disp">🔄 TRADING WITH ${esc(st.other.av || '')} ${nm} <small class="mut">LV ${st.other.lv}</small></h3><button class="btn sm ghost" data-a="trcancel">✖ CANCEL TRADE</button>`;
+    $('#trMine').classList.toggle('locked', locked); $('#trTheirs').classList.toggle('locked', th.locked);
+    $('#trMineH').innerHTML = `YOUR OFFER ${mine.ok ? '✅ CONFIRMED' : locked ? '🔒 LOCKED' : ''}`;
+    $('#trTheirsH').innerHTML = `${nm.toUpperCase()}'S OFFER ${th.ok ? '✅ CONFIRMED' : th.locked ? '🔒 LOCKED' : ''}`;
+    $('#trMineList').innerHTML = trOfferHTML(mine.offer, !locked) || '<div class="mut">Tap pets, items or style gear below — or type coins and drapkins.</div>';
+    for (const [id, v] of [['trCoins', mine.offer.coins], ['trDrap', mine.offer.drap]]) { const el = $('#' + id); el.disabled = locked; if (document.activeElement !== el) el.value = v || ''; }
+    $('#trTheirsList').innerHTML = trOfferHTML(th.offer, false, true) || `<div class="mut">Waiting for ${nm} to add something…</div>`;
+    TP.paintStatus();
+    $('#trInv').innerHTML = trInvHTML(mine.offer, locked);
+    const lg = $('#trLog'), say = st.say || [];
+    lg.innerHTML = say.map(l => `<div><b style="color:${l.n === S.me.name ? 'var(--cyan)' : 'var(--yellow)'}">${esc(l.n)}:</b> ${esc(l.text)}</div>`).join('') || '<div class="mut">Trade chat — agree on a deal here.</div>';
+    lg.scrollTop = lg.scrollHeight;
+    if (say.length > TP.logN && say[say.length - 1].n !== S.me.name) Snd.sfx('ui');
+    TP.logN = say.length;
+  },
+  paintStatus() {
+    const st = TP.st; if (!st) return;
+    const mine = st.mine, th = st.theirs, nm = esc(st.other.name), left = Math.max(0, Math.ceil((TP.confirmAt - Date.now()) / 1000));
+    let msg, btns;
+    if (st.phase === 'confirm') {
+      msg = mine.ok ? `Waiting for ${nm} to confirm…` : th.ok ? `${nm} confirmed — your turn!` : left > 0 ? `Read both sides carefully… confirm unlocks in ${left}s` : 'Both sides are locked. If it looks right, CONFIRM.';
+      btns = `<button class="btn xl lime" id="trOkBtn" data-a="trok" ${mine.ok || left > 0 ? 'disabled' : ''}>${mine.ok ? '✅ CONFIRMED' : left > 0 ? '✅ CONFIRM (' + left + 's)' : '✅ CONFIRM TRADE'}</button><button class="btn ghost" data-a="trunlock">🔓 BACK TO EDIT</button>`;
+    } else {
+      msg = mine.locked ? (th.locked ? '' : `You are locked in. Waiting for ${nm} to lock…`) : th.locked ? `${nm} is ready — check their offer, then LOCK yours.` : 'Build your offer. Changing anything unlocks both sides, so nothing can be swapped behind your back.';
+      btns = mine.locked ? `<button class="btn ghost" data-a="trunlock">🔓 UNLOCK TO EDIT</button>` : `<button class="btn xl lime" data-a="trlock">🔒 LOCK MY OFFER</button>`;
+    }
+    $('#trStat').innerHTML = msg; $('#trStat').style.display = msg ? '' : 'none';
+    $('#trBtns').innerHTML = btns;
+  },
+  paintInv() { const st = TP.st; if (st && $('#trInv')) $('#trInv').innerHTML = trInvHTML(st.mine.offer, st.mine.locked); },
+  tick() {
+    const now = Date.now();
+    if (TP.st && TP.st.phase === 'confirm' && $('#trWin')) TP.paintStatus();
+    const n = TP.reqs.length;
+    TP.reqs = TP.reqs.filter(r => r.until > now); TP.sent = TP.sent.filter(r => r.until > now);
+    if (TP.reqs.length !== n) TP.reqUI();
+    $$('#trReqBox [data-until]').forEach(el => { el.textContent = Math.max(0, Math.ceil((+el.dataset.until - now) / 1000)) + 's'; });
+  },
+  close(why) {
+    const w = $('#trWin'); if (w) w.remove();
+    TP.st = null; TP.logN = 0; TP.wantLock = null;
+    if (why) UI.toast('🔄 ' + why, why.startsWith('You') ? '' : 'bad');
+    TP.listUI();
+  },
+  done(m) {
+    const w = $('#trWin'); if (w) w.remove();
+    TP.st = null; TP.logN = 0; TP.wantLock = null;
+    Snd.sfx('coin');
+    modal(`<div style="text-align:center"><div style="font-size:54px">🤝</div><h3 class="disp">TRADE COMPLETE!</h3><div class="mut">with <b>${esc(m.with)}</b></div></div>
+      <div class="card" style="margin:12px 0;border-color:var(--coral)"><div class="mut" style="font-size:12px">YOU GAVE</div><div style="font-weight:700">${esc(m.gave)}</div></div>
+      <div class="card" style="margin:12px 0;border-color:var(--lime)"><div class="mut" style="font-size:12px">YOU GOT</div><div style="font-weight:700">${esc(m.got)}</div></div>
+      <button class="btn lime" style="width:100%" data-close>NICE!</button>`);
+    TP.histAt = 0; TP.listUI();
+  },
+  reqUI() {
+    let box = $('#trReqBox');
+    if (!TP.reqs.length) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.id = 'trReqBox'; document.body.appendChild(box); }
+    box.innerHTML = TP.reqs.map(r => `<div class="trreq"><span style="font-size:26px">${esc(r.from.av || '🧙')}</span><div class="sp" style="min-width:0"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(r.from.name)}</b></div><div style="font-size:13px">wants to trade!</div><div class="mut" style="font-size:12px">LV ${r.from.lv} · <span data-until="${r.until}">${Math.max(0, Math.ceil((r.until - Date.now()) / 1000))}s</span></div></div><button class="btn sm lime" data-a="traccept" data-id="${r.id}">ACCEPT</button><button class="btn sm ghost" data-a="trdecline" data-id="${r.id}">✖</button></div>`).join('');
+  },
+  listUI() { if (S.tab === 'trade' && !TP.st && S.me && !$('#hub').classList.contains('hidden')) render(false); }
+});
+
+Object.assign(ACT, {
+  trreq: d => Net.send({ t: 'trade', k: 'req', to: d.n }),
+  traccept: d => Net.send({ t: 'trade', k: 'accept', id: Number(d.id) }),
+  trdecline: d => { Net.send({ t: 'trade', k: 'decline', id: Number(d.id) }); TP.reqs = TP.reqs.filter(r => r.id !== Number(d.id)); TP.reqUI(); },
+  trcancelreq: d => { Net.send({ t: 'trade', k: 'cancelreq', id: Number(d.id) }); TP.sent = TP.sent.filter(r => r.id !== Number(d.id)); TP.listUI(); },
+  trdnd: () => { TP.dnd = !TP.dnd; Net.send({ t: 'trade', k: 'dnd', on: TP.dnd }); TP.listUI(); },
+  tradd: d => TP.push(o => {
+    if (d.k === 'pet') { const own = S.me.pets[d.id] || 0, e = o.pets.find(p => p.id === d.id); if (e) e.n = Math.min(own, e.n + 1); else o.pets.push({ id: d.id, n: 1, sh: false }); }
+    else if (d.k === 'item') o.items[d.id] = Math.min((S.me.inv && S.me.inv[d.id]) || 0, (o.items[d.id] || 0) + 1);
+    else if (d.k === 'cos') o.cos = o.cos.includes(d.id) ? o.cos.filter(x => x !== d.id) : o.cos.concat(d.id);
+  }),
+  trdec: d => TP.push(o => {
+    if (d.k === 'pet') { const e = o.pets.find(p => p.id === d.id); if (e) { e.n -= 1; if (e.n < 1) o.pets = o.pets.filter(p => p !== e); } }
+    else if (d.k === 'item') { o.items[d.id] = (o.items[d.id] || 0) - 1; if (o.items[d.id] < 1) delete o.items[d.id]; }
+  }),
+  trrm: d => TP.push(o => { if (d.k === 'pet') o.pets = o.pets.filter(p => p.id !== d.id); else if (d.k === 'item') delete o.items[d.id]; else o.cos = o.cos.filter(x => x !== d.id); }),
+  trsh: d => TP.push(o => { const e = o.pets.find(p => p.id === d.id); if (e) e.sh = !e.sh; }),
+  trtab: d => { TP.tab = d.k; TP.paintInv(); },
+  trlock: () => {
+    const st = TP.st; if (!st) return;
+    if (TP.push(() => {})) TP.wantLock = { t: Date.now(), theirs: JSON.stringify(st.theirs.offer) };   // coin/drapkin box still had unsaved numbers
+    else Net.send({ t: 'trade', k: 'lock', tid: st.tid, rev: st.rev });
+  },
+  trunlock: () => TP.st && Net.send({ t: 'trade', k: 'unlock', tid: TP.st.tid }),
+  trok: () => TP.st && Net.send({ t: 'trade', k: 'ok', tid: TP.st.tid, rev: TP.st.rev }),
+  trcancel: () => TP.st && Net.send({ t: 'trade', k: 'cancel', tid: TP.st.tid }),
+  trsay: () => { const i = $('#trSay'); if (i && TP.st && i.value.trim()) { Net.send({ t: 'trade', k: 'say', tid: TP.st.tid, text: i.value }); i.value = ''; } }
+});
+
+R.trade = () => {
+  const me = S.me, mine = me.name.toLowerCase();
+  const online = (S.online || []).filter(p => p.name.toLowerCase() !== mine);
+  const canMe = me.level >= 3 || me.admin;
+  const rows = online.map(p => {
+    const low = p.lv < 3 && !p.admin, busy = p.where === 'battle', sent = TP.sent.find(r => r.to.toLowerCase() === p.name.toLowerCase());
+    return `<div class="card trrow"><div class="avatar" style="width:42px;height:42px;font-size:22px;flex:0 0 auto">${esc(p.av)}</div><div class="sp" style="min-width:0"><b>${esc(p.name)}</b>${p.admin ? ' <span class="chip y">ADMIN</span>' : ''}<div class="mut" style="font-size:12px">LV ${p.lv}${busy ? ' · ⚔ in battle' : ''}${low ? ' · needs LV 3' : ''}</div></div>${sent
+      ? `<button class="btn sm ghost" data-a="trcancelreq" data-id="${sent.id}">⏳ ASKED ✖</button>`
+      : `<button class="btn sm" data-a="trreq" data-n="${esc(p.name)}" ${busy || low || !canMe ? 'disabled' : ''}>🔄 TRADE</button>`}</div>`;
+  }).join('') || '<div class="card mut">Nobody else is online right now. Invite a friend — then trade pets, coins and style gear!</div>';
+  const H = TP.hist, ago = t => { const s = Math.max(1, Math.round((Date.now() - t) / 1000)); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + 'm ago' : s < 129600 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+  const hist = H ? (H.list.length ? H.list.map(h => `<div class="card trhist"><div class="row wrap"><b>🤝 ${esc(h.with)}</b><span class="sp"></span><span class="mut" style="font-size:12px">${ago(h.t)}</span></div><div style="font-size:13px"><span class="mut">You gave:</span> ${esc(h.gave)}</div><div style="font-size:13px"><span class="mut">You got:</span> ${esc(h.got)}</div></div>`).join('') : '<div class="card mut">No trades yet. Your first one will show up here.</div>') : '<div class="card mut">Loading…</div>';
+  return `<h3 class="disp" style="margin:0 0 6px">🔄 TRADING POST</h3>
+  <p class="mut" style="margin:0 0 12px">Swap pets (even shiny ones ✨), coins, drapkins, items and style gear. Both of you <b>lock in</b>, read the final deal, then <b>confirm</b> — the swap is instant and can never half-happen. ${canMe ? '' : '<b style="color:var(--coral)">Reach level 3 to unlock trading.</b>'}</p>
+  <div class="row wrap" style="margin-bottom:12px"><button class="btn sm ghost" data-a="trdnd">${TP.dnd ? '🔕 Requests are OFF — tap to turn on' : '🔔 Requests are ON — tap to pause'}</button>${H ? `<span class="chip y">🤝 ${H.count} trade${H.count === 1 ? '' : 's'} done</span>` : ''}</div>
+  <h3 class="disp" style="margin:0 0 8px">PLAYERS ONLINE</h3>
+  <div class="grid g3" style="margin-bottom:16px">${rows}</div>
+  <h3 class="disp" style="margin:0 0 8px">📜 YOUR LAST TRADES</h3>
+  <div class="grid g2">${hist}</div>`;
+};
+AFTER.trade = () => { if (Date.now() - TP.histAt > 4000) { TP.histAt = Date.now(); Net.send({ t: 'trade', k: 'hist' }); } };
+Net.on('trade', m => TP.on(m));
+setInterval(() => TP.tick(), 300);
 </script></body></html>
