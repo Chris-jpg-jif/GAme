@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v2 — by Chris and Adam
+  EXPLODED UNIVERSE v5 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, DATA_FILE
@@ -79,7 +79,15 @@ const REALMS = [
   { id: 2, n: 'Frostbite Reach', e: '❄️', hue: 195, tag: 'Silence, snow, and something awake beneath it.' },
   { id: 3, n: 'Static City', e: '🌆', hue: 300, tag: 'Neon rain. Hostile machines.' },
   { id: 4, n: 'Gloomspire', e: '🦇', hue: 265, tag: 'A tower of unquiet dead.' },
-  { id: 5, n: 'The Exploded Core', e: '💥', hue: 45, tag: 'Where the universe went off.' }
+  { id: 5, n: 'The Exploded Core', e: '💥', hue: 45, tag: 'Where the universe went off.' },
+  { id: 6, n: 'The Silly Dimension', e: '🎩', hue: 330, tag: 'Nobody here takes this seriously. The bosses do.' },
+  { id: 7, n: 'Abyssal Trench', e: '🌊', hue: 210, tag: 'Pressure, bubbles, and things with too many teeth.', dim: 1 },
+  { id: 8, n: 'Candy Cataclysm', e: '🍭', hue: 350, tag: 'Everything is delicious. Everything wants you gone.', dim: 1 },
+  { id: 9, n: 'Mushroom Mire', e: '🍄', hue: 85, tag: 'The whole forest is one very angry organism.', dim: 1 },
+  { id: 10, n: 'Clockwork Citadel', e: '⚙️', hue: 38, tag: 'Every second is a trap. Every trap is on time.', dim: 1 },
+  { id: 11, n: 'Thunder Peaks', e: '⛈️', hue: 250, tag: 'Mountains that argue with the sky.', dim: 1 },
+  { id: 12, n: 'Pixel Plains', e: '🕹️', hue: 160, tag: 'Texture not found. Boss found.', dim: 1 },
+  { id: 13, n: 'The Galactic Core', e: '🌌', hue: 280, tag: 'The center of everything. It noticed you.', dim: 1, core: 1 }
 ];
 
 // [id, name, emoji, title, attack kit, realm, hue offset]
@@ -120,7 +128,13 @@ const BD = [
   ['devourer', 'Cosmic Devourer', '👾', 'Eater of Galaxies', 'drain,nova,curse,barrage', 5, 30],
   ['unbothered', 'Chris the Unbothered', '🧔', 'Master of Zero Stress', 'slam,nova,curse,barrage,poison,freeze', 5, -30],
   ['king', 'BRAINROT KING', '👑', 'Final Ruler of the Exploded Universe', 'slam,nova,barrage,freeze,drain,curse,burn,poison,summon,heal', 5, 44],
-  ['architects', 'Chris & Adam, The Architects', '🛠️', 'They Built This. They Can Break It.', 'slam,nova,barrage,freeze,drain,curse,burn,poison,summon,heal,nova', 5, 0]
+  ['architects', 'Chris & Adam, The Architects', '🛠️', 'They Built This. They Can Break It.', 'slam,nova,barrage,freeze,drain,curse,burn,poison,summon,heal,nova', 5, 0],
+  ['adam', 'Adam Primemin', '🎩', 'Prime Minister of Chaos', 'strike,confuse,leap,summon,heal', 6, 0],
+  ['kai', 'Kai Tini', '🍸', 'The Nini With the Confusion Rays', 'confuse,confuse,barrage,blink,nova', 6, 25],
+  ['lagsalot', 'Sir Lagsalot', '🐌', 'Knight of Eternal Buffering', 'charge,slam,freeze,shockwave', 6, -25],
+  ['gigawatt', 'Grandma Gigawatt', '👵', 'Knits With Lightning', 'barrage,nova,rain,drain,confuse', 6, 50],
+  ['calamari', 'Captain Calamari', '🦑', 'Terror of the Bathtub Seas', 'poison,charge,leap,curse,rain', 6, -50],
+  ['nini', 'The Final Nini', '🥸', 'Chief of Confusion, Lord of Nini', 'confuse,confuse,rain,leap,blink,shockwave,nova', 6, 80]
 ];
 
 function dropTiers(i) {
@@ -134,25 +148,104 @@ function dropTiers(i) {
   return ['Divine', 'Secret'];
 }
 
-const BOSSES = BD.map((b, i) => ({
-  idx: i,
-  id: b[0],
-  n: b[1],
-  e: b[2],
-  sub: b[3],
-  atk: b[4].split(','),
-  realm: b[5],
-  hue: (REALMS[b[5]].hue + b[6] + 360) % 360,
-  hp: Math.round(220 * Math.pow(1.38, i)),
-  dmg: Math.round(9 * Math.pow(1.12, i)),
-  rate: Math.max(1.0, 2.6 - i * 0.04),
-  coin: Math.round(55 * Math.pow(1.42, i)),
-  xp: Math.round(45 * Math.pow(1.38, i)),
-  drop: dropTiers(i),
-  chance: i >= 30 ? 0.5 : 0.35,
-  big: i % 6 === 5 || i === 36
+// ---- New dimensions (realms 7-12) + the Galactic Core (13). Each has custom bosses (4 per dimension, in order of difficulty).
+// [id, name, emoji, title, attack kit, realm, hue offset]
+const GD = [
+  ['jellyfinn', 'Dr. Jellyfinn', '🪼', 'Zapper of the Shallows', 'poison,nova,confuse', 7, 0],
+  ['lantern', 'Lady Lanternjaw', '🐟', 'The Light at the End of the Tunnel', 'blink,drain,barrage', 7, 25],
+  ['brineclaw', 'Baron Brineclaw', '🦀', 'Crab King of the Crushing Deep', 'slam,shockwave,charge', 7, -20],
+  ['maelstrom', 'Madame Maelstrom', '🌀', 'Whirlpool in High Heels', 'rain,nova,freeze,summon', 7, 45],
+  ['sprinkles', 'Sergeant Sprinkles', '🧁', 'Drill Instructor of Frosting', 'barrage,strike,summon', 8, 0],
+  ['gobstop', 'Gobstopper Gus', '🍬', 'Sticks To Everything', 'freeze,poison,slam', 8, 22],
+  ['lollipopa', 'Lady Lollipopa', '🍭', 'Sweet Tooth, Sour Temper', 'leap,rain,burn', 8, -22],
+  ['cavity', 'King Cavity', '🦷', 'Nightmare of Every Dentist', 'drain,curse,nova,shockwave', 8, 40],
+  ['puffball', 'Puffball Pete', '🍄', 'Cloud of Regret', 'poison,nova,confuse', 9, 0],
+  ['mycelia', 'Mycelia the Mother Root', '🕸️', 'The Network Beneath Your Feet', 'summon,heal,drain', 9, 20],
+  ['truffle', 'Truffle Tyrant', '🐗', 'Pig of the Fungal Court', 'charge,slam,leap', 9, -25],
+  ['fungulus', 'The Grand Fungulus', '🧫', 'The Fun Guy Gone Wrong', 'confuse,curse,nova,rain', 9, 40],
+  ['tickerton', 'Tickerton', '🤖', 'Keeper of the Seconds', 'strike,barrage,blink', 10, 0],
+  ['gearhart', 'Gearhart the Grinder', '⚙️', 'Teeth All The Way Down', 'slam,shockwave,charge', 10, 20],
+  ['pendulum', 'Professor Pendulum', '🕰️', 'Swings Both Ways', 'rain,leap,freeze', 10, -20],
+  ['overtime', 'Old Man Overtime', '⏳', 'Always Working Late', 'freeze,curse,heal,nova', 10, 35],
+  ['voltvulture', 'Volt Vulture', '🦅', 'Scavenger of Static', 'barrage,blink,strike', 11, 0],
+  ['cumulo', 'Cumulo the Cranky', '☁️', 'A Cloud With Opinions', 'rain,nova,poison', 11, 25],
+  ['thundra', 'Stormcaller Thundra', '🌩️', 'Lightning in a Bottle (Cracked)', 'nova,confuse,burn', 11, -25],
+  ['gale', 'Gale Force Gertrude', '🌪️', 'Blows Your Mind and Everything Else', 'charge,rain,shockwave,confuse', 11, 45],
+  ['glitchy', 'Glitchy Gus', '👾', 'Texture Not Found', 'blink,confuse,strike', 12, 0],
+  ['lowpoly', 'Lord Low-Poly', '🔷', 'Has Exactly Six Triangles', 'slam,charge,shockwave', 12, 25],
+  ['pixelle', 'Princess Pixelle', '👸', 'Her Castle Is In Another Game', 'summon,heal,barrage', 12, -25],
+  ['savefile', 'The Corrupted Save File', '💾', 'Lost 100 Hours of Progress', 'curse,drain,nova,confuse', 12, 40],
+  ['zorgon', 'Warlord Zorgon-9', '👽', 'Conqueror of the Seventh Arm', 'barrage,nova,charge,burn', 13, 0],
+  ['galaxybrain', 'The Galaxy Brain', '🧠', 'Big Brain, Bigger Problems', 'confuse,nova,drain,rain,curse', 13, 40],
+  ['bertha', 'Black Hole Bertha', '🕳️', 'Eats Light For Breakfast', 'drain,shockwave,nova,freeze,summon', 13, -40],
+  ['ninipr', 'Nini Prime', '🥸', 'Devourer of Dimensions', 'confuse,confuse,rain,leap,blink,shockwave,nova,curse', 13, 80]
+];
+// ---- ADMIN-ABUSE bosses (v5): 24 bosses that ONLY an admin can summon (summon_<id> [me|all|name]).
+// They never appear in the campaign, Galaxy, rifts, tower, horde, rush, daily, INDEX or bestiary, and are tuned to the fighters' real power.
+// [id, name, emoji, title, signature attacks, hue, hp x, dmg x, attack-delay x, telegraph x, power tier, bounty x, arena realm, flags]
+const AD = [
+  ['adminbot', 'Admin Bot 3000', '🤖', 'Ban Hammer Included', 'strike,barrage,blink,shockwave', 205, 1.3, 1.0, 1.0, 1.0, 5, 4, 5, ''],
+  ['banhammer', 'The Ban Hammer', '🔨', 'Bonk. Session Over.', 'slam,shockwave,charge,leap', 18, 1.6, 1.5, 1.15, 1.15, 5, 5, 1, ''],
+  ['lagdemon', 'Lag Demon', '📶', 'Teleports Because Ping', 'blink,blink,barrage,confuse', 160, 1.0, 0.9, 0.8, 0.7, 5, 5, 3, ''],
+  ['nullptr', 'Null Pointer', '🕳️', 'Segfault In Human Form', 'confuse,curse,drain,nova', 270, 1.2, 1.1, 1.0, 0.9, 6, 5, 12, ''],
+  ['glassgary', 'Glass Cannon Gary', '💎', 'One Hit From Retirement', 'barrage,charge,nova,blink', 185, 0.2, 2.4, 0.75, 0.8, 5, 5, 8, ''],
+  ['titanterry', 'Titan Terry', '🗿', 'Ten Times The Health', 'slam,shockwave,rain,heal', 35, 9, 0.8, 1.35, 1.3, 5, 8, 2, 'big'],
+  ['sleepysam', 'Sleepy Sam', '😴', 'Zzz... Attack... Zzz', 'heal,summon,freeze,slam', 230, 2.5, 1.0, 2.4, 1.7, 5, 6, 9, ''],
+  ['frenzyfred', 'Frenzy Fred', '🌪️', 'Does Everything At Once', 'strike,barrage,blink,charge', 130, 1.5, 0.65, 0.42, 0.7, 6, 6, 11, ''],
+  ['vladvamp', 'Vampire Vlad', '🧛', 'Heals When He Hits', 'drain,curse,blink,strike', 350, 1.4, 1.1, 1.0, 1.0, 6, 6, 4, 'vamp'],
+  ['rageraul', 'Rage-Quit Raul', '😡', 'Starts At Maximum Anger', 'strike,charge,slam,barrage', 0, 1.3, 1.3, 0.85, 0.9, 6, 6, 1, 'enrage'],
+  ['dopedave', 'Doppel Dave', '👥', 'There Are Two Of Him', 'summon,summon,blink,strike', 290, 1.2, 0.9, 1.0, 1.0, 5, 5, 6, ''],
+  ['nukenick', 'Nuke Nick', '☢️', 'Nova Enthusiast', 'nova,nova,shockwave,rain', 75, 1.5, 1.2, 1.1, 1.0, 7, 6, 5, ''],
+  ['frostfiona', 'Frostbite Fiona', '🥶', 'Freezes Your Browser Too', 'freeze,curse,nova,rain', 195, 1.4, 1.0, 1.0, 1.0, 6, 6, 2, ''],
+  ['infernoian', 'Inferno Ian', '🔥', 'Lights Up Every Server', 'burn,nova,leap,charge', 20, 1.4, 1.1, 0.95, 1.0, 6, 6, 1, ''],
+  ['venomvera', 'Venom Vera', '🐍', 'Bites. Then Bites Again.', 'poison,drain,curse,confuse', 105, 1.3, 1.0, 0.9, 0.95, 6, 6, 9, ''],
+  ['thunderthad', 'Thunder Thad', '⚡', 'Shocked You Logged In', 'barrage,blink,charge,shockwave', 55, 1.3, 1.15, 0.85, 0.85, 6, 6, 11, ''],
+  ['maxwell', 'Maxwell The Server Cat', '🐱', 'Owns The Server. Knocks Things Off.', 'confuse,blink,leap,strike', 25, 1.6, 1.0, 1.0, 0.9, 7, 7, 8, ''],
+  ['cannonball', 'Captain Cannonball', '🏴‍☠️', 'Fires Everything He Owns', 'barrage,rain,nova,shockwave', 215, 1.5, 1.1, 0.95, 1.0, 7, 7, 7, ''],
+  ['cheesechad', 'Cheese Chad', '🧀', 'Dangerously Dairy', 'slam,summon,heal,charge', 48, 2.0, 1.0, 1.1, 1.1, 6, 6, 8, ''],
+  ['chaosclown', 'Chaos Clown', '🤡', 'Honk. Honk. Hit.', 'confuse,leap,rain,blink', 320, 1.4, 1.0, 0.9, 0.85, 7, 7, 6, ''],
+  ['ghostgordon', 'Ghost Gordon', '👻', "Can't Hit What Isn't There", 'blink,curse,drain,confuse', 255, 1.5, 1.1, 0.9, 0.8, 7, 7, 4, ''],
+  ['robotrick', 'Roboto Rick', '🦾', 'Never Skips Leg Day', 'charge,shockwave,barrage,heal', 195, 1.8, 1.1, 1.0, 1.0, 7, 7, 10, ''],
+  ['omegaadmin', 'Omega Admin', '😈', 'Absolute Power. Absolutely.', 'nova,confuse,drain,rain,curse,shockwave', 285, 3.0, 1.5, 0.7, 0.8, 9, 15, 13, 'big,vamp,enrage'],
+  ['godmode', 'God Mode Gerald', '😇', 'Cannot Be Stopped. Can Be Beaten.', 'heal,nova,summon,blink,freeze,leap', 50, 5, 1.3, 0.85, 0.9, 9, 12, 13, 'big']
+];
+const ADM0 = BD.length + GD.length; // first admin-boss index (right after the dimension bosses)
+const CAMP = BD.length; // campaign roster is boss 0 .. CAMP-1; everything after is a dimension / galaxy boss (admin bosses sit at the very end)
+const BOSSES = BD.concat(GD).map((b, i) => {
+  const gal = i >= CAMP;
+  const gi = i - CAMP;
+  const tier = gal ? gi % 4 : 0;
+  const dimN = gal ? Math.floor(gi / 4) : 0;
+  const ei = gal ? (dimN >= 6 ? 38 + tier : 14 + dimN * 3 + tier * 2) : i; // "equivalent campaign index": used for display stats and drop tiers
+  const o = {
+    idx: i, id: b[0], n: b[1], e: b[2], sub: b[3], atk: b[4].split(','), realm: b[5],
+    hue: (REALMS[b[5]].hue + b[6] + 360) % 360,
+    hp: Math.round(220 * Math.pow(1.38, ei)),
+    dmg: Math.round(9 * Math.pow(1.12, ei)),
+    rate: Math.max(1.0, 2.6 - ei * 0.04),
+    coin: Math.round(55 * Math.pow(1.42, ei)),
+    xp: Math.round(45 * Math.pow(1.38, ei)),
+    drop: dropTiers(ei),
+    chance: ei >= 30 ? 0.5 : 0.35,
+    big: gal ? tier === 3 : (i % 6 === 5 || i === 36)
+  };
+  if (gal) { o.gal = true; o.tier = tier; }
+  return o;
+}).concat(AD.map((a, k) => {
+  const ei = 38 + a[10];
+  return {
+    idx: ADM0 + k, id: a[0], n: a[1], e: a[2], sub: a[3], atk: a[4].split(','), realm: a[12], hue: a[5],
+    hp: Math.round(220 * Math.pow(1.38, ei) * a[6]), dmg: Math.round(9 * Math.pow(1.12, ei) * a[7]), rate: 1.0,
+    coin: Math.round(55 * Math.pow(1.42, ei) * a[11]), xp: Math.round(45 * Math.pow(1.38, ei) * a[11]),
+    drop: ['Divine', 'Secret'], chance: 0.6, big: /big/.test(a[13]),
+    adm: true, hm: a[6], dm: a[7], rm: a[8], tm: a[9], at: a[10], bounty: a[11], vamp: /vamp/.test(a[13]), enrage: /enrage/.test(a[13])
+  };
 }));
-const LAST = BOSSES.length - 1;
+if (BOSSES[ADM0] && BOSSES[ADM0].id !== AD[0][0]) throw new Error('admin boss index mismatch');
+const LAST = CAMP - 1; // last CAMPAIGN boss index
+const DIM_BOSSES = {}; // realm -> dimension boss indexes (7..13)
+const OLD_BOSSES = {}; // realm -> campaign boss indexes (0..6)
+for (const bb of BOSSES) { if (bb.adm) continue; const T = bb.gal ? DIM_BOSSES : OLD_BOSSES; (T[bb.realm] = T[bb.realm] || []).push(bb.idx); }
 const MAIN_END = 35;
 
 const ATK = {
@@ -166,8 +259,65 @@ const ATK = {
   curse: { tele: 1.2, m: 0.4, par: false, curse: 6, l: 'HEX' },
   freeze: { tele: 1.3, m: 0.7, par: false, stun: 1.3, l: 'FLASH FREEZE' },
   summon: { tele: 1.4, none: true, l: 'SUMMON' },
-  heal: { tele: 1.5, none: true, l: 'REGROW' }
+  heal: { tele: 1.5, none: true, l: 'REGROW' },
+  leap: { tele: 2.2, m: 1.9, par: false, l: 'METEOR LEAP', shape: 'circle', r: 3.4 },
+  charge: { tele: 1.5, m: 1.5, par: false, l: 'BULL RUSH', shape: 'line', w: 2.6 },
+  rain: { tele: 1.7, m: 0.9, par: false, l: 'SKYFALL', shape: 'multi', r: 2.0 },
+  confuse: { tele: 1.4, m: 0.45, par: false, l: 'CONFUSION RAYS', shape: 'cone', half: 0.42, len: 12, conf: 5 },
+  shockwave: { tele: 1.5, m: 1.5, par: false, l: 'STOMP WAVE', shape: 'circle', r: 6.8, self: true },
+  blink: { tele: 0.75, m: 1.2, par: true, l: 'SHADOW BLINK', shape: 'blink' }
 };
+// Every boss gets exactly 10 distinct attacks: signature moves first, then the Kirby-style leap, then a seeded fill.
+const ATK_POOL = ['strike', 'slam', 'barrage', 'nova', 'poison', 'burn', 'drain', 'curse', 'freeze', 'summon', 'heal', 'leap', 'charge', 'rain', 'confuse', 'shockwave', 'blink'];
+for (const b of BOSSES) {
+  const kit = [...new Set(b.atk)];
+  if (!kit.includes('leap')) kit.push('leap');
+  const rn = seeded(hashStr(b.id));
+  const rest = ATK_POOL.filter(a => !kit.includes(a)).map(a => [rn(), a]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  while (kit.length < 10 && rest.length) kit.push(rest.shift());
+  b.atk = kit.slice(0, 10);
+}
+const ARENA_R = 11;
+
+/* ---------- Galaxy Conquest constants ---------- */
+const GAL_JUMPS = 6;
+const WARPS = [
+  { n: 'Drift', e: '🚀', hp: 1.0, dmg: 1.0, rew: 1.0, tele: 1.0 },
+  { n: 'Cruise', e: '🛸', hp: 1.5, dmg: 1.25, rew: 1.6, tele: 0.95 },
+  { n: 'Hyperdrive', e: '⚡', hp: 2.2, dmg: 1.55, rew: 2.4, tele: 0.88 },
+  { n: 'Ludicrous Speed', e: '☄️', hp: 3.2, dmg: 1.9, rew: 3.6, tele: 0.8 },
+  { n: 'Nini Speed', e: '🥸', hp: 4.8, dmg: 2.4, rew: 5.5, tele: 0.72 }
+];
+const RISKS = [
+  { n: 'SAFE', e: '🟢', hp: 0.85, dmg: 0.9, rew: 0.9, drop: 0.8 },
+  { n: 'STANDARD', e: '🟡', hp: 1, dmg: 1, rew: 1.15, drop: 1 },
+  { n: 'RISKY', e: '🔴', hp: 1.3, dmg: 1.25, rew: 1.9, drop: 1.8 }
+];
+// Boss strength for dimension / galaxy fights, scaled to the player's campaign progress (base = campaign stage).
+// t = how deep into the run / dimension (0 = about a boss below your stage, 8 = a few bosses beyond it).
+function galStats(base, t, warp) {
+  const vi = Math.max(0, base - 1 + t * 0.5);
+  const W = WARPS[clampN(warp, 0, WARPS.length - 1)];
+  return {
+    vi, hp: 220 * Math.pow(1.38, vi) * W.hp, dmg: 9 * Math.pow(1.12, vi) * W.dmg,
+    coin: 55 * Math.pow(1.42, vi) * 0.85 * W.rew, xp: 45 * Math.pow(1.38, vi) * 0.85 * W.rew,
+    rate: Math.max(0.95, 2.6 - vi * 0.04)
+  };
+}
+function riftLock(u, i, d) {
+  const b = BOSSES[i];
+  if (!b || !b.gal) return 'That boss does not live in a dimension';
+  if (u.admin) return null;
+  if (u.stage < 6) return 'Beat Verdana (Stage 6) to unlock Dimension Rifts';
+  const beat = bb => u.bd[bb.id] !== undefined;
+  if (b.realm === 13 && u.gal.wins < 1) return 'Conquer the Galaxy once to unlock the Galactic Core';
+  if (b.realm >= 8 && b.realm <= 12) { const prev = BOSSES[DIM_BOSSES[b.realm - 1][3]]; if (!beat(prev)) return 'Defeat ' + prev.n + ' to unlock ' + REALMS[b.realm].n; }
+  if (b.tier > 0) { const prev = BOSSES[DIM_BOSSES[b.realm][b.tier - 1]]; if (!beat(prev)) return 'Defeat ' + prev.n + ' first'; }
+  if (d >= 1 && u.bd[b.id] === undefined) return 'Beat this boss on Normal first';
+  if (d >= 2 && (u.bd[b.id] || 0) < 1) return 'Beat this boss on Hard first';
+  return null;
+}
+function riftT(b) { return b.realm === 13 ? 6 + b.tier * 1.2 : (b.realm - 7) * 0.9 + b.tier * 1.2; }
 
 const SKILLS = [
   { id: 'power', n: 'Power Strike', e: '💥', lvl: 1, cd: 5, d: '4.5x damage to target' },
@@ -255,6 +405,76 @@ const EVENTS = {
   bossweak: { label: '🥀 Weak Bosses (half HP)', m: { bhp: 0.5 } },
   hardmode: { label: '💀 Bosses hit 50% harder', m: { bdmg: 1.5 } }
 };
+// ---- ADMIN ABUSE events (v5): 57 extra timed events.  m = multipliers, a = extra hero stats, rain = a gift that pours on everyone online.
+// [id, label, multipliers, hero stats, rain kind]
+const ABUSE = [
+  // drops
+  ['drop2', '🎁 2x Drops', { drops: 2, rdrops: 2 }],
+  ['drop3', '🎁 3x Drops', { drops: 3, rdrops: 3 }],
+  ['drop5', '🎁 5x Drops', { drops: 5, rdrops: 5 }],
+  ['drop10', '🎁 10x Drops', { drops: 10, rdrops: 10 }],
+  ['dropmax', '💎 DROP APOCALYPSE (50x drops)', { drops: 50, rdrops: 25 }],
+  ['relicstorm', '🏺 Relic Storm (5x relic drops)', { rdrops: 5 }],
+  ['luckyeggs', '🥚 Lucky Eggs (rare hatches)', { luck: 3 }],
+  ['shinyfever', '✨ Shiny Fever (10x shiny chance)', { shiny: 10 }],
+  // drapkins
+  ['drap2', '🎃 2x Drapkins', { drap: 2 }],
+  ['drap3', '🎃 3x Drapkins', { drap: 3 }],
+  ['drap5', '🎃 5x Drapkins', { drap: 5 }],
+  // coins & xp
+  ['x3coins', '🪙 3x Coins', { coins: 3 }],
+  ['x10coins', '🪙 10x Coins', { coins: 10 }],
+  ['x100coins', '💰 100x Coins', { coins: 100 }],
+  ['x3xp', '⭐ 3x XP', { xp: 3 }],
+  ['x5xp', '⭐ 5x XP', { xp: 5 }],
+  ['x10xp', '⭐ 10x XP', { xp: 10 }],
+  ['bountyhour', '🏆 Bounty Hour (3x boss rewards)', { brew: 3 }],
+  // galaxy + shop
+  ['stars2', '🌟 2x Galaxy Stars', { gstars: 2 }],
+  ['stars3', '🌟 3x Galaxy Stars', { gstars: 3 }],
+  ['sale90', '🏷️ 90% OFF Shop', { shop: 0.1 }],
+  ['freeshop', '🆓 Everything costs 1', { shop: 0.0001 }],
+  // combos
+  ['megahappy', '🎉 MEGA Happy Hour (3x coins/XP, 2x drops/drapkins)', { coins: 3, xp: 3, drops: 2, drap: 2 }],
+  ['godhour', '👑 GOD HOUR (5x everything)', { coins: 5, xp: 5, drops: 5, rdrops: 5, drap: 5, gstars: 2, dmg: 2 }],
+  ['adminabuse', '😈 ADMIN ABUSE (everything is broken)', { coins: 10, xp: 10, drops: 10, rdrops: 5, drap: 5, gstars: 3, dmg: 5, php: 2 }, { ult: 1, cdr: 0.4, crit: 0.3, ls: 0.15 }],
+  // bosses
+  ['bossglass', '🔮 Glass Bosses (10% HP)', { bhp: 0.1 }],
+  ['bosstitan', '🗿 Titan Bosses (3x HP, 3x rewards)', { bhp: 3, brew: 3 }],
+  ['bosshell', '🔥 Hell Bosses (3x HP, 3x damage, 5x rewards)', { bhp: 3, bdmg: 3, brew: 5 }],
+  ['bossfrenzy', '🌪️ Frenzy Bosses (attack twice as fast)', { brate: 0.5, btele: 0.8, brew: 2 }],
+  ['bosssleepy', '😴 Sleepy Bosses (very slow)', { brate: 2.5, btele: 1.6 }],
+  ['bossgentle', '🧸 Gentle Bosses (10% damage)', { bdmg: 0.1 }],
+  // heroes
+  ['powersurge', '⚡ Power Surge (3x player damage)', { dmg: 3 }],
+  ['onepunch', '👊 One-Punch Hour (20x player damage)', { dmg: 20 }],
+  ['ironskin', '🛡️ Iron Skin (3x player HP)', { php: 3 }],
+  ['vampire', '🧛 Vampire Hour (heal when you hit)', {}, { ls: 0.35 }],
+  ['ultcharge', '💥 Ult Overcharge (full ult, 3x charge)', {}, { ult: 2, ultStart: 100 }],
+  ['coolchaos', '❄️ Cooldown Chaos (skills recharge 4x faster)', { cd: 0.25 }],
+  ['critfest', '🎯 Crit Fest (+50% crit chance)', {}, { crit: 0.5 }],
+  ['staminaparty', '🏃 Stamina Party (dodge all day)', {}, { stamR: 3 }],
+  ['regenboom', '💚 Regen Boom (heal 8% HP every second)', {}, { regen: 1 }],
+  ['thornsday', '🌵 Thorns Day (reflect all damage)', {}, { thorns: 1 }],
+  // rain
+  ['drapkinrain', '🎃 DRAPKIN RAIN', {}, {}, 'drap'],
+  ['drapkinstorm', '🎃🎃 DRAPKIN STORM', {}, {}, 'drapstorm'],
+  ['coinrain', '🪙 COIN RAIN', {}, {}, 'coin'],
+  ['moneystorm', '💰 MONEY STORM', {}, {}, 'money'],
+  ['xprain', '⭐ XP RAIN', {}, {}, 'xp'],
+  ['petrain', '🐾 PET RAIN', {}, {}, 'pet'],
+  ['rarepetrain', '💎 RARE PET RAIN', {}, {}, 'rarepet'],
+  ['eggrain', '🥚 EGG RAIN', {}, {}, 'egg'],
+  ['relicrain', '🏺 RELIC RAIN', {}, {}, 'relic'],
+  ['starrain', '🌟 GALAXY STAR RAIN', {}, {}, 'star'],
+  ['giftrain', '🎁 GIFT RAIN', {}, {}, 'gift'],
+  ['levelrain', '📈 LEVEL RAIN', {}, {}, 'level'],
+  ['skillrain', '🧠 SKILL POINT RAIN', {}, {}, 'skill'],
+  ['shinyrain', '✨ SHINY RAIN', {}, {}, 'shiny'],
+  ['itemrain', '🧪 ITEM RAIN', {}, {}, 'item'],
+  ['cosrain', '👑 COSMETIC RAIN', {}, {}, 'cos']
+];
+for (const [id, label, m, a, rain] of ABUSE) EVENTS[id] = { label, m: m || {}, a: a || {}, rain: rain || '', abuse: 1 };
 const AVATARS = [['🧙', 1], ['🥷', 3], ['🦸', 6], ['🧛', 10], ['🤺', 14], ['👸', 18], ['🧝', 24], ['🤴', 30], ['🧑‍🚀', 40], ['🦹', 50], ['🐲', 65], ['👑', 80]];
 
 const ACH = [
@@ -286,8 +506,96 @@ const ACH = [
   { id: 'king', n: 'Regicide', d: 'Defeat the BRAINROT KING', t: u => u.stage > MAIN_END, c: 50000, dr: 40 },
   { id: 'flawless', n: 'Flawless', d: 'Beat a boss without being hit', t: u => u.st.flawless >= 1, c: 1500, dr: 5 },
   { id: 'daily', n: 'Daily Grinder', d: 'Clear a Daily Challenge', t: u => u.st.daily >= 1, c: 1200, dr: 5 },
-  { id: 'nightmare', n: 'Nightmare Fuel', d: 'Beat any boss on Nightmare', t: u => Object.values(u.bd || {}).some(v => v >= 2), c: 10000, dr: 20 }
+  { id: 'nightmare', n: 'Nightmare Fuel', d: 'Beat any boss on Nightmare', t: u => Object.values(u.bd || {}).some(v => v >= 2), c: 10000, dr: 20 },
+  { id: 'gal1', n: 'Star Sailor', d: 'Clear 3 jumps in Galaxy Conquest', t: u => u.gal.best >= 3, c: 2500, dr: 6 },
+  { id: 'gal2', n: 'Galaxy Conquered', d: 'Win a Galaxy Conquest run', t: u => u.gal.wins >= 1, c: 25000, dr: 25 },
+  { id: 'gal3', n: 'Cartographer', d: 'Collect Star Shards from 10 dimensions', t: u => Object.keys(u.gal.shards).length >= 10, c: 15000, dr: 20 },
+  { id: 'gal4', n: 'Star Hoarder', d: 'Earn 50 Galaxy Stars', t: u => u.gal.stars >= 50, c: 30000, dr: 30 },
+  { id: 'gal5', n: 'Nini Speed', d: 'Win Galaxy Conquest on Warp 4', t: u => u.gal.top >= 4, c: 120000, dr: 60 },
+  { id: 'rift1', n: 'Rift Walker', d: 'Defeat a boss in every new dimension', t: u => [7, 8, 9, 10, 11, 12].every(rid => (DIM_BOSSES[rid] || []).some(i => u.bd[BOSSES[i].id] !== undefined)), c: 20000, dr: 20 }
 ];
+
+
+/* ---------- Hero classes ---------- */
+const CLASSES = {
+  knight: { id: 'knight', n: 'Knight', e: '🛡️', d: 'Tanky. Big sword, wide parry window. Slow but sturdy.', hp: 0.25, dmg: 0, dr: 0.08, crit: 0, spd: 6.2, range: 4.8, parry: 0.5, dodgeCost: 30 },
+  archer: { id: 'archer', n: 'Archer', e: '🏹', d: 'Shoots from across the arena. Fast and deadly, but fragile.', hp: -0.12, dmg: 0.1, dr: 0, crit: 0.12, spd: 7.6, range: 18, parry: 0.34, dodgeCost: 24 },
+  rider: { id: 'rider', n: 'Rodeo Rider', e: '🤠', d: 'An American cowboy on a charging bull. Fastest of all, hits hard up close.', hp: 0.1, dmg: 0.15, dr: 0.03, crit: 0.04, spd: 9.8, range: 5.8, parry: 0.38, dodgeCost: 22 }
+};
+
+/* ---------- Cosmetics ---------- */
+const RARS = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Divine', 'Secret'];
+const COSMETICS = [];
+const cpr = (r, c) => c === 'd' ? [0, 6, 14, 30, 70, 150, 400][r] : [200, 900, 3500, 12000, 40000, 150000, 600000][r];
+function cadd(id, n, e, slot, rar, o) {
+  const x = Object.assign({ id, n, e, slot, rar: RARS[rar], price: cpr(rar, 'c'), cur: 'c' }, o || {});
+  if (x.cur === 'd') x.price = cpr(rar, 'd') || 5;
+  COSMETICS.push(x);
+}
+[['skin_crimson', 'Crimson Dye', '🟥', 0], ['skin_ocean', 'Ocean Dye', '🟦', 0], ['skin_forest', 'Forest Dye', '🟩', 0], ['skin_sun', 'Sunbeam Dye', '🟨', 1],
+  ['skin_violet', 'Violet Dye', '🟪', 1], ['skin_shadow', 'Shadow Dye', '⬛', 2], ['skin_gold', 'Solid Gold', '🥇', 3], ['skin_neon', 'Neon Glow', '💚', 4],
+  ['skin_ice', 'Frozen Skin', '🧊', 3], ['skin_lava', 'Lava Skin', '🌋', 4]].forEach(a => cadd(a[0], a[1], a[2], 'skin', a[3], a[3] >= 3 ? { cur: 'd' } : {}));
+[['hat_party', 'Party Hat', '🥳', 0], ['hat_tophat', 'Top Hat', '🎩', 1], ['hat_wizard', 'Wizard Hat', '🧙', 1], ['hat_viking', 'Viking Helm', '🪓', 2], ['hat_pirate', 'Pirate Hat', '🏴‍☠️', 2],
+  ['hat_horns', 'Demon Horns', '😈', 2], ['hat_bunny', 'Bunny Ears', '🐰', 1], ['hat_antenna', 'Alien Antenna', '👽', 2], ['hat_halo', 'Holy Halo', '😇', 3], ['hat_crown', 'Golden Crown', '👑', 4], ['hat_plume', 'Knight Plume', '🪶', 2], ['hat_goldcowboy', 'Golden Stetson', '🤠', 3]]
+  .forEach(a => cadd(a[0], a[1], a[2], 'hat', a[3], a[3] >= 3 ? { cur: 'd' } : {}));
+[['cape_red', 'Hero Cape', '🟥', 0], ['cape_royal', 'Royal Cape', '🟪', 1], ['cape_stars', 'Stars & Stripes', '🇺🇸', 2], ['cape_flame', 'Flame Cape', '🔥', 3], ['cape_bat', 'Bat Wings', '🦇', 2],
+  ['cape_angel', 'Angel Wings', '🪽', 4], ['cape_dragon', 'Dragon Wings', '🐉', 4], ['cape_galaxy', 'Galaxy Cape', '🌌', 5]].forEach(a => cadd(a[0], a[1], a[2], 'cape', a[3], a[3] >= 3 ? { cur: 'd' } : {}));
+[['aura_ember', 'Ember Aura', '🔥', 1], ['aura_frost', 'Frost Aura', '❄️', 1], ['aura_toxic', 'Toxic Aura', '☢️', 2], ['aura_electric', 'Storm Aura', '⚡', 2], ['aura_sakura', 'Sakura Aura', '🌸', 3],
+  ['aura_holy', 'Holy Aura', '✨', 4], ['aura_void', 'Void Aura', '🕳️', 5], ['aura_rainbow', 'Rainbow Aura', '🌈', 5]].forEach(a => cadd(a[0], a[1], a[2], 'aura', a[3], a[3] >= 2 ? { cur: 'd' } : {}));
+// 24 animations: each unlocked by defeating a boss (rarity rises with the boss)
+const ANIM_SLOTS = ['trail', 'victory', 'entry'];
+const ANIMS = [
+  ['trail_spark', 'Spark Slash', '✨'], ['victory_spin', 'Victory Spin', '🌀'], ['entry_smoke', 'Smoke Bomb Entry', '💨'],
+  ['trail_ember', 'Ember Slash', '🔥'], ['victory_flex', 'Mighty Flex', '💪'], ['entry_lightning', 'Lightning Entry', '⚡'],
+  ['trail_frost', 'Frost Slash', '❄️'], ['victory_flip', 'Backflip', '🤸'], ['entry_rise', 'Rise From Below', '⛏️'],
+  ['trail_shadow', 'Shadow Slash', '🌑'], ['victory_dance', 'Disco Dance', '🕺'], ['entry_portal', 'Portal Entry', '🌀'],
+  ['trail_sakura', 'Sakura Slash', '🌸'], ['victory_moon', 'Moonwalk', '🌙'], ['entry_confetti', 'Confetti Entry', '🎉'],
+  ['trail_thunder', 'Thunder Slash', '🌩️'], ['victory_rocket', 'Rocket Jump', '🚀'], ['entry_meteor', 'Meteor Entry', '☄️'],
+  ['trail_rainbow', 'Rainbow Slash', '🌈'], ['victory_salute', 'Hero Salute', '🫡'], ['entry_ice', 'Ice Shatter Entry', '🧊'],
+  ['trail_galaxy', 'Galaxy Slash', '🌌'], ['victory_lasso', 'Lasso Twirl', '🤠'], ['entry_star', 'Starburst Entry', '🌟']
+];
+const ANIM_BOSS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 36, 37, 38, 40, 42];
+ANIMS.forEach((a, i) => {
+  const bi = ANIM_BOSS[i];
+  cadd(a[0], a[1], a[2], ANIM_SLOTS[i % 3], Math.min(6, Math.floor(bi / 6)), { boss: BD[bi][0], bossIdx: bi, cur: 'x', price: 0 });
+});
+// Soccer-legend rewards
+const LEGENDS = [
+  { id: 'magic', n: 'Matteo Magic-Boots', e: '🧙‍♂️', sub: 'Wizard of the Wing', base: 0.00, reward: 'victory_stadium', kit: '#e53935' },
+  { id: 'kaiser', n: 'Kaiser Karl Blitz', e: '🦾', sub: 'Never Misses From The Spot', base: 0.05, reward: 'trail_golden', kit: '#212121' },
+  { id: 'samba', n: 'Samba Sol Oliveira', e: '🕺', sub: 'Dances Past Everyone', base: 0.09, reward: 'entry_samba', kit: '#fdd835' },
+  { id: 'cannon', n: 'Captain Cannon Okafor', e: '💥', sub: 'The Shot That Breaks Nets', base: 0.13, reward: 'aura_trophy', kit: '#2e7d32' },
+  { id: 'dragan', n: 'Wall of Stone Dragan', e: '🧤', sub: 'The Keeper Nobody Beats', base: 0.18, reward: 'hat_goldglove', kit: '#1565c0' }
+];
+cadd('victory_stadium', 'Stadium Roar', '🏟️', 'victory', 3, { cur: 'x', price: 0, legend: 'magic' });
+cadd('trail_golden', 'Golden Boot Trail', '👟', 'trail', 4, { cur: 'x', price: 0, legend: 'kaiser' });
+cadd('entry_samba', 'Samba Entrance', '🕺', 'entry', 5, { cur: 'x', price: 0, legend: 'samba' });
+cadd('aura_trophy', 'Trophy Glow', '🏆', 'aura', 5, { cur: 'x', price: 0, legend: 'cannon' });
+cadd('hat_goldglove', 'Golden Glove Crown', '🧤', 'hat', 6, { cur: 'x', price: 0, legend: 'dragan' });
+// Dimension rewards (unlocked by beating a boss from that dimension) and Galaxy rewards (unlocked by Galaxy Stars / warp wins)
+const bidx = id => BOSSES.findIndex(b => b.id === id);
+[['aura_bubbles', 'Bubble Aura', '🫧', 'aura', 3, 'maelstrom'], ['hat_gumdrop', 'Gumdrop Crown', '🍬', 'hat', 3, 'cavity'], ['cape_spore', 'Spore Cloak', '🍄', 'cape', 3, 'fungulus'],
+  ['hat_gearhead', 'Gearhead Helm', '⚙️', 'hat', 4, 'overtime'], ['aura_thunder', 'Thunderhead Aura', '⛈️', 'aura', 4, 'gale'], ['skin_pixel', '8-Bit Skin', '🟩', 'skin', 4, 'savefile'],
+  ['trail_bubble', 'Bubble Slash', '🫧', 'trail', 2, 'lantern'], ['entry_sugar', 'Sugar Rush Entry', '🍭', 'entry', 2, 'lollipopa'], ['victory_spore', 'Spore Pop', '🍄', 'victory', 2, 'mycelia'],
+  ['trail_gear', 'Gear Slash', '⚙️', 'trail', 3, 'pendulum'], ['entry_thunder', 'Thunderclap Entry', '🌩️', 'entry', 3, 'thundra'], ['victory_glitch', 'Glitch Dance', '👾', 'victory', 3, 'pixelle']]
+  .forEach(a => cadd(a[0], a[1], a[2], a[3], a[4], { cur: 'x', price: 0, boss: a[5], bossIdx: bidx(a[5]) }));
+[['hat_astro', 'Astro Helmet', '🧑‍🚀', 'hat', 3, 5], ['trail_comet', 'Comet Slash', '☄️', 'trail', 4, 15], ['cape_nebula', 'Nebula Cape', '🌌', 'cape', 4, 10], ['aura_pulsar', 'Pulsar Aura', '💫', 'aura', 4, 25],
+  ['victory_orbit', 'Orbit Spin', '🪐', 'victory', 4, 30], ['entry_warp', 'Warp Drive Entry', '🚀', 'entry', 5, 40], ['skin_cosmic', 'Cosmic Skin', '🌠', 'skin', 5, 60]]
+  .forEach(a => cadd(a[0], a[1], a[2], a[3], a[4], { cur: 'x', price: 0, gs: a[5] }));
+cadd('hat_ninicrown', 'Nini Prime Crown', '🥸', 'hat', 6, { cur: 'x', price: 0, gw: 4 });
+const COSM = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
+const LOOK_SLOTS = ['skin', 'hat', 'cape', 'aura', 'trail', 'victory', 'entry'];
+
+/* ---------- Shop items (boosters & consumables) ---------- */
+const ITEMS = [
+  { id: 'xp30', n: 'XP Elixir', e: '⭐', d: 'Double XP for 30 minutes', price: 12, cur: 'd' },
+  { id: 'coin30', n: 'Gold Rush Potion', e: '💰', d: 'Double coins for 30 minutes', price: 12, cur: 'd' },
+  { id: 'tonic', n: 'Giant Tonic', e: '🧪', d: '+35% damage for your next 3 boss fights', price: 4000, cur: 'c' },
+  { id: 'ward', n: 'Guardian Ward', e: '🔰', d: 'Start your next 3 fights with a 25% HP barrier', price: 6000, cur: 'c' },
+  { id: 'phoenix', n: 'Phoenix Token', e: '🪙', d: 'Revive once at 50% HP in one fight (stackable)', price: 8, cur: 'd' },
+  { id: 'respec', n: 'Respec Scroll', e: '📜', d: 'Refund every skill rank as skill points', price: 3000, cur: 'c' }
+];
+const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 
 const activeEvents = [];
 function evMult(k) {
@@ -298,10 +606,22 @@ function evMult(k) {
   }
   return m;
 }
+// extra hero stats granted by events (vampire hour, crit fest, ...)
+function evAdd(k) {
+  let v = 0;
+  for (const e of activeEvents) {
+    const ev = EVENTS[e.name];
+    if (ev && ev.a && ev.a[k]) v += ev.a[k];
+  }
+  return v;
+}
+// drapkin gains pass through here so the 2x/3x/5x drapkin events work on every source
+const drapx = n => Math.max(0, Math.round(n * evMult('drap')));
 
 /* ============================ UTILS ============================ */
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function key(n) { return String(n || '').toLowerCase().trim(); }
+function shuf(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function needXp(l) { return 100 * l; }
 function today() { return new Date().toDateString(); }
 function clampN(v, lo, hi) {
@@ -340,6 +660,7 @@ function skillOK(u, id) {
   return Boolean(SK[id]) && (u.level >= SK[id].lvl || u.allSkills || u.admin);
 }
 function titleOf(u) {
+  if (u.custTitle) return u.custTitle;
   if (key(u.name) === OWNER && u.creator) return 'Creator & Supreme Admin';
   if (u.admin) return 'Admin';
   if (u.stars >= 5) return 'Eternal';
@@ -381,6 +702,10 @@ function calcMods(u) {
     else if (p.tr === 'ult') m.ult += v * 5;
   }
   m.coin += 0.1 * (u.stars || 0);
+  const cl = CLASSES[u.cls];
+  if (cl) { m.hp += cl.hp; m.dmg += cl.dmg; m.dr += cl.dr; m.crit += cl.crit; }
+  if ((u.boostXp || 0) > Date.now()) m.xp += 1;
+  if ((u.boostCoin || 0) > Date.now()) m.coin += 1;
   m.dr = clampF(m.dr, 0, 0.6);
   m.ls = clampF(m.ls, 0, 0.5);
   m.crit = clampF(m.crit, 0, 0.75);
@@ -390,7 +715,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {} };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [] };
 
 function ensureUser(u) {
   const defaults = {
@@ -398,6 +723,8 @@ function ensureUser(u) {
     kills: 0, wins: 0, losses: 0, stage: 0, mmr: 1000, tb: 0, hb: 0, stars: 0,
     friends: [], pending: [], admin: false, creator: false, lastDaily: '', streak: 0, allSkills: false,
     lastSeen: 0, lastWheel: '', lastChallenge: '', av: '🧙', relics: {}, rl: [], ach: [], bd: {}, bk: {},
+    gal: { stars: 0, runs: 0, wins: 0, top: -1, best: 0, shards: {} },
+    cls: '', clsPicked: false, cos: {}, look: {}, inv: { tonic: 0, ward: 0, phoenix: 0 }, lg: {}, played: 0, boostXp: 0, boostCoin: 0, custTitle: '',
     st: { crits: 0, parries: 0, dodges: 0, maxCombo: 0, eggs: 0, fuses: 0, rush: 0, flawless: 0, daily: 0, ults: 0, dmg: 0 },
     q: { d: '', kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] }
   };
@@ -405,6 +732,10 @@ function ensureUser(u) {
     if (u[k] === undefined) u[k] = JSON.parse(JSON.stringify(defaults[k]));
   }
   for (const k in defaults.st) if (typeof u.st[k] !== 'number') u.st[k] = 0;
+  if (!u.gal || typeof u.gal !== 'object') u.gal = JSON.parse(JSON.stringify(defaults.gal));
+  for (const k of ['stars', 'runs', 'wins', 'best']) if (typeof u.gal[k] !== 'number') u.gal[k] = 0;
+  if (typeof u.gal.top !== 'number') u.gal.top = -1;
+  if (!u.gal.shards || typeof u.gal.shards !== 'object') u.gal.shards = {};
   if (!u.q || typeof u.q !== 'object' || u.q.d !== today()) {
     u.q = { d: today(), kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] };
   }
@@ -426,6 +757,8 @@ function grantAll(u) {
   u.equip = ['pixel', 'goose', 'cube'];
   if (!u.rl.length) u.rl = ['blade', 'feather'];
   u.stage = Math.max(u.stage, LAST);
+  for (const c of COSMETICS) u.cos[c.id] = 1;
+  if (!u.cls) u.cls = 'knight';
 }
 
 try {
@@ -444,7 +777,9 @@ try {
     DB.mutes = Array.isArray(raw.mutes) ? raw.mutes : [];
     DB.tempbans = raw.tempbans && typeof raw.tempbans === 'object' ? raw.tempbans : {};
     DB.motd = typeof raw.motd === 'string' ? raw.motd : '';
+    DB.news = typeof raw.news === 'string' ? raw.news : '';
     DB.tokens = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : {};
+    DB.feedback = Array.isArray(raw.feedback) ? raw.feedback.filter(f => f && typeof f.text === 'string' && Array.isArray(f.votes)) : [];
   }
 } catch (err) {
   console.warn('Starting with fresh data store:', err.message);
@@ -499,6 +834,8 @@ function clampUser(u) {
   u.losses = clampN(u.losses, 0, 1e9);
   u.stage = clampN(u.stage, 0, LAST);
   u.mmr = clampN(u.mmr, 0, 9999);
+  u.gal.stars = clampN(u.gal.stars, 0, 1e7);
+  u.gal.top = clampN(u.gal.top, -1, WARPS.length - 1);
 }
 function profile(u) {
   return {
@@ -510,7 +847,7 @@ function profile(u) {
     sk: SKILLS.filter(s => skillOK(u, s.id)).map(s => s.id),
     q: u.q, wheelOk: u.lastWheel !== today(), dailyOk: u.lastDaily !== today(), chOk: u.lastChallenge !== today(),
     title: titleOf(u), shopM: evMult('shop'), relics: u.relics, rl: u.rl, ach: u.ach, bd: u.bd, bk: u.bk, st: u.st,
-    mods: calcMods(u)
+    gal: u.gal, mods: calcMods(u), cls: u.cls, clsPicked: Boolean(u.clsPicked), cos: u.cos, look: u.look, inv: u.inv, lg: u.lg, boostXp: u.boostXp, boostCoin: u.boostCoin, played: u.played
   };
 }
 
@@ -521,7 +858,7 @@ function checkAch(u) {
     if (!u.ach.includes(a.id) && a.t(u)) {
       u.ach.push(a.id);
       u.coins += a.c;
-      u.drapkins += a.dr;
+      u.drapkins += drapx(a.dr);
       got.push({ id: a.id, n: a.n, c: a.c, dr: a.dr });
     }
   }
@@ -712,6 +1049,8 @@ class Conn {
     leaveAll(this);
     if (this.user) {
       this.user.lastSeen = Date.now();
+      if (this.since) { this.user.played = (this.user.played || 0) + Math.round((Date.now() - this.since) / 1000); this.since = 0; saveSoon(); }
+      if (this.spec) { this.spec.specs && this.spec.specs.delete(this); this.spec = null; }
       const k = key(this.user.name);
       if (voiceUsers.delete(k)) all({ t: 'voice_leave', name: this.user.name });
       if (online.get(k) === this) {
@@ -774,6 +1113,7 @@ function login(c, u) {
   c.user = u;
   online.set(k, c);
   u.lastSeen = Date.now();
+  c.since = Date.now();
   const tok = issueToken(k);
 
   c.send({
@@ -782,12 +1122,16 @@ function login(c, u) {
     PETS, SKILLS, QUESTS, TIERS, RELICS: RELICS.map(r => ({ id: r.id, n: r.n, e: r.e, rar: r.rar, d: r.d })),
     ACH: ACH.map(a => ({ id: a.id, n: a.n, d: a.d, c: a.c, dr: a.dr })),
     REALMS, AVATARS, MUT, DIFF, BLESS: BLESSINGS.map(b => ({ id: b.id, n: b.n, e: b.e, d: b.d })),
-    ATK: Object.fromEntries(Object.entries(ATK).map(([k2, v]) => [k2, { l: v.l, par: Boolean(v.par), tele: v.tele }])),
+    ATK: Object.fromEntries(Object.entries(ATK).map(([k2, v]) => [k2, { l: v.l, par: Boolean(v.par), tele: v.tele, sh: v.shape || null }])),
     BOSSES: BOSSES.map(b => ({
       idx: b.idx, id: b.id, n: b.n, e: b.e, sub: b.sub, hp: b.hp, dmg: b.dmg, coin: b.coin, xp: b.xp,
-      drop: b.drop, realm: b.realm, hue: b.hue, atk: b.atk, big: b.big
+      drop: b.drop, realm: b.realm, hue: b.hue, atk: b.atk, big: b.big, gal: b.gal ? 1 : 0, tier: b.tier || 0, adm: b.adm ? 1 : 0
     })),
+    CAMP, WARPS, RISKS, GAL_JUMPS,
+    CLASSES, COSMETICS, ITEMS, LEGENDS: LEGENDS.map(l => ({ id: l.id, n: l.n, e: l.e, sub: l.sub, base: l.base, reward: l.reward, kit: l.kit })), LOOK_SLOTS,
+    ARENA_R,
     poll: serializePoll(),
+    fbNew: u.admin ? DB.feedback.filter(f => f.st === 'new').length : 0,
     events: eventList(),
     daily: dailyInfo(),
     voice: [...voiceUsers],
@@ -797,6 +1141,8 @@ function login(c, u) {
   c.send({ t: 'chathist', list: chatHist.slice(-40) });
   broadcastOnline();
   if (DB.motd) c.send({ t: 'bc', text: DB.motd, from: 'MOTD' });
+  if (DB.news) c.send({ t: 'news', text: DB.news });
+  if (u.admin) c.send({ t: 'cmdlist', list: cmdList() });
   if (k === OWNER && u.creator) toast(c, '👑 Welcome back, Creator! Full Admin & all pets/items unlocked.');
 }
 function ipBlocked(ip) {
@@ -818,11 +1164,70 @@ function addPet(u, id, n) {
 }
 function giveRelic(u, id) {
   const cur = u.relics[id] || 0;
-  if (cur >= 5) { u.drapkins += 6; return { id, up: false, dupe: true }; }
+  if (cur >= 5) { u.drapkins += drapx(6); return { id, up: false, dupe: true }; }
   u.relics[id] = cur + 1;
   return { id, up: cur > 0, lvl: cur + 1 };
 }
 function rollRelic() { return weighted(RELICS, r => r.w); }
+
+// One egg roll (the shop egg, egg rain and the egg commands all use this). Events: luck = rarer pets, shiny = shiny odds.
+function rollEgg() {
+  const luck = evMult('luck');
+  const r = luck > 1 ? 1 - Math.pow(Math.random(), luck) : Math.random();
+  const tier = r < 0.45 ? 'Common' : r < 0.75 ? 'Rare' : r < 0.91 ? 'Epic' : r < 0.98 ? 'Legendary' : r < 0.996 ? 'Mythic' : r < 0.9992 ? 'Divine' : 'Secret';
+  const pool = PETS.filter(p => p.tier === tier);
+  const p = pick(pool.length ? pool : PETS);
+  return { p, tier, shiny: Math.random() < Math.min(1, 0.04 * evMult('shiny')) };
+}
+
+/* ---------- RAIN events: a gift pours on everyone online (ticked once a second from the main loop) ---------- */
+const rainPet = (x, tiers) => { const p = pick(PETS.filter(q => tiers.includes(q.tier))); addPet(x, p.id, 1); return p.e + ' ' + p.n; };
+const RAINS = {
+  drap: { em: ['🎃', '🧡', '🎃'], every: 4, gift: x => { x.drapkins += drapx(3); } },
+  drapstorm: { em: ['🎃', '🎃', '🔥'], every: 3, gift: x => { x.drapkins += drapx(25); } },
+  coin: { em: ['🪙', '💰', '🪙'], every: 3, gift: x => { x.coins += 80 * x.level + 300; } },
+  money: { em: ['💰', '💎', '💵'], every: 2, gift: x => { x.coins += 900 * x.level + 9000; } },
+  xp: { em: ['⭐', '✨', '⭐'], every: 3, gift: x => { addXp(x, 60 * x.level + 150); } },
+  pet: { em: ['🐾', '🐶', '🐱', '🐰'], every: 20, gift: x => '🐾 Pet rain: ' + rainPet(x, ['Common', 'Rare', 'Epic']) },
+  rarepet: { em: ['💎', '🐉', '🦄'], every: 30, gift: x => '💎 Rare pet rain: ' + rainPet(x, ['Epic', 'Legendary', 'Mythic']) },
+  egg: { em: ['🥚', '🐣', '🥚'], every: 10, gift: x => { const e = rollEgg(); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; return `🥚 Egg rain: ${e.p.e} ${e.p.n}${e.shiny ? ' ✨' : ''}`; } },
+  relic: { em: ['🏺', '🔮', '📿'], every: 30, gift: x => { const i = giveRelic(x, rollRelic().id); return `🏺 Relic rain: ${RELIC[i.id].e} ${RELIC[i.id].n}`; } },
+  star: { em: ['🌟', '⭐', '🌠'], every: 15, gift: x => { x.gal.stars += 1; } },
+  gift: {
+    em: ['🎁', '🎀', '🎁'], every: 10,
+    gift: x => {
+      const r = Math.random();
+      if (r < 0.4) { const n = 400 * x.level + 2000; x.coins += n; return '🎁 Gift: ' + n + ' coins'; }
+      if (r < 0.65) { const n = drapx(5 + Math.floor(Math.random() * 10)); x.drapkins += n; return '🎁 Gift: ' + n + ' 🎃'; }
+      if (r < 0.9) return '🎁 Gift: ' + rainPet(x, ['Common', 'Rare', 'Epic', 'Legendary']);
+      const i = giveRelic(x, rollRelic().id); return `🎁 Gift: ${RELIC[i.id].e} ${RELIC[i.id].n}`;
+    }
+  },
+  level: { em: ['📈', '⬆️'], every: 20, gift: x => { addXp(x, Math.max(1, needXp(x.level) - x.xp)); return '📈 Level rain: LEVEL UP!'; } },
+  skill: { em: ['🧠', '💡'], every: 10, gift: x => { x.sp += 1; } },
+  shiny: { em: ['✨', '🌈', '✨'], every: 30, gift: x => { const ids = Object.keys(x.pets).filter(id => !x.sh[id]); if (!ids.length) return null; const id = pick(ids); x.sh[id] = true; const p = petById(id); return `✨ Shiny rain: ${p ? p.e + ' ' + p.n : id} is now shiny!`; } },
+  item: { em: ['🧪', '🛡️', '🪙'], every: 20, gift: x => { const k = pick(['tonic', 'ward', 'phoenix']); x.inv[k] = (x.inv[k] || 0) + 1; return '🧪 Item rain: +1 ' + k; } },
+  cos: { em: ['👑', '🎩', '🕶️'], every: 45, gift: x => { const z = pick(COSMETICS.filter(q => !x.cos[q.id])); if (!z) return null; x.cos[z.id] = 1; if (!x.look[z.slot]) x.look[z.slot] = z.id; return `👑 Cosmetic rain: ${z.n}`; } }
+};
+let rainAt = 0;
+function tickRain() {
+  const now = Date.now();
+  if (now - rainAt < 1000) return;
+  rainAt = now;
+  for (const e of activeEvents) {
+    const ev = EVENTS[e.name], R = ev && ev.rain ? RAINS[ev.rain] : null;
+    if (!R) continue;
+    if (!e.fx || now - e.fx > 20000) { e.fx = now; all({ t: 'fx', k: 'rain', sec: 22, em: R.em }); } // keep the screen effect pouring for the whole event
+    if (e.last && now - e.last < R.every * 1000) continue;
+    e.last = now;
+    for (const c of online.values()) {
+      if (!c.user) continue;
+      let msg = null;
+      editUser(c.user, x => { msg = R.gift(x) || null; });
+      if (msg) toast(c, msg, 'good');
+    }
+  }
+}
 
 function dailyInfo() {
   const rnd = seeded(hashStr(today()));
@@ -833,7 +1238,14 @@ function dailyInfo() {
 }
 
 /* ============================ ROOMS ============================ */
+function endRoom(r) {
+  rooms.delete(r.id);
+  if (r.specs) { for (const sc of r.specs) { sc.spec = null; sc.send({ t: 'left' }); } r.specs.clear(); }
+}
 function leaveAll(c) {
+  if (c.pen) { c.pen = null; }
+  c.galPre = null;
+  if (c.spec) { if (c.spec.specs) c.spec.specs.delete(c); c.spec = null; }
   if (c.queue) {
     queues[c.queue] = queues[c.queue].filter(entry => entry.c !== c);
     c.queue = null;
@@ -851,12 +1263,12 @@ function leaveAll(c) {
         if (!stillTeam) {
           for (const u of humans) u.conn.send({ t: 'over', win: true, msg: '🏆 Opponent forfeited! You win!', rew: {}, mode: r.mode });
           for (const u of humans) u.conn.room = null;
-          rooms.delete(r.id);
+          endRoom(r);
           return;
         }
       }
     }
-    if (!humans.length) rooms.delete(r.id);
+    if (!humans.length) endRoom(r);
   }
 }
 
@@ -870,8 +1282,9 @@ function broadcastRoom(r, ev) {
     };
     u.conn.send(base);
   }
+  if (r.specs && r.specs.size) { delete base.you; for (const sc of r.specs) sc.send(base); }
 }
-function serUnit(u) {
+function serUnit(u, full) {
   return {
     id: u.id, name: u.name, e: u.e, team: u.team, k: u.kind,
     hp: Math.ceil(Math.max(0, u.hp)), max: u.max,
@@ -881,34 +1294,54 @@ function serUnit(u) {
     dodge: u.dodge > 0 ? 1 : 0, parry: u.parry > 0 ? 1 : 0, curse: u.curse > 0 ? 1 : 0,
     pois: u.pois > 0 ? 1 : 0, burn: u.burn > 0 ? 1 : 0,
     ph: u.ph || 1, pets: u.pets || [], hue: u.hue, big: u.big ? 1 : 0, bi: u.bossIdx, left: u.left ? 1 : 0,
-    tele: u.tele ? { k: u.tele.k, t: Math.round(u.tele.t * 100) / 100, tot: u.tele.tot, tg: u.tele.tg, par: u.tele.par ? 1 : 0 } : null
+    x: Math.round((u.x || 0) * 100) / 100, z: Math.round((u.z || 0) * 100) / 100, conf: u.conf > 0 ? 1 : 0,
+    cls: u.cls || null, lk: full ? u.look || null : undefined, rec: u.recover > 0 ? 1 : 0,
+    tele: u.tele ? {
+      k: u.tele.k, t: Math.round(u.tele.t * 100) / 100, tot: Math.round(u.tele.tot * 100) / 100, tg: u.tele.tg, par: u.tele.par ? 1 : 0,
+      c: u.tele.c ? u.tele.c.map(v => Math.round(v * 100) / 100) : undefined, l: u.tele.l ? u.tele.l.map(v => Math.round(v * 100) / 100) : undefined,
+      cs: u.tele.cs ? u.tele.cs.map(a => a.map(v => Math.round(v * 100) / 100)) : undefined, cn: u.tele.cn ? u.tele.cn.map(v => Math.round(v * 100) / 100) : undefined
+    } : null
   };
 }
 function serRoom(r, meId) {
   return {
     id: r.id, title: r.title, mode: r.mode, pvp: Boolean(r.pvp), realm: r.realm, bossIdx: r.bossIdx, diff: r.diff,
-    mods: r.mods, floor: r.floor, wave: r.wave, enc: r.enc, you: meId, bl: r.units.find(u => u.id === meId)?.bl || []
+    mods: r.mods, floor: r.floor, wave: r.wave, enc: r.enc, gal: r.gal ? { j: r.gal.j, J: r.gal.J, warp: r.gal.warp, seq: r.gal.seq } : undefined, you: meId, bl: r.units.find(u => u.id === meId)?.bl || []
   };
 }
 function sendRoom(r) {
+  const list = r.units.map(u => serUnit(u, true));
   for (const u of r.units) {
-    if (u.conn) u.conn.send({ t: 'room', room: serRoom(r, u.id), u: r.units.map(serUnit) });
+    if (u.conn) u.conn.send({ t: 'room', room: serRoom(r, u.id), u: list });
   }
+  if (r.specs) for (const sc of r.specs) sc.send({ t: 'room', room: Object.assign(serRoom(r, null), { spec: true }), u: list });
 }
 
 function mkPlayerUnit(c, team, r) {
   const u = c.user;
   const mods = calcMods(u);
+  if (activeEvents.length) { // events can add hero stats (vampire hour, crit fest, ult overcharge ...)
+    for (const k of ['ls', 'crit', 'cdr', 'dr', 'ult', 'ultStart', 'regen', 'haste', 'stamR', 'thorns']) { const v = evAdd(k); if (v) mods[k] += v; }
+    mods.ls = Math.min(0.9, mods.ls); mods.crit = Math.min(0.95, mods.crit); mods.cdr = Math.min(0.9, mods.cdr); mods.dr = Math.min(0.9, mods.dr);
+  }
   const mo = r && r.mods ? r.mods : [];
   const max = Math.round((120 + u.level * 22) * (1 + mods.hp) * (mo.includes('frail') ? 0.7 : 1) * evMult('php'));
   const cd = {};
   SKILLS.forEach(s => { cd[s.id] = 0; });
+  const cl = CLASSES[u.cls] || CLASSES.knight;
+  let tok = false;
+  if (!r || !r.pvp) {
+    if ((u.inv.tonic || 0) > 0) { mods.dmg += 0.35; u.inv.tonic -= 1; }
+    if ((u.inv.phoenix || 0) > 0 && mods.revive < 0.5) { mods.revive = 0.5; tok = true; }
+  }
+  const wardBar = (!r || !r.pvp) && (u.inv.ward || 0) > 0 ? (u.inv.ward -= 1, 0.25) : 0;
   return {
+    cls: cl.id, look: u.look || {}, range: cl.range, spd: cl.spd, parryWin: cl.parry, dodgeCost: cl.dodgeCost, tok, x: 0, z: 0,
     id: 'u:' + key(u.name), kind: 'player', name: u.name, e: u.av || '🧙', team,
     hp: max, max, dmg: weaponDmg(u), pp: petPower(u),
     pets: u.equip.filter(id => u.pets[id]).map(id => { const p = petById(id); return p ? p.e : '🐾'; }),
     conn: c, cd, mods, bl: [], stam: 100, ult: Math.min(100, mods.ultStart), combo: 0, comboT: 0, atkCd: 0, parryCd: 0,
-    dodge: 0, parry: 0, inv: 0, barrier: 0, barT: 0, rage: 0, stun: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, od: 0,
+    dodge: 0, parry: 0, inv: 0, barrier: wardBar * max, barT: wardBar ? 12 : 0, rage: 0, stun: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, od: 0, conf: 0, dash: 0,
     dotAcc: 0, dotT: 0, revived: false, taken: 0, dealt: 0, crit: 0, parried: 0, dodged: 0, acc: { coins: 0, xp: 0, pets: [], relics: [], lv: 0 },
     hurtCount: 0, ph: 1
   };
@@ -921,7 +1354,7 @@ function mkBotUnit(refUser, team, label) {
     id: 'bot:' + (++roomSeq), kind: 'bot', name: label || 'Cyber Rival', e: '🤖', team, hp: max, max,
     dmg: 0, pp: 0, pow, pets: ['🤖'], conn: null, kit: ['strike', 'strike', 'barrage', 'slam'], rate: 1.7, t: 1.6,
     mods: { dr: 0, dmg: 0 }, stun: 0, inv: 0, dodge: 0, parry: 0, barrier: 0, rage: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0,
-    dotAcc: 0, dotT: 0, tele: null, ph: 1, hue: 200
+    dotAcc: 0, dotT: 0, tele: null, ph: 1, hue: 200, x: 5, z: 0, conf: 0
   };
 }
 
@@ -932,9 +1365,10 @@ function mkBoss(i, team, o) {
   const kit = b.atk.slice();
   return {
     id: 'boss:' + (++roomSeq), kind: 'boss', name: o.name || b.n, e: b.e, team, hp, max: hp, dmg,
-    rate: b.rate * (o.rateMul || 1), t: 1.8, kit, bossIdx: i, hue: b.hue, big: b.big || o.elite,
-    teleMul: o.teleMul || 1, vamp: Boolean(o.vamp), mods: { dr: 0, dmg: 0 }, stun: 0, inv: 0, dodge: 0, parry: 0, barrier: 0,
-    rage: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, dotAcc: 0, dotT: 0, tele: null, ph: o.enrage ? 3 : 1, elite: Boolean(o.elite)
+    rate: b.rate * (o.rateMul || 1) * evMult('brate'), t: 1.8, kit, bossIdx: i, hue: b.hue, big: b.big || o.elite,
+    teleMul: (o.teleMul || 1) * evMult('btele'), vamp: Boolean(o.vamp), adm: Boolean(b.adm), spdMul: b.adm ? clampF(1 / Math.sqrt(b.rm || 1), 0.6, 1.5) : 1, mods: { dr: 0, dmg: 0 }, stun: 0, inv: 0, dodge: 0, parry: 0, barrier: 0,
+    rage: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, dotAcc: 0, dotT: 0, tele: null, ph: o.enrage ? 3 : 1, elite: Boolean(o.elite),
+    x: 5.4, z: -1.6, conf: 0, orb: 1, orbT: 3
   };
 }
 
@@ -946,7 +1380,7 @@ function mkMinion(boss, team, o) {
     id: 'min:' + (++roomSeq), kind: 'minion', name: 'Minion', e: (o && o.e) || pick(emos), team, hp, max: hp, dmg,
     rate: 2.8, t: 1.5 + Math.random(), kit: ['strike'], mods: { dr: 0, dmg: 0 }, stun: 0, inv: 0, dodge: 0, parry: 0, barrier: 0,
     rage: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, dotAcc: 0, dotT: 0, tele: null, ph: 1, hue: boss ? boss.hue : 0,
-    teleMul: boss ? boss.teleMul : 1
+    teleMul: boss ? boss.teleMul : 1, x: 0, z: 0, conf: 0
   };
 }
 
@@ -984,12 +1418,47 @@ function spawnEncounter(r) {
   let enemies = [];
   if (r.mode === 'campaign' || r.mode === 'boss' || r.mode === 'coop' || r.mode === 'daily') {
     const idx = r.bossIdx;
-    enemies.push(mkBoss(idx, 2, {
-      hpMul: D.hp * ms.hp * (r.mode === 'coop' ? coopMul : 1), dmgMul: D.dmg * ms.dmg,
-      rateMul: ms.rate, teleMul: D.tele, vamp: ms.vamp, enrage: ms.enrage
+    const bb = BOSSES[idx];
+    if (bb.adm) {
+      // Admin-abuse boss: tuned to the fighters' real hit size and health, so it is a fair fight at any level
+      const ps = r.units.filter(u => u.kind === 'player');
+      const np = ps.length || 1;
+      const hit = ps.reduce((t2, u) => t2 + (u.dmg + u.pp) * (1 + (u.mods.dmg || 0)), 0) / np;
+      const hpv = ps.reduce((t2, u) => t2 + u.max, 0) / np;
+      const sc = galStats(galBase(r), bb.at, 0);
+      enemies.push(mkBoss(idx, 2, {
+        hp: Math.max(60, hit * 150 * bb.hm) * D.hp * ms.hp * (r.mode === 'coop' ? coopMul : 1), dmg: Math.max(3, hpv * 0.07 * bb.dm) * D.dmg * ms.dmg,
+        rateMul: (sc.rate / bb.rate) * bb.rm * ms.rate, teleMul: D.tele * bb.tm, vamp: bb.vamp || ms.vamp, enrage: bb.enrage || ms.enrage
+      }));
+      r.sc = { coin: sc.coin * bb.bounty, xp: sc.xp * bb.bounty };
+    } else if (bb.gal) {
+      // Dimension Rift: custom boss scaled to the player's progress
+      const sc = galStats(galBase(r), riftT(bb), 0);
+      enemies.push(mkBoss(idx, 2, {
+        hp: sc.hp * D.hp * ms.hp * (r.mode === 'coop' ? coopMul : 1), dmg: sc.dmg * D.dmg * ms.dmg,
+        rateMul: (sc.rate / bb.rate) * ms.rate, teleMul: D.tele, vamp: ms.vamp, enrage: ms.enrage
+      }));
+      r.sc = { coin: sc.coin, xp: sc.xp };
+    } else {
+      enemies.push(mkBoss(idx, 2, {
+        hpMul: D.hp * ms.hp * (r.mode === 'coop' ? coopMul : 1), dmgMul: D.dmg * ms.dmg,
+        rateMul: ms.rate, teleMul: D.tele, vamp: ms.vamp, enrage: ms.enrage
+      }));
+    }
+    r.realm = bb.realm;
+    r.title = (r.mode === 'campaign' ? '🚀 Stage ' + (idx + 1) + ': ' : r.mode === 'coop' ? '🤝 Raid: ' : r.mode === 'daily' ? '📅 Daily: ' : bb.gal ? '🌀 Rift: ' : '') + bb.e + ' ' + bb.n;
+  } else if (r.mode === 'galaxy') {
+    const G = r.gal, W = WARPS[G.warp], nx = G.next, RK = RISKS[nx.risk];
+    const fin = G.j >= G.J;
+    const sc = galStats(G.base, fin ? 8 : G.j, G.warp);
+    const gb = BOSSES[nx.bi];
+    enemies.push(mkBoss(nx.bi, 2, {
+      hp: sc.hp * RK.hp * ms.hp * coopMul, dmg: sc.dmg * RK.dmg * ms.dmg, rateMul: (sc.rate / gb.rate) * ms.rate, teleMul: W.tele,
+      vamp: ms.vamp, enrage: ms.enrage || (fin && G.warp >= 3), elite: fin, name: (fin ? '⭐ ' : '') + gb.n
     }));
-    r.realm = BOSSES[idx].realm;
-    r.title = (r.mode === 'campaign' ? '🚀 Stage ' + (idx + 1) + ': ' : r.mode === 'coop' ? '🤝 Raid: ' : r.mode === 'daily' ? '📅 Daily: ' : '') + BOSSES[idx].e + ' ' + BOSSES[idx].n;
+    r.sc = { coin: sc.coin * RK.rew, xp: sc.xp * RK.rew, drop: RK.drop };
+    r.realm = gb.realm; r.bossIdx = nx.bi; r.floor = G.j + 1;
+    r.title = fin ? '🌌 FINAL · The Galactic Core: ' + gb.n : `🌌 Jump ${G.j + 1}/${G.J} · ${REALMS[gb.realm].n}: ${gb.n}`;
   } else if (r.mode === 'rush') {
     const idx = r.rushList[r.floor];
     r.bossIdx = idx;
@@ -1023,15 +1492,30 @@ function spawnEncounter(r) {
     r.title = '🌊 Horde — Wave ' + w;
   }
   r.units.push(...enemies);
+  placeAll(r);
   sendRoom(r);
 }
 
+function placeAll(r) {
+  const ps = r.units.filter(u => u.team === 1), es = r.units.filter(u => u.team === 2);
+  ps.forEach((u, i) => {
+    if (r.pvp) { u.x = -5; u.z = (i - (ps.length - 1) / 2) * 2.4; } else { u.x = -6.2 + i * 1.6; u.z = 1.6 + (i - (ps.length - 1) / 2) * 2.2; }
+    if (u.kind === 'player') u.fresh = true;
+  });
+  let mi = 0;
+  es.forEach((u, i) => {
+    if (r.pvp) { u.x = 5; u.z = (i - (es.length - 1) / 2) * 2.4; }
+    else if (u.kind === 'boss') { u.x = 5.4; u.z = -1.6; }
+    else { const j = mi++; u.x = 1.5 + (j % 3) * 1.8 + (j > 2 ? 0.9 : 0); u.z = -2.4 + (((j * 5) % 7) - 3) * 0.7 + (j % 2 ? 2.4 : 0); }
+  });
+}
 function startRoom(mode, conns, o) {
   o = o || {};
-  const r = baseRoom(mode, o.title || '', { diff: o.diff || 0, mods: o.mods || [], bossIdx: o.bossIdx || 0, rushList: o.rushList || null });
+  const r = baseRoom(mode, o.title || '', { diff: o.diff || 0, mods: o.mods || [], bossIdx: o.bossIdx || 0, rushList: o.rushList || null, gal: o.gal || null, base: o.base != null ? o.base : null });
   r.floor = (mode === 'tower' || mode === 'rush') ? (mode === 'tower' ? 1 : 0) : 0;
   r.wave = mode === 'horde' ? 1 : 0;
   for (const c of conns) r.units.push(mkPlayerUnit(c, 1, r));
+  if (mode === 'galaxy' && r.gal && r.gal.next) for (const pu of r.units) if (pu.kind === 'player') applyBlessing(pu, r.gal.next.bless);
   rooms.set(r.id, r);
   for (const c of conns) { c.room = r; c.queue = null; }
   spawnEncounter(r);
@@ -1050,6 +1534,7 @@ function startPvp(mode, p1, p2) {
     if (mode === 'pvp2') r.units.push(mkBotUnit(p1.user, 2, 'Arena Defender'));
   }
   r.aiMatch = !p2;
+  placeAll(r);
   rooms.set(r.id, r);
   p1.room = r; p1.queue = null;
   if (p2) { p2.room = r; p2.queue = null; }
@@ -1069,6 +1554,7 @@ function afterDamage(r, t, src) {
   if (t.hp > 0 || t.dead) return;
   if (t.kind === 'player' && !t.revived && t.mods.revive > 0) {
     t.revived = true;
+    if (t.tok && t.conn) editUser(t.conn.user, x => { x.inv.phoenix = Math.max(0, (x.inv.phoenix || 0) - 1); });
     t.hp = Math.round(t.max * t.mods.revive);
     t.inv = 2.5;
     t.pois = 0; t.burn = 0; t.stun = 0;
@@ -1143,7 +1629,14 @@ function playerHit(r, me, t, mult, o) {
   d *= 0.93 + Math.random() * 0.14;
   if (onehitSet.has(key(me.name)) && !r.pvp) d = 999999999;
   if (o.execMul && t.hp / t.max < 0.25) d *= o.execMul;
-  const res = hurt(r, t, Math.max(1, d), me, {});
+  let res;
+  if (t.kind === 'boss' && !r.pvp && t.ph >= 3 && t.stun <= 0 && !t.tele && !t.burst && !onehitSet.has(key(me.name)) && Math.random() < (t.big ? 0.18 : 0.27)) {
+    const a = Math.random() * 6.28;
+    t.x += Math.cos(a) * 2.4; t.z += Math.sin(a) * 2.4;
+    const rr = Math.hypot(t.x, t.z); if (rr > ARENA_R - 1.5) { t.x *= (ARENA_R - 1.5) / rr; t.z *= (ARENA_R - 1.5) / rr; }
+    t.t = Math.min(t.t, 0.45);
+    res = { res: 'bdodge', val: 0 };
+  } else res = hurt(r, t, Math.max(1, d), me, {});
   if (res.res === 'hit') {
     me.dealt += res.val;
     if (crit) { me.crit += 1; if (me.conn) me.conn.user.st.crits += 1; }
@@ -1166,23 +1659,34 @@ function buildActs(c, m, r, me) {
   if (m.a === 'atk') {
     if (me.atkCd > 0) return;
     const cdBase = me.od > 0 ? 0.22 : Math.max(0.2, 0.42 - me.mods.haste);
+    let tgt = target;
+    if (!r.pvp) {
+      const reach = t2 => Math.hypot(me.x - t2.x, me.z - t2.z) - (t2.kind === 'boss' ? (t2.big ? 2.2 : 1.5) : 0.6);
+      if (reach(tgt) > me.range) {
+        const near = enemies.filter(e2 => reach(e2) <= me.range).sort((a, b) => reach(a) - reach(b))[0];
+        if (!near) { me.atkCd = 0.14; r.ev.push({ type: 'oor', to: me.id }); return; }
+        tgt = near;
+      }
+    }
     me.atkCd = cdBase;
-    const res = playerHit(r, me, target, 1, {});
+    r.ev.push({ type: 'swing', from: me.id, to: tgt.id });
+    const res = playerHit(r, me, tgt, 1, {});
     if (res.res === 'hit' || res.res === 'shield') comboHit();
     ultGain(3.2);
     return;
   }
   if (m.a === 'parry') {
     if (me.parryCd > 0 || me.parry > 0) return;
-    me.parry = 0.38;
+    me.parry = me.parryWin || 0.38;
     me.parryCd = 1.0;
     r.ev.push({ type: 'parrywin', to: me.id });
     return;
   }
   if (m.a === 'dodge') {
-    if (me.stam < 30 || me.dodge > 0) return;
-    me.stam -= 30;
-    me.dodge = 0.55;
+    const dc = me.dodgeCost || 30;
+    if (me.stam < dc || me.dodge > 0) return;
+    me.stam -= dc;
+    me.dodge = 0.55; me.dash = 0.3;
     r.ev.push({ type: 'dodgeroll', to: me.id });
     return;
   }
@@ -1239,9 +1743,8 @@ function buildActs(c, m, r, me) {
 
 /* ----- Enemy AI ----- */
 function pickAttack(r, e) {
-  const kit = e.kit.slice();
+  let kit = e.kind === 'boss' ? e.kit.slice(0, e.ph >= 3 ? 10 : e.ph === 2 ? 7 : 4) : e.kit.slice();
   if (e.kind === 'boss') {
-    if (e.ph >= 3 && !kit.includes('nova')) kit.push('nova');
     // don't heal when healthy / don't over-summon
     for (let i = kit.length - 1; i >= 0; i--) {
       if (kit[i] === 'heal' && e.hp / e.max > 0.7) kit.splice(i, 1);
@@ -1253,6 +1756,7 @@ function pickAttack(r, e) {
   return pick(kit);
 }
 
+function clampArena(o, pad) { const m = ARENA_R - (pad || 0.8); const rr = Math.hypot(o.x, o.z); if (rr > m) { o.x *= m / rr; o.z *= m / rr; } }
 function startTele(r, e) {
   const foes = foesOf(r, e);
   if (!foes.length) return;
@@ -1263,8 +1767,22 @@ function startTele(r, e) {
   let tg = [];
   if (A.aoe) tg = foes.map(f => f.id);
   else if (!A.none) tg = [pick(foes).id];
-  e.tele = { k, t: A.tele * tm, tot: A.tele * tm, tg, par: A.par };
-  r.ev.push({ type: 'tele', from: e.id, k, dur: A.tele * tm, tg, par: Boolean(A.par), l: A.l });
+  const T = { k, t: A.tele * tm, tot: A.tele * tm, tg, par: A.par };
+  if (A.shape) {
+    const tgt = r.units.find(u => u.id === tg[0]) || foes[0];
+    const cl = (x, z) => { const o = { x, z }; clampArena(o, 0.5); return [o.x, o.z]; };
+    if (A.shape === 'circle') T.c = A.self ? [e.x, e.z, A.r] : [...cl(tgt.x, tgt.z), A.r];
+    else if (A.shape === 'line') { const dx = tgt.x - e.x, dz = tgt.z - e.z, d = Math.hypot(dx, dz) || 1, len = Math.min(16, d + 4); T.l = [e.x, e.z, e.x + dx / d * len, e.z + dz / d * len, A.w]; }
+    else if (A.shape === 'multi') {
+      T.cs = [];
+      for (const f of foes.slice(0, 3)) for (let i = 0; i < 2; i++) T.cs.push([...cl(f.x + (Math.random() - 0.5) * 3.6, f.z + (Math.random() - 0.5) * 3.6), A.r]);
+      for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, rad = Math.random() * 8; T.cs.push([Math.cos(a) * rad, Math.sin(a) * rad, A.r]); }
+    } else if (A.shape === 'cone') T.cn = [e.x, e.z, Math.atan2(tgt.z - e.z, tgt.x - e.x), A.half, A.len];
+    else if (A.shape === 'blink') { const d = Math.hypot(tgt.x, tgt.z) || 1; T.c = [...cl(tgt.x + tgt.x / d * 1.8, tgt.z + tgt.z / d * 1.8), 1.6]; }
+    if (k === 'leap') T.lock = 0.6;
+  }
+  e.tele = T;
+  r.ev.push({ type: 'tele', from: e.id, k, dur: T.tot, tg, par: Boolean(A.par), l: A.l, sh: A.shape || null });
 }
 
 function enemyDamage(r, e, target, m) {
@@ -1276,10 +1794,55 @@ function enemyDamage(r, e, target, m) {
   return d;
 }
 
+function inCone(cn, u) {
+  const dx = u.x - cn[0], dz = u.z - cn[1], d = Math.hypot(dx, dz);
+  if (d > cn[4]) return false;
+  let a = Math.atan2(dz, dx) - cn[2];
+  while (a > Math.PI) a -= 6.2832;
+  while (a < -Math.PI) a += 6.2832;
+  return Math.abs(a) <= cn[3];
+}
+function distSeg(l, u) {
+  const dx = l[2] - l[0], dz = l[3] - l[1];
+  const t = Math.max(0, Math.min(1, ((u.x - l[0]) * dx + (u.z - l[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(u.x - (l[0] + t * dx), u.z - (l[1] + t * dz));
+}
+function resolveShape(r, e, T, A) {
+  const foes = foesOf(r, e);
+  let hit = [];
+  if (T.k === 'leap') {
+    e.x = T.c[0]; e.z = T.c[1];
+    hit = foes.filter(f => Math.hypot(f.x - T.c[0], f.z - T.c[1]) <= T.c[2]);
+    r.ev.push({ type: 'impact', k: 'leap', x: T.c[0], z: T.c[1], r: T.c[2], from: e.id });
+    e.stun = Math.max(e.stun, 1.0); e.recover = 1.0;
+  } else if (T.k === 'shockwave') {
+    hit = foes.filter(f => Math.hypot(f.x - e.x, f.z - e.z) <= T.c[2]);
+    r.ev.push({ type: 'impact', k: 'shockwave', x: e.x, z: e.z, r: T.c[2], from: e.id });
+  } else if (T.k === 'charge') {
+    hit = foes.filter(f => distSeg(T.l, f) <= T.l[4] / 2 + 0.5);
+    r.ev.push({ type: 'impact', k: 'charge', l: T.l, from: e.id });
+    e.x = T.l[2]; e.z = T.l[3]; clampArena(e, 1);
+  } else if (T.k === 'rain') {
+    hit = foes.filter(f => T.cs.some(c => Math.hypot(f.x - c[0], f.z - c[1]) <= c[2]));
+    r.ev.push({ type: 'impact', k: 'rain', cs: T.cs, from: e.id });
+  } else if (T.k === 'confuse') {
+    hit = foes.filter(f => inCone(T.cn, f));
+    r.ev.push({ type: 'impact', k: 'confuse', cn: T.cn, from: e.id });
+  } else if (T.k === 'blink') {
+    e.x = T.c[0]; e.z = T.c[1];
+    const t = r.units.find(u => u.id === T.tg[0] && u.hp > 0);
+    r.ev.push({ type: 'impact', k: 'blink', x: e.x, z: e.z, r: 1.6, from: e.id });
+    if (t && Math.hypot(t.x - e.x, t.z - e.z) <= 3.6) hit = [t];
+  }
+  for (const f of hit) enemyHit(r, e, f, A);
+  e.t = e.rate * (e.ph >= 3 ? 0.78 : e.ph === 2 ? 0.9 : 1);
+}
+
 function resolveTele(r, e) {
   const T = e.tele;
   e.tele = null;
   const A = ATK[T.k];
+  if (A.shape) return resolveShape(r, e, T, A);
   const targets = T.tg.map(id => r.units.find(u => u.id === id)).filter(u => u && u.hp > 0);
   if (A.none) {
     if (T.k === 'summon') {
@@ -1316,6 +1879,7 @@ function enemyHit(r, e, t, A, mOverride) {
     if (A.drain) { const v = Math.round(res.val * 0.8); e.hp = Math.min(e.max, e.hp + v); }
     if (e.vamp) e.hp = Math.min(e.max, e.hp + Math.round(res.val * 0.5));
     if (A.curse) t.curse = Math.max(t.curse, A.curse);
+    if (A.conf) t.conf = Math.max(t.conf || 0, A.conf);
   }
   if (res.res === 'hit' || res.res === 'shield') { if (A.curse && res.res === 'hit') t.curse = Math.max(t.curse, A.curse); }
 }
@@ -1332,7 +1896,7 @@ function tickUnit(r, u, dt) {
     if (u.od > 0) u.od -= dt;
     if (u.barT > 0) { u.barT -= dt; if (u.barT <= 0) u.barrier = 0; }
   }
-  for (const k of ['dodge', 'parry', 'inv', 'rage', 'curse', 'stun']) if (u[k] > 0) u[k] = Math.max(0, u[k] - dt);
+  for (const k of ['dodge', 'parry', 'inv', 'rage', 'curse', 'stun', 'conf', 'dash', 'recover']) if (u[k] > 0) u[k] = Math.max(0, u[k] - dt);
   let dot = 0;
   if (u.pois > 0) { u.pois -= dt; dot += u.poisD; }
   if (u.burn > 0) { u.burn -= dt; dot += u.burnD; }
@@ -1346,6 +1910,25 @@ function tickUnit(r, u, dt) {
       afterDamage(r, u, null);
     }
   }
+}
+
+function moveEnemy(r, e, dt) {
+  if (r.pvp || e.kind === 'bot') return;
+  const foes = foesOf(r, e);
+  if (!foes.length) return;
+  let n = foes[0], nd = 1e9;
+  for (const f of foes) { const d = Math.hypot(f.x - e.x, f.z - e.z); if (d < nd) { nd = d; n = f; } }
+  const want = e.kind === 'boss' ? (e.big ? 5.4 : 4.4) : 1.7;
+  const spd = (e.kind === 'boss' ? Math.min(3.4, 1.5 + (e.adm ? 30 : (e.bossIdx || 0)) * 0.035) * (e.spdMul || 1) * (e.ph >= 3 ? 1.35 : 1) : 2.3) * (e.curse > 0 ? 0.7 : 1);
+  const dx = n.x - e.x, dz = n.z - e.z, d = Math.hypot(dx, dz) || 1;
+  let mx = 0, mz = 0;
+  if (nd > want + 0.6) { mx = dx / d; mz = dz / d; } else if (nd < want - 1.4) { mx = -dx / d * 0.8; mz = -dz / d * 0.8; }
+  if (e.kind === 'boss' && e.ph >= 2 && nd <= want + 3) {
+    e.orbT -= dt; if (e.orbT <= 0) { e.orb = -e.orb; e.orbT = 2.5 + Math.random() * 3; }
+    mx += -dz / d * 0.7 * e.orb; mz += dx / d * 0.7 * e.orb;
+  }
+  e.x += mx * spd * dt; e.z += mz * spd * dt;
+  clampArena(e, 1);
 }
 
 function thinkEnemy(r, e, dt) {
@@ -1379,10 +1962,19 @@ function thinkEnemy(r, e, dt) {
     return;
   }
   if (e.tele) {
-    e.tele.t -= dt;
-    if (e.tele.t <= 0) resolveTele(r, e);
+    const T = e.tele;
+    T.t -= dt;
+    if (T.k === 'leap' && T.t > T.lock) {
+      const tgt = r.units.find(u => u.id === T.tg[0] && u.hp > 0) || foesOf(r, e)[0];
+      if (tgt) { const dx = tgt.x - T.c[0], dz = tgt.z - T.c[1], d = Math.hypot(dx, dz), st = Math.min(d, 7 * dt); if (d > 0.01) { T.c[0] += dx / d * st; T.c[1] += dz / d * st; } }
+    } else if (T.k === 'confuse' && T.t > T.tot * 0.4) {
+      const tgt = r.units.find(u => u.id === T.tg[0] && u.hp > 0);
+      if (tgt) T.cn[2] = Math.atan2(tgt.z - e.z, tgt.x - e.x);
+    }
+    if (T.t <= 0) resolveTele(r, e);
     return;
   }
+  moveEnemy(r, e, dt);
   e.t -= dt;
   if (e.t <= 0) { startTele(r, e); if (!e.tele) e.t = 0.5; }
 }
@@ -1395,6 +1987,7 @@ function stepPause(r, dt) {
   P.t -= dt;
   for (const u of r.units) if (u.kind === 'player') { u.parry = 0; u.dodge = 0; }
   if (P.type === 'pick') {
+    if (r.mode === 'galaxy' && r.gal && !r.gal.next && P.t <= 0 && r.gal.opts && r.gal.opts.length) galChoose(r, Math.floor(Math.random() * r.gal.opts.length));
     const pending = P.opts ? [...P.opts.keys()].filter(id => !P.chosen.has(id)) : [];
     if (!pending.length || P.t <= 0) {
       for (const id of pending) {
@@ -1422,6 +2015,107 @@ function applyBlessing(u, id) {
   if (u.max > before) u.hp += u.max - before;
   if (b.heal) u.hp = Math.min(u.max, u.hp + u.max * b.heal);
   if (b.ult) u.ult = Math.max(u.ult, b.ult);
+}
+
+/* ============================ GALAXY CONQUEST ============================ */
+function galBase(r) {
+  if (r.gal && r.gal.base != null) return r.gal.base;
+  if (r.base != null) return r.base;
+  let b = 0;
+  for (const u of r.units) if (u.kind === 'player' && u.conn && u.conn.user) b = Math.max(b, u.conn.user.stage);
+  return clampN(b, 0, LAST);
+}
+function galOptView(o, k) {
+  const b = BOSSES[o.bi], R = REALMS[o.realm], RK = RISKS[o.risk], bl = BL[o.bless];
+  return {
+    id: 'g' + k, n: R.n, e: R.e, rl: o.realm, bn: b.n, be: b.e, bh: b.hue, rk: o.risk, bt: bl ? bl.n : '', bd: bl ? bl.d : '', bi: bl ? bl.e : '', rw: RK.rew,
+    d: `${RK.e} ${RK.n} · Boss: ${b.n} · Blessing: ${bl ? bl.n + ' (' + bl.d + ')' : '-'} · Rewards x${RK.rew}`
+  };
+}
+// Three destinations per jump: one SAFE, one STANDARD, one RISKY. Each has a boss from that dimension and a blessing.
+function galRoutes(g) {
+  const used = new Set(g.seq || []);
+  const pool = [];
+  for (let id = 0; id <= 12; id++) if (!used.has(id)) pool.push(id);
+  const picks = [];
+  const fresh = pool.filter(x => x >= 7);
+  if (fresh.length) picks.push(fresh[Math.floor(Math.random() * fresh.length)]);
+  const rest = shuf(pool.filter(x => !picks.includes(x)));
+  while (picks.length < 3 && rest.length) picks.push(rest.shift());
+  const order = shuf(picks);
+  const risks = shuf([0, 1, 2]);
+  const bls = shuf(BLESSINGS.map(b => b.id));
+  const j = g.j || 0;
+  return order.map((realm, k) => {
+    const want = clampN(Math.round(j * 0.6 + Math.random()), 0, 3);
+    const list = realm >= 7 ? DIM_BOSSES[realm] : OLD_BOSSES[realm];
+    const bi = list[realm >= 7 ? Math.min(list.length - 1, want) : Math.round(want * (list.length - 1) / 3)];
+    return { realm, bi, bless: bls[k], risk: risks[k] };
+  });
+}
+function galFinalBoss(warp) {
+  const core = DIM_BOSSES[13];
+  return warp >= 4 ? core[3] : core[Math.floor(Math.random() * 3)];
+}
+function galChoose(r, k) {
+  const G = r.gal, o = G && G.opts && G.opts[k];
+  if (!o || G.next) return;
+  G.next = o; G.seq.push(o.realm);
+  for (const u of r.units) if (u.kind === 'player' && u.hp > 0) applyBlessing(u, o.bless);
+  if (r.pause && r.pause.chosen) for (const u of r.units) if (u.kind === 'player') r.pause.chosen.add(u.id);
+}
+function galWin(r, live) {
+  const G = r.gal, nx = G.next, sc = r.sc;
+  const fin = G.j >= G.J;
+  const deep = 1 + 0.12 * G.j;
+  for (const u of live) {
+    bossReward(r, u, r.bossIdx, { coin: sc.coin * deep * (fin ? 3 : 1), xp: sc.xp * deep * (fin ? 3 : 1), dropMul: sc.drop * (fin ? 1.8 : 0.7) });
+    editUser(u.conn.user, x => { x.gal.shards[nx.realm] = (x.gal.shards[nx.realm] || 0) + 1; x.gal.best = Math.max(x.gal.best, Math.min(G.J, G.j + 1)); });
+    if (!fin) u.hp = Math.min(u.max, u.hp + u.max * 0.25);
+  }
+  G.cleared += 1;
+  G.shards[nx.realm] = (G.shards[nx.realm] || 0) + 1;
+  if (fin) return finishRoom(r, 1);
+  G.j += 1;
+  G.next = null; G.opts = null;
+  if (G.j >= G.J) {
+    const fb = galFinalBoss(G.warp);
+    G.next = { realm: 13, bi: fb, bless: null, risk: 1 };
+    G.seq.push(13);
+    r.pause = { type: 'wait', t: 4, text: '' };
+    for (const u of live) u.conn.send({ t: 'pause', k: 'wait', sec: 4, text: '🌌 The Galactic Core awaits…', sub: BOSSES[fb].n + ' is waiting for you' });
+    return;
+  }
+  G.opts = galRoutes(G);
+  const view = G.opts.map((o, k) => galOptView(o, k));
+  const opts = new Map();
+  for (const u of live) {
+    opts.set(u.id, G.opts.map((_, k) => 'g' + k));
+    u.conn.send({ t: 'pause', k: 'pick', sec: 20, floor: G.j, gal: 1, text: `Jump ${G.j}/${G.J} cleared! Choose your next destination.`, opts: view });
+  }
+  r.pause = { type: 'pick', t: 20, opts, chosen: new Set() };
+}
+// End of a run (win or loss): galaxy stars, shards summary, warp unlocks, cosmetics
+function galFinish(r, u, win) {
+  const G = r.gal;
+  const stars = Math.round((Math.floor(G.cleared / 2) + (win ? 3 + 2 * G.warp : 0)) * evMult('gstars'));
+  const info = { stars, cleared: G.cleared, J: G.J, warp: G.warp, win, shards: G.shards, drap: 0, cos: [] };
+  let rel = null;
+  editUser(u.conn.user, x => {
+    x.gal.runs += 1; x.gal.stars += stars;
+    if (win) {
+      x.gal.wins += 1;
+      x.gal.top = Math.max(x.gal.top, G.warp);
+      info.drap = drapx(8 + 6 * G.warp); x.drapkins += info.drap;
+      rel = giveRelic(x, rollRelic().id);
+    }
+    for (const cz of COSMETICS) {
+      if (x.cos[cz.id]) continue;
+      if ((cz.gs && x.gal.stars >= cz.gs) || (cz.gw && win && G.warp >= cz.gw)) { x.cos[cz.id] = 1; if (!x.look[cz.slot]) x.look[cz.slot] = cz.id; info.cos.push(cz.id); (u.acc.cos = u.acc.cos || []).push(cz.id); }
+    }
+  });
+  if (rel) u.acc.relics.push(rel);
+  u.acc.gal = info;
 }
 
 function stepRoom(r, dt) {
@@ -1481,7 +2175,10 @@ function dropRoll(unit, idx, mult, diff) {
   if (!c || !c.user) return;
   const u = c.user;
   const b = BOSSES[idx];
-  if (Math.random() < b.chance * (mult || 1)) {
+  // drop events multiply the NUMBER of drops: 3.5x = three guaranteed pets plus a 50% fourth
+  const np = Math.min(1, b.chance * (mult || 1)) * evMult('drops');
+  let nPets = Math.floor(np); if (Math.random() < np - nPets) nPets += 1;
+  for (let k = 0; k < Math.min(nPets, 12); k++) {
     const pool = PETS.filter(p => b.drop.includes(p.tier));
     const lo = pool.filter(p => p.tier === b.drop[0]);
     const hi = pool.filter(p => p.tier !== b.drop[0]);
@@ -1489,7 +2186,9 @@ function dropRoll(unit, idx, mult, diff) {
     editUser(u, x => addPet(x, p.id, 1));
     unit.acc.pets.push(p.id);
   }
-  if (Math.random() < (0.05 + 0.04 * (diff || 0)) * (mult || 1)) {
+  const nr0 = Math.min(1, (0.05 + 0.04 * (diff || 0)) * (mult || 1)) * evMult('rdrops');
+  let nRel = Math.floor(nr0); if (Math.random() < nr0 - nRel) nRel += 1;
+  for (let k = 0; k < Math.min(nRel, 8); k++) {
     const rel = rollRelic();
     let info;
     editUser(u, x => { info = giveRelic(x, rel.id); });
@@ -1505,19 +2204,29 @@ function bossReward(r, unit, idx, o) {
   const b = BOSSES[idx];
   const D = DIFF[r.diff] || DIFF[0];
   const flawless = unit.hurtCount === 0 && !r.pvp;
-  const mod = (o.mult || 1) * D.rew * (1 + 0.1 * r.mods.length);
-  let coin = b.coin * mod * (flawless ? 1.5 : 1);
-  const xp = b.xp * mod;
+  const mod = (o.mult || 1) * D.rew * (1 + 0.1 * r.mods.length) * evMult('brew');
+  let coin = (o.coin != null ? o.coin : b.coin) * mod * (flawless ? 1.5 : 1);
+  const xp = (o.xp != null ? o.xp : b.xp) * mod;
   payout(unit, coin, xp);
   editUser(u, x => {
     x.kills += 1;
     x.q.kills += 1;
-    x.bk[b.id] = (x.bk[b.id] || 0) + 1;
-    x.bd[b.id] = Math.max(x.bd[b.id] === undefined ? -1 : x.bd[b.id], r.diff);
+    if (!b.adm) { // admin-only bosses never enter the player's bestiary / index
+      x.bk[b.id] = (x.bk[b.id] || 0) + 1;
+      x.bd[b.id] = Math.max(x.bd[b.id] === undefined ? -1 : x.bd[b.id], r.diff);
+    }
     if (flawless) x.st.flawless += 1;
     x.st.dmg += unit.dealt;
+    for (const cz of COSMETICS) {
+      if (cz.boss === b.id && !x.cos[cz.id]) { x.cos[cz.id] = 1; if (!x.look[cz.slot]) x.look[cz.slot] = cz.id; (unit.acc.cos = unit.acc.cos || []).push(cz.id); }
+    }
   });
   dropRoll(unit, idx, o.dropMul || 1, r.diff);
+  if (b.adm) { // admin bosses pay a drapkin bounty on top
+    const dn = drapx(Math.round(10 * b.bounty * (1 + r.diff * 0.5)));
+    editUser(u, x => { x.drapkins += dn; });
+    unit.acc.drap = (unit.acc.drap || 0) + dn; unit.acc.adm = true;
+  }
   if (flawless) unit.acc.flawless = true;
 }
 
@@ -1531,7 +2240,7 @@ function onTeamDown(r, winTeam) {
   if (r.mode === 'campaign' || r.mode === 'boss' || r.mode === 'coop' || r.mode === 'daily') {
     const n = live.length;
     for (const u of live) {
-      bossReward(r, u, r.bossIdx, { mult: r.mode === 'coop' ? 1 + 0.1 * (n - 1) : 1 });
+      bossReward(r, u, r.bossIdx, { mult: r.mode === 'coop' ? 1 + 0.1 * (n - 1) : 1, coin: r.sc ? r.sc.coin : null, xp: r.sc ? r.sc.xp : null });
       editUser(u.conn.user, x => {
         if (r.mode === 'campaign' || r.mode === 'boss') {
           if (r.bossIdx >= x.stage && r.bossIdx + 1 <= LAST) x.stage = r.bossIdx + 1;
@@ -1542,7 +2251,7 @@ function onTeamDown(r, winTeam) {
       for (const u of live) {
         const first = u.conn.user.lastChallenge !== today();
         if (first) {
-          editUser(u.conn.user, x => { x.lastChallenge = today(); x.coins += 3000; x.drapkins += 12; x.st.daily += 1; });
+          editUser(u.conn.user, x => { x.lastChallenge = today(); x.coins += 3000; x.drapkins += drapx(12); x.st.daily += 1; });
           u.acc.coins += 3000;
           const rel = rollRelic();
           let info;
@@ -1554,6 +2263,7 @@ function onTeamDown(r, winTeam) {
     }
     return finishRoom(r, 1);
   }
+  if (r.mode === 'galaxy') return galWin(r, live);
   if (r.mode === 'rush') {
     for (const u of live) bossReward(r, u, r.bossIdx, { mult: 1.2, dropMul: 0.5 });
     r.floor += 1;
@@ -1608,7 +2318,7 @@ function onTeamDown(r, winTeam) {
 
 function finishRoom(r, winTeam) {
   r.over = true;
-  rooms.delete(r.id);
+  endRoom(r);
   const D = DIFF[r.diff] || DIFF[0];
   if (r.pvp) {
     for (const u of r.units) {
@@ -1636,7 +2346,9 @@ function finishRoom(r, winTeam) {
     u.conn.room = null;
     const win = winTeam === 1;
     let msg;
-    if (r.mode === 'tower') msg = win ? '' : `💀 The climb ends on Floor ${r.floor}. Best: ${u.conn.user.tb}`;
+    if (r.mode === 'galaxy') galFinish(r, u, win);
+    if (r.mode === 'galaxy') msg = win ? '🌌 GALAXY CONQUERED!' : `💀 Your ship went down after ${r.gal.cleared} jump(s) — ${r.gal.cleared >= 3 ? 'nice run!' : 'the stars remember.'}`;
+    else if (r.mode === 'tower') msg = win ? '' : `💀 The climb ends on Floor ${r.floor}. Best: ${u.conn.user.tb}`;
     else if (r.mode === 'horde') msg = `💀 You survived ${Math.max(0, r.wave - 1)} wave(s). Best: ${u.conn.user.hb}`;
     else if (r.mode === 'rush') msg = win ? '🏆 BOSS RUSH CLEARED!' : `💀 Rush ended at boss ${r.floor + 1}/${r.rushList.length}`;
     else msg = win ? `🏆 Defeated ${b.n}!` : `💀 Defeated by ${b.n}. Upgrade your weapon, relics or pets, and watch the warnings!`;
@@ -1644,11 +2356,101 @@ function finishRoom(r, winTeam) {
     u.conn.send({
       t: 'over', win, mode: r.mode, msg,
       nextStage: r.mode === 'campaign' && win ? Math.min(LAST, r.bossIdx + 1) : null,
-      rew: u.acc, stats: stats(r, u), diff: D.n, floor: r.floor, wave: r.wave
+      rew: u.acc, stats: stats(r, u), diff: D.n, floor: r.floor, wave: r.wave, gal: r.mode === 'galaxy' ? u.acc.gal : undefined
     });
   }
 }
 function stats(r, u) { return { dealt: u.dealt, taken: u.taken, crits: u.crit, parries: u.parried, dodges: u.dodged, time: Math.round(r.time) }; }
+
+
+/* ============================ PENALTY SHOOTOUT vs SOCCER LEGENDS ============================ */
+// The stronger your hero, the sharper the legend plays: keeper reads and shot accuracy scale with your power.
+function penSkill(u, L) {
+  const pow = weaponDmg(u) + petPower(u);
+  return clampF(0.30 + 0.1 * Math.log10(1 + pow / 40) + 0.0035 * Math.min(u.level, 150) + 0.03 * (u.stars || 0) + L.base, 0.3, 0.93);
+}
+function penView(P) {
+  return {
+    t: 'pen', i: P.i, legend: { id: P.L.id, n: P.L.n, e: P.L.e, sub: P.L.sub, kit: P.L.kit }, round: P.round, you: P.score[0], opp: P.score[1], phase: P.phase,
+    skill: Math.round(P.skill * 100), last: P.last, log: P.log.slice(-10), over: P.over, win: P.win, rew: P.rew, sd: P.round > 5, kicks: P.kicks
+  };
+}
+function penCheckEnd(P) {
+  const [a, b] = P.score, [ka, kb] = P.kicks;
+  if (ka < 5 || kb < 5) { const ra = 5 - ka, rb = 5 - kb; if (a > b + rb) return 1; if (b > a + ra) return 2; return 0; }
+  if (ka === kb && a !== b) return a > b ? 1 : 2;
+  return 0;
+}
+function penFinish(c, P, winner) {
+  P.over = true; P.win = winner === 1;
+  const u = c.user, L = P.L, li = LEGENDS.indexOf(L);
+  const base = Math.round(1200 * Math.pow(1.9, li) * (0.6 + P.skill));
+  const rew = { coins: P.win ? base : Math.round(base * 0.15), xp: P.win ? Math.round(base * 0.5) : 30, drap: P.win ? drapx(4 + li * 3) : 0 };
+  editUser(u, x => {
+    x.coins += rew.coins; x.drapkins += rew.drap; addXp(x, rew.xp);
+    if (P.win) {
+      x.lg[L.id] = (x.lg[L.id] || 0) + 1;
+      if (L.reward && !x.cos[L.reward]) { x.cos[L.reward] = 1; rew.cos = L.reward; }
+    }
+  });
+  P.rew = rew;
+  c.send(penView(P));
+  c.pen = null;
+}
+function penKickDone(c, P) {
+  const e = penCheckEnd(P);
+  if (e) return penFinish(c, P, e);
+  c.send(penView(P));
+}
+function penHandler(c, m) {
+  const P = c.pen;
+  if (!P || P.over) return;
+  const sk = P.skill;
+  if (P.phase === 'shoot' && m.a === 'shoot') {
+    const dir = clampN(m.dir, 0, 2), hi = m.h ? 1 : 0, pw = clampF(Number(m.pow) || 0, 0, 1);
+    const keeperRead = Math.random() < sk * 0.85;
+    const kdir = keeperRead ? dir : Math.floor(Math.random() * 3);
+    let miss = pw > 0.95 ? 0.65 : 0.06 + (hi ? 0.05 : 0);
+    if (pw < 0.15) miss = 0.2;
+    const missed = Math.random() < miss;
+    const cornerTop = hi && dir !== 1 && pw > 0.6;
+    const saveP = pw < 0.35 ? 0.95 : cornerTop ? 0.3 * sk : 0.75 * sk + 0.1;
+    const saved = !missed && kdir === dir && Math.random() < saveP;
+    const goal = !missed && !saved;
+    P.kicks[0] += 1;
+    if (goal) P.score[0] += 1;
+    P.last = { who: 'you', dir, h: hi, kdir, goal, saved, miss: missed };
+    P.log.push(`${goal ? '⚽ GOAL!' : saved ? '🧤 Saved by ' + P.L.n : '💨 Missed!'}`);
+    P.phase = 'save';
+    return penKickDone(c, P);
+  }
+  if (P.phase === 'save' && m.a === 'dive') {
+    const dive = clampN(m.dir, 0, 2);
+    const hist = P.dives;
+    let dir;
+    if (Math.random() < sk * 0.8) { const min = Math.min(...hist); const opts = [0, 1, 2].filter(d => hist[d] === min); dir = pick(opts); } else dir = Math.floor(Math.random() * 3);
+    hist[dive] += 1;
+    const hi = Math.random() < 0.5 ? 1 : 0;
+    const missed = Math.random() < 0.03 + 0.08 * (1 - sk);
+    const saveP = clampF(0.88 - 0.55 * sk, 0.25, 0.8);
+    const saved = !missed && dive === dir && Math.random() < saveP;
+    const goal = !missed && !saved;
+    P.kicks[1] += 1;
+    if (goal) P.score[1] += 1;
+    P.last = { who: 'opp', dir, h: hi, kdir: dive, goal, saved, miss: missed };
+    P.log.push(`${goal ? '😬 ' + P.L.n + ' scores!' : saved ? '🧤 YOU SAVED IT!' : '🎉 ' + P.L.n + ' missed!'}`);
+    P.round = P.kicks[1] + 1;
+    P.phase = 'shoot';
+    return penKickDone(c, P);
+  }
+}
+function startPen(c, li) {
+  const u = c.user, i = clampN(li, 0, LEGENDS.length - 1), L = LEGENDS[i];
+  if (i > 0 && !u.lg[LEGENDS[i - 1].id] && !u.admin) return toast(c, `Beat ${LEGENDS[i - 1].n} first!`);
+  leaveAll(c);
+  c.pen = { i, L, skill: penSkill(u, L), round: 1, score: [0, 0], kicks: [0, 0], phase: 'shoot', last: null, log: [`🏟️ ${L.n} steps up. Shootout!`], dives: [0, 0, 0], over: false };
+  c.send(penView(c.pen));
+}
 
 /* ============================ MATCHMAKING ============================ */
 function qStatus(k) {
@@ -1763,8 +2565,8 @@ const H = {
     let bonus = '';
     editUser(u, x => {
       x.streak = streak; x.lastDaily = today(); x.coins += reward;
-      if (day === 7) { x.drapkins += 15; const rel = rollRelic(); const info = giveRelic(x, rel.id); bonus = ` + 15 🎃 + relic ${RELIC[info.id].e}`; }
-      else if (day === 4) { x.drapkins += 4; bonus = ' + 4 🎃'; }
+      if (day === 7) { const n = drapx(15); x.drapkins += n; const rel = rollRelic(); const info = giveRelic(x, rel.id); bonus = ` + ${n} 🎃 + relic ${RELIC[info.id].e}`; }
+      else if (day === 4) { const n = drapx(4); x.drapkins += n; bonus = ` + ${n} 🎃`; }
     });
     toast(c, `🎁 Day ${day}: +${reward} coins${bonus}! Streak ${streak}`, 'good');
   },
@@ -1778,7 +2580,7 @@ const H = {
     editUser(u, x => {
       x.lastWheel = today();
       if (r < 0.45) { const n = 100 + Math.floor(Math.random() * 500); x.coins += n; msg = '🎡 You won ' + n + ' coins!'; idx = 0; }
-      else if (r < 0.7) { const n = 2 + Math.floor(Math.random() * 6); x.drapkins += n; msg = '🎡 You won ' + n + ' drapkins!'; idx = 1; }
+      else if (r < 0.7) { const n = drapx(2 + Math.floor(Math.random() * 6)); x.drapkins += n; msg = '🎡 You won ' + n + ' drapkins!'; idx = 1; }
       else if (r < 0.9) {
         const p = pick(PETS.filter(item => ['Common', 'Rare', 'Epic'].includes(item.tier)));
         addPet(x, p.id, 1); msg = '🎡 You won a pet: ' + p.e + ' ' + p.n + '!'; idx = 2;
@@ -1795,8 +2597,9 @@ const H = {
     const i = Math.floor(Number(m.i));
     const d = QUESTS[i];
     if (!d || u.q.claimed[i] || u.q[d.k] < d.n) return toast(c, 'Quest not complete');
-    editUser(u, x => { x.q.claimed[i] = true; x.coins += d.coins; x.drapkins += d.drap; });
-    toast(c, '✅ Quest reward: 🪙' + d.coins + (d.drap ? ' + 🎃' + d.drap : ''), 'good');
+    const dq = drapx(d.drap);
+    editUser(u, x => { x.q.claimed[i] = true; x.coins += d.coins; x.drapkins += dq; });
+    toast(c, '✅ Quest reward: 🪙' + d.coins + (dq ? ' + 🎃' + dq : ''), 'good');
   },
 
   upg(c, m) {
@@ -1851,15 +2654,11 @@ const H = {
     editUser(u, x => {
       x.coins -= total;
       for (let i = 0; i < n; i++) {
-        const r = Math.random();
-        const tier = r < 0.45 ? 'Common' : r < 0.75 ? 'Rare' : r < 0.91 ? 'Epic' : r < 0.98 ? 'Legendary' : r < 0.996 ? 'Mythic' : r < 0.9992 ? 'Divine' : 'Secret';
-        const pool = PETS.filter(p => p.tier === tier);
-        const p = pick(pool.length ? pool : PETS);
-        const shiny = Math.random() < 0.04;
-        addPet(x, p.id, 1);
-        if (shiny) x.sh[p.id] = true;
+        const egg = rollEgg();
+        addPet(x, egg.p.id, 1);
+        if (egg.shiny) x.sh[egg.p.id] = true;
         x.q.eggs += 1; x.st.eggs += 1;
-        results.push({ id: p.id, tier, shiny });
+        results.push({ id: egg.p.id, tier: egg.tier, shiny: egg.shiny });
       }
     });
     c.send({ t: 'hatch', list: results });
@@ -2068,6 +2867,31 @@ const H = {
     } else if (m.k === 'daily') {
       const d = dailyInfo();
       startRoom('daily', [c], { bossIdx: d.boss, diff: 1, mods: d.mods });
+    } else if (m.k === 'galaxy') {
+      const warp = clampN(m.warp, 0, WARPS.length - 1);
+      if (warp > u.gal.top + 1 && !u.admin) return toast(c, 'Win the previous warp level first');
+      const base = clampN(u.stage, 0, LAST);
+      if (m.pick === undefined || m.pick === null) {
+        const opts = galRoutes({ seq: [], j: 0 });
+        c.galPre = { warp, opts, base };
+        return c.send({ t: 'galroute', warp, J: GAL_JUMPS, opts: opts.map((o, k) => galOptView(o, k)) });
+      }
+      const pre = c.galPre;
+      if (!pre || pre.warp !== warp) return toast(c, 'Route expired. Launch again.');
+      const k = clampN(m.pick, 0, pre.opts.length - 1);
+      c.galPre = null;
+      const first = pre.opts[k];
+      startRoom('galaxy', [c], {
+        gal: { warp, base: pre.base, J: GAL_JUMPS, j: 0, seq: [first.realm], opts: null, next: first, cleared: 0, shards: {} },
+        mods: rollMods(Math.max(0, warp - 1))
+      });
+    } else if (m.k === 'rift') {
+      const i = clampN(m.i, 0, BOSSES.length - 1);
+      const err = riftLock(u, i, diff);
+      if (err) return toast(c, err);
+      startRoom('boss', [c], { bossIdx: i, diff, mods: rollMods(DIFF[diff].mut), base: stage });
+    } else if (m.k === 'pen') {
+      startPen(c, m.i);
     } else if (m.k === 'pvp1' || m.k === 'pvp2') {
       c.queue = m.k;
       queues[m.k].push({ c, t0: Date.now() });
@@ -2082,7 +2906,72 @@ const H = {
     }
   },
 
+  class(c, m) {
+    const id = String(m.id || '');
+    if (!CLASSES[id]) return;
+    editUser(c.user, x => { x.cls = id; x.clsPicked = true; });
+    toast(c, `${CLASSES[id].e} You are now a ${CLASSES[id].n}!`, 'good');
+  },
+
+  cbuy(c, m) {
+    const it = COSM[String(m.id || '')];
+    const u = c.user;
+    if (!it) return;
+    if (it.cur === 'x') return toast(c, 'Not for sale. Earn it by defeating its boss!');
+    if (u.cos[it.id]) return toast(c, 'You already own that');
+    const pr = Math.max(1, Math.ceil(it.price * evMult('shop')));
+    if (it.cur === 'd') { if (u.drapkins < pr) return toast(c, 'Not enough drapkins'); editUser(u, x => { x.drapkins -= pr; x.cos[it.id] = 1; x.look[it.slot] = it.id; }); }
+    else { if (u.coins < pr) return toast(c, 'Not enough coins'); editUser(u, x => { x.coins -= pr; x.cos[it.id] = 1; x.look[it.slot] = it.id; }); }
+    toast(c, `Bought and equipped ${it.n}!`, 'good');
+  },
+
+  ceq(c, m) {
+    const slot = String(m.slot || '');
+    if (!LOOK_SLOTS.includes(slot)) return;
+    if (!m.id) return editUser(c.user, x => { delete x.look[slot]; });
+    const it = COSM[String(m.id)];
+    if (!it || it.slot !== slot || !c.user.cos[it.id]) return;
+    editUser(c.user, x => { x.look[slot] = it.id; });
+  },
+
+  ibuy(c, m) {
+    const it = ITEM[String(m.id || '')];
+    const u = c.user;
+    if (!it) return;
+    const pr = Math.max(1, Math.ceil(it.price * evMult('shop')));
+    if ((it.cur === 'd' ? u.drapkins : u.coins) < pr) return toast(c, it.cur === 'd' ? 'Not enough drapkins' : 'Not enough coins');
+    editUser(u, x => {
+      if (it.cur === 'd') x.drapkins -= pr; else x.coins -= pr;
+      if (it.id === 'xp30') x.boostXp = Math.max(Date.now(), x.boostXp || 0) + 30 * 60000;
+      else if (it.id === 'coin30') x.boostCoin = Math.max(Date.now(), x.boostCoin || 0) + 30 * 60000;
+      else if (it.id === 'tonic') x.inv.tonic = (x.inv.tonic || 0) + 3;
+      else if (it.id === 'ward') x.inv.ward = (x.inv.ward || 0) + 3;
+      else if (it.id === 'phoenix') x.inv.phoenix = (x.inv.phoenix || 0) + 1;
+      else if (it.id === 'respec') { for (const k in x.sl) x.sp += x.sl[k]; x.sl = {}; }
+    });
+    toast(c, `${it.e} ${it.n} activated!`, 'good');
+  },
+
+  mv(c, m) {
+    const r = c.room;
+    if (!r || r.over || r.pause) return;
+    const me = r.units.find(u => u.conn === c);
+    if (!me || me.hp <= 0 || me.stun > 0) return;
+    const nx = Number(m.x), nz = Number(m.z);
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) return;
+    const now = Date.now();
+    const dt = Math.min(0.4, (now - (me.mvT || now - 66)) / 1000);
+    me.mvT = now;
+    const allow = (me.spd || 7) * dt * 1.4 + 0.35 + (me.dash > 0 ? 6 : 0);
+    let dx = nx - me.x, dz = nz - me.z;
+    const d = Math.hypot(dx, dz);
+    if (d > allow) { dx *= allow / d; dz *= allow / d; }
+    me.x += dx; me.z += dz;
+    clampArena(me, 0.8);
+  },
+
   leave(c) {
+    if (c.spec || c.pen) { leaveAll(c); return c.send({ t: 'left' }); }
     if (c.queue || c.room) {
       leaveAll(c);
       c.send({ t: 'left' });
@@ -2103,6 +2992,11 @@ const H = {
     if (!r || !r.pause || r.pause.type !== 'pick') return;
     const me = r.units.find(u => u.conn === c);
     if (!me || r.pause.chosen.has(me.id)) return;
+    if (r.mode === 'galaxy') {
+      const mm = /^g([0-2])$/.exec(String(m.id || ''));
+      if (!mm || !r.gal || !r.gal.opts || r.gal.next) return;
+      return galChoose(r, Number(mm[1]));
+    }
     const opts = r.pause.opts.get(me.id);
     if (!opts || !opts.includes(m.id)) return;
     applyBlessing(me, m.id);
@@ -2153,6 +3047,7 @@ const H = {
       codeFails.delete(fk);
       editUser(u, x => { grantAll(x); });
       toast(c, '🛡️ Admin + All Pets & Items unlocked!', 'good');
+      c.send({ t: 'cmdlist', list: cmdList() });
       broadcastOnline();
     } else {
       f.n += 1;
@@ -2168,18 +3063,114 @@ const H = {
     if (!line) return;
     const parts = line.split(/\s+/);
     const name = (parts[0] || '').toLowerCase();
-    const fn = CM[name];
-    if (!fn) return c.send({ t: 'clog', text: 'Unknown command. Type: help' });
-    c.send({ t: 'clog', text: String(fn(c, parts.slice(1), line)) });
+    let fn = Object.prototype.hasOwnProperty.call(CM, name) ? CM[name] : null;
+    let args = parts.slice(1);
+    // forgiving console: an event's bare id (x10coins, godhour, drapkinrain ...) runs that event; "<id> off" stops it
+    if (!fn && Object.prototype.hasOwnProperty.call(EVENTS, name)) {
+      if (key(args[0] || '') === 'off') fn = CM['stop_' + name]; else fn = CM['ev_' + name];
+    }
+    if (!fn) return c.send({ t: 'clog', text: `Unknown command "${name.slice(0, 40)}".` + (suggestCmds(name).length ? ' Did you mean: ' + suggestCmds(name).join(', ') + ' ?' : '') + '\nType "cmds <word>" to search all ' + Object.keys(CM).length + ' commands.' });
+    c.send({ t: 'clog', text: String(fn(c, args, line)) });
   }
+};
+
+H.pen = penHandler;
+
+// "did you mean" for the admin console (typos are easy when typing fast)
+function suggestCmds(name) {
+  const names = Object.keys(CM).concat(Object.keys(EVENTS).filter(id => !CM[id])), flat = x => x.replace(/[_\-]/g, '');
+  const q = flat(name);
+  if (!q) return [];
+  const hit = names.filter(n => flat(n).includes(q)).sort((a, b) => a.length - b.length);
+  if (hit.length) return hit.slice(0, 6);
+  const lev = (a, b) => {
+    if (Math.abs(a.length - b.length) > 3) return 9;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  };
+  const lim = q.length > 6 ? 3 : 2;
+  return names.map(n => [Math.min(lev(flat(n), q), lev(flat(n.replace(/^(ev|stop|summon|boss|fight|pet|relic|cos|give|petsall|pettier)_/, '')), q) + 1), n]).filter(x => x[0] <= lim).sort((a, b) => a[0] - b[0] || a[1].length - b[1].length).slice(0, 6).map(x => x[1]);
+}
+
+/* ============================ IDEAS / FEEDBACK BOARD ============================ */
+const FB_CATS = ['idea', 'boss', 'item', 'mode', 'bug', 'other'];
+const FB_ST = ['new', 'planned', 'doing', 'done', 'rejected'];
+let fbSeq = DB.feedback.reduce((m, f) => Math.max(m, f.id || 0), 0);
+function fbView(f, c) {
+  const me = c && c.user ? key(c.user.name) : '';
+  return { id: f.id, by: f.by, av: f.av, text: f.text, cat: f.cat, t: f.t, v: f.votes.length, me: f.votes.includes(me) ? 1 : 0, mine: key(f.by) === me ? 1 : 0, st: f.st, note: f.note || '' };
+}
+function fbList(c) {
+  const adm = c.user.admin, me = key(c.user.name);
+  return DB.feedback.filter(f => adm || f.st !== 'rejected' || key(f.by) === me)
+    .sort((a, b) => (b.votes.length - a.votes.length) || (b.t - a.t)).slice(0, 300).map(f => fbView(f, c));
+}
+function fbPushList(c) { c.send({ t: 'fblist', list: fbList(c), fbNew: c.user.admin ? DB.feedback.filter(f => f.st === 'new').length : 0 }); }
+H.fblist = c => fbPushList(c);
+H.fb = (c, m) => {
+  const u = c.user;
+  const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const cat = FB_CATS.includes(m.cat) ? m.cat : 'idea';
+  if (text.length < 6) return c.send({ t: 'fbok', ok: false, msg: 'Write a little more (at least 6 characters).' });
+  const now = Date.now();
+  if (c.fbT && now - c.fbT < 12000) return c.send({ t: 'fbok', ok: false, msg: 'Slow down a little, then send your next idea.' });
+  const day = DB.feedback.filter(f => key(f.by) === key(u.name) && now - f.t < 86400000).length;
+  if (day >= 15 && !u.admin) return c.send({ t: 'fbok', ok: false, msg: 'That is plenty of ideas for today. Come back tomorrow!' });
+  if (DB.feedback.some(f => key(f.by) === key(u.name) && f.text.toLowerCase() === text.toLowerCase())) return c.send({ t: 'fbok', ok: false, msg: 'You already sent that one.' });
+  if (DB.mutes.includes(key(u.name))) return c.send({ t: 'fbok', ok: false, msg: 'You are muted.' });
+  c.fbT = now;
+  const f = { id: ++fbSeq, by: u.name, av: u.av, text, cat, t: now, votes: [], st: 'new', note: '' };
+  DB.feedback.push(f);
+  if (DB.feedback.length > 600) { const i = DB.feedback.findIndex(x => x.st === 'rejected' || x.st === 'done'); DB.feedback.splice(i >= 0 ? i : 0, 1); }
+  saveSoon();
+  c.send({ t: 'fbok', ok: true, msg: 'Sent! Thank you. The creators can see it.', item: fbView(f, c) });
+  for (const o of online.values()) {
+    if (o.user && o.user.admin) { o.send({ t: 'fbnew', item: fbView(f, o), fbNew: DB.feedback.filter(x => x.st === 'new').length }); toast(o, `💡 New ${cat} from ${u.name}: ${text.slice(0, 70)}`, 'ach'); }
+  }
+};
+H.fbvote = (c, m) => {
+  const f = DB.feedback.find(x => x.id === Number(m.id));
+  if (!f || (f.st === 'rejected' && !c.user.admin)) return;
+  const me = key(c.user.name);
+  if (key(f.by) === me) return toast(c, 'You cannot vote on your own idea');
+  const i = f.votes.indexOf(me);
+  if (i >= 0) f.votes.splice(i, 1); else f.votes.push(me);
+  saveSoon();
+  c.send({ t: 'fbitem', item: fbView(f, c) });
+};
+H.fbset = (c, m) => {
+  if (!c.user.admin) return;
+  const f = DB.feedback.find(x => x.id === Number(m.id));
+  if (!f) return;
+  if (FB_ST.includes(m.st)) f.st = m.st;
+  if (typeof m.note === 'string') f.note = m.note.slice(0, 200);
+  saveSoon();
+  c.send({ t: 'fbitem', item: fbView(f, c), fbNew: DB.feedback.filter(x => x.st === 'new').length });
+  const au = online.get(key(f.by));
+  if (au && m.st && FB_ST.includes(m.st) && m.st !== 'new') toast(au, `💡 Your idea "${f.text.slice(0, 40)}" is now ${m.st.toUpperCase()}${f.note ? ' — ' + f.note : ''}!`, 'ach');
+};
+H.fbdel = (c, m) => {
+  const i = DB.feedback.findIndex(x => x.id === Number(m.id));
+  if (i < 0) return;
+  const f = DB.feedback[i];
+  if (!c.user.admin && key(f.by) !== key(c.user.name)) return;
+  DB.feedback.splice(i, 1);
+  saveSoon();
+  fbPushList(c);
 };
 
 /* ============================ MAIN LOOP ============================ */
 let mmTick = 0;
 setInterval(() => {
   for (let i = activeEvents.length - 1; i >= 0; i--) {
-    if (activeEvents[i].until && activeEvents[i].until < Date.now()) { activeEvents.splice(i, 1); all({ t: 'events', list: eventList() }); }
+    if (activeEvents[i].until && activeEvents[i].until < Date.now()) { const was = EVENTS[activeEvents[i].name]; activeEvents.splice(i, 1); all({ t: 'events', list: eventList() }); if (was && was.rain) all({ t: 'fx', k: 'stop' }); }
   }
+  try { tickRain(); } catch (e) { console.error('rain', e); }
   if (++mmTick % 4 === 0) { try { matchmake(); } catch (e) { console.error('matchmake', e); } }
   if (mmTick % 20 === 0) { qStatus('pvp1'); qStatus('pvp2'); qStatus('coop'); }
   for (const [id, r] of rooms.entries()) {
@@ -2313,8 +3304,8 @@ const CM = {
     for (const x of online.values()) sendMe(x);
     return 'Started ' + EVENTS[n].label;
   },
-  endevent: () => { activeEvents.length = 0; all({ t: 'events', list: [] }); for (const x of online.values()) sendMe(x); return 'All events ended.'; },
-  events: () => activeEvents.length ? activeEvents.map(e => EVENTS[e.name].label).join(', ') : 'No active events.'
+  endevent: () => { activeEvents.length = 0; all({ t: 'events', list: [] }); all({ t: 'fx', k: 'stop' }); for (const x of online.values()) sendMe(x); return 'All events ended.'; },
+  events: () => activeEvents.length ? activeEvents.map(e => EVENTS[e.name].label + ' (' + Math.max(0, Math.round((e.until - Date.now()) / 60000)) + 'm left)').join('\n') : 'No active events.'
 };
 CM.unban = (c, a) => {
   const k = key(a[0]);
@@ -2323,6 +3314,521 @@ CM.unban = (c, a) => {
   saveSoon();
   return `Unbanned ${k}`;
 };
+
+
+/* ============================ ADMIN COMMAND CENTER (300+) ============================ */
+const CMETA = Object.create(null); // name -> [usage, category]
+function def(name, usage, cat, fn) { if (CM[name] && process.env.DEBUG_DEF) console.warn('DUP CMD', name); CM[name] = fn; CMETA[name] = [usage, cat]; }
+const num = (v, d, lo, hi) => clampN(Number.isFinite(Number(v)) ? Number(v) : d, lo == null ? -1e12 : lo, hi == null ? 1e12 : hi);
+// Resolve "<user> rest..." (or just "rest..." for yourself)
+function uv(c, a) { const t = a.length ? find(a[0]) : null; return t ? [t, a.slice(1)] : [c.user, a]; }
+const mine = c => online.get(key(c.user.name));
+const ago = ts => { if (!ts) return 'never'; const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'now' : m < 90 ? m + 'm ago' : m < 2880 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+const hrs = s => ((s || 0) / 3600).toFixed(1) + 'h';
+function userRow(u) {
+  const oc = online.get(key(u.name));
+  return { n: u.name, lv: u.level, st: u.stars || 0, stage: u.stage, kills: u.kills, wins: u.wins, pets: Object.keys(u.pets).length, coins: u.coins, tb: u.tb, hb: u.hb, mmr: u.mmr, cls: u.cls || '', seen: u.lastSeen || 0, played: u.played || 0, on: Boolean(oc), battle: Boolean(oc && oc.room), adm: Boolean(u.admin), created: u.created || 0 };
+}
+// ---- Galaxy progress tracker (admin only): one row per player who has touched the galaxy, with their live run if they are flying one
+const GAL_REALMS = [7, 8, 9, 10, 11, 12, 13];
+function galRow(u) {
+  const oc = online.get(key(u.name)), rm = oc && oc.room && oc.room.mode === 'galaxy' ? oc.room : null, G = rm && rm.gal;
+  const g = u.gal || {};
+  const dims = GAL_REALMS.map(rid => (DIM_BOSSES[rid] || []).filter(i => u.bd[BOSSES[i].id] !== undefined).length);
+  return {
+    n: u.name, av: u.av, lv: u.level, stage: u.stage, stars: g.stars || 0, runs: g.runs || 0, wins: g.wins || 0, top: g.top == null ? -1 : g.top, best: g.best || 0,
+    shards: Object.values(g.shards || {}).reduce((t2, v) => t2 + (v || 0), 0), kinds: Object.keys(g.shards || {}).length, sh: g.shards || {},
+    rifts: dims.reduce((t2, v) => t2 + v, 0), dims, on: Boolean(oc), seen: u.lastSeen || 0,
+    live: G ? { warp: G.warp, j: G.j, J: G.J, cleared: G.cleared, title: rm.title || '', hp: Math.round(100 * (() => { const b = rm.units.find(x => x.kind === 'boss'); return b ? Math.max(0, b.hp / b.max) : 0; })()) } : null
+  };
+}
+function galRows(everyone) { return Object.values(DB.users).map(galRow).filter(r => everyone || r.runs || r.stars || r.rifts || r.live); }
+H.galtrack = (c, m) => {
+  if (!c.user.admin) return;
+  const rows = galRows(Boolean(m && m.all)).sort((a, b) => (Number(Boolean(b.live)) - Number(Boolean(a.live))) || (b.stars - a.stars) || (b.wins - a.wins));
+  c.send({ t: 'galtrack', list: rows.slice(0, 400), total: Object.keys(DB.users).length, J: GAL_JUMPS, warps: WARPS.map(w => w.e + ' ' + w.n), at: Date.now() });
+};
+H.plist = (c) => { if (!c.user.admin) return; c.send({ t: 'plist', list: Object.values(DB.users).map(userRow).sort((a, b) => (b.on - a.on) || (b.seen - a.seen)) }); };
+
+// ---- numeric stat families: add<f> set<f> take<f> max<f> zero<f>
+const STATS = [['coins', 1e12], ['drapkins', 1e9], ['level', 999], ['xp', 1e12], ['sp', 1e6], ['weapon', 999], ['stage', LAST], ['mmr', 9999], ['kills', 1e9], ['wins', 1e9], ['losses', 1e9], ['tb', 9999], ['hb', 9999], ['stars', 99], ['streak', 9999]];
+for (const [f, max] of STATS) {
+  const lo = f === 'level' ? 1 : 0;
+  def('add' + f, `add${f} [user] <n>`, 'Economy & Stats', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x[f] += num(r[0], 100); }); return `${t.name}: ${f} = ${t[f]}`; });
+  def('set' + f, `set${f} [user] <n>`, 'Economy & Stats', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x[f] = clampN(num(r[0], 0), lo, max); if (f === 'level') x.xp = 0; }); return `${t.name}: ${f} = ${t[f]}`; });
+  def('take' + f, `take${f} [user] <n>`, 'Economy & Stats', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x[f] = Math.max(lo, x[f] - num(r[0], 100)); }); return `${t.name}: ${f} = ${t[f]}`; });
+  def('max' + f, `max${f} [user]`, 'Economy & Stats', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x[f] = f === 'coins' ? 999999999 : f === 'drapkins' ? 99999999 : Math.min(max, f === 'level' ? 99 : f === 'stage' ? LAST : f === 'stars' ? 10 : 9999); }); return `${t.name}: ${f} = ${t[f]}`; });
+  def('zero' + f, `zero${f} [user]`, 'Economy & Stats', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x[f] = lo; }); return `${t.name}: ${f} = ${t[f]}`; });
+}
+
+// ---- per-ID families
+for (const p of PETS) {
+  def('pet_' + p.id, `pet_${p.id} [user] [n]`, 'Pets', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { addPet(x, p.id, num(r[0], 1, 1, 99)); }); return `Gave ${p.n} to ${t.name}`; });
+  def('shiny_' + p.id, `shiny_${p.id} [user]`, 'Pets', (c, a) => { const [t] = uv(c, a); editUser(t, x => { if (!x.pets[p.id]) addPet(x, p.id, 1); x.sh[p.id] = true; }); return `Shiny ${p.n} for ${t.name}`; });
+  def('unpet_' + p.id, `unpet_${p.id} [user]`, 'Pets', (c, a) => { const [t] = uv(c, a); editUser(t, x => { delete x.pets[p.id]; delete x.sh[p.id]; x.equip = x.equip.filter(q => q !== p.id); }); return `Removed ${p.n} from ${t.name}`; });
+}
+for (const r of RELICS) {
+  def('relic_' + r.id, `relic_${r.id} [user]`, 'Relics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { giveRelic(x, r.id); }); return `Relic ${r.n} -> ${t.name} (Lv${t.relics[r.id]})`; });
+  def('relicmax_' + r.id, `relicmax_${r.id} [user]`, 'Relics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.relics[r.id] = 5; }); return `Relic ${r.n} maxed for ${t.name}`; });
+  def('unrelic_' + r.id, `unrelic_${r.id} [user]`, 'Relics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { delete x.relics[r.id]; x.rl = x.rl.filter(q => q !== r.id); }); return `Relic ${r.n} removed from ${t.name}`; });
+}
+for (const z of COSMETICS) {
+  def('cos_' + z.id, `cos_${z.id} [user]`, 'Cosmetics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.cos[z.id] = 1; }); return `Gave ${z.n} (${z.rar} ${z.slot}) to ${t.name}`; });
+}
+for (const b of BOSSES) {
+  if (!b.adm) def('boss_' + b.id, `boss_${b.id} [user]`, 'Bosses', (c, a) => { const [t] = uv(c, a); editUser(t, x => { if (b.gal) x.bd[b.id] = Math.max(x.bd[b.id] === undefined ? -1 : x.bd[b.id], 0); else x.stage = Math.max(x.stage, b.idx); }); return b.gal ? `${t.name} has now beaten ${b.n} (dimension unlocked up to it)` : `${t.name} can now fight ${b.n} (stage ${b.idx + 1})`; });
+  def('fight_' + b.id, `fight_${b.id} [diff 0-2]`, 'Bosses', (c, a) => {
+    const cn = mine(c); if (!cn) return 'Not online';
+    if (cn.room) leaveAll(cn);
+    const d = num(a[0], 0, 0, 2);
+    startRoom('boss', [cn], { bossIdx: b.idx, diff: d, mods: rollMods(DIFF[d].mut) });
+    return `Fighting ${b.n} on ${DIFF[d].n}`;
+  });
+}
+function startEvent(n, min, quiet) {
+  for (let i = activeEvents.length - 1; i >= 0; i--) if (activeEvents[i].name === n) activeEvents.splice(i, 1); // restarting refreshes the timer instead of stacking
+  activeEvents.push({ name: n, until: Date.now() + min * 60000 });
+  all({ t: 'events', list: eventList() }); for (const x of online.values()) sendMe(x);
+  if (EVENTS[n].abuse && !quiet) all({ t: 'announce', text: `${EVENTS[n].label} — for ${min} minute${min === 1 ? '' : 's'}!`, from: 'EVENT', sec: 6, style: 'gold' });
+}
+for (const n of Object.keys(EVENTS)) {
+  def('ev_' + n, `ev_${n} [minutes] [quiet]`, 'Events', (c, a) => { startEvent(n, num(a[0], 30, 1, 1440), key(a[1]) === 'quiet'); return 'Started ' + EVENTS[n].label; });
+  def('stop_' + n, `stop_${n}`, 'Events', () => { for (let i = activeEvents.length - 1; i >= 0; i--) if (activeEvents[i].name === n) activeEvents.splice(i, 1); all({ t: 'events', list: eventList() }); for (const x of online.values()) sendMe(x); if (EVENTS[n].rain) all({ t: 'fx', k: 'stop' }); return 'Stopped ' + n; });
+}
+for (const s2 of SKILLS) {
+  def('skill_' + s2.id, `skill_${s2.id} [user]`, 'Skills', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.sl[s2.id] = 5; }); return `${s2.n} rank 5 for ${t.name}`; });
+  def('unskill_' + s2.id, `unskill_${s2.id} [user]`, 'Skills', (c, a) => { const [t] = uv(c, a); editUser(t, x => { delete x.sl[s2.id]; }); return `${s2.n} reset for ${t.name}`; });
+}
+for (const id of Object.keys(CLASSES)) def('class_' + id, `class_${id} [user]`, 'Players', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.cls = id; }); return `${t.name} is now a ${CLASSES[id].n}`; });
+for (const it of ITEMS) def('item_' + it.id, `item_${it.id} [user]`, 'Items', (c, a) => { const [t] = uv(c, a); editUser(t, x => { if (it.id === 'xp30') x.boostXp = Math.max(Date.now(), x.boostXp || 0) + 1800000; else if (it.id === 'coin30') x.boostCoin = Math.max(Date.now(), x.boostCoin || 0) + 1800000; else if (it.id === 'respec') { for (const k in x.sl) x.sp += x.sl[k]; x.sl = {}; } else x.inv[it.id] = (x.inv[it.id] || 0) + 3; }); return `${it.n} -> ${t.name}`; });
+for (const L of LEGENDS) def('legend_' + L.id, `legend_${L.id} [user]`, 'Cosmetics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.lg[L.id] = (x.lg[L.id] || 0) + 1; if (L.reward) x.cos[L.reward] = 1; }); return `${t.name} beat ${L.n} (reward granted)`; });
+
+// ---- Galaxy & Dimensions
+def('galaxy', 'galaxy [warp 0-4]   (start a Galaxy Conquest run right now)', 'Galaxy', (c, a) => {
+  const cn = mine(c); if (!cn) return 'Not online';
+  if (cn.room) leaveAll(cn);
+  const warp = num(a[0], 0, 0, WARPS.length - 1);
+  const first = galRoutes({ seq: [], j: 0 })[0];
+  startRoom('galaxy', [cn], { gal: { warp, base: clampN(c.user.stage, 0, LAST), J: GAL_JUMPS, j: 0, seq: [first.realm], opts: null, next: first, cleared: 0, shards: {} }, mods: rollMods(Math.max(0, warp - 1)) });
+  return `Galaxy Conquest started on Warp ${warp} (${WARPS[warp].n})`;
+});
+def('addgalstars', 'addgalstars [user] <n>', 'Galaxy', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x.gal.stars += num(r[0], 10, -1e6, 1e6); }); return `${t.name}: ${t.gal.stars} galaxy stars`; });
+def('setgalstars', 'setgalstars [user] <n>', 'Galaxy', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x.gal.stars = num(r[0], 0, 0, 1e7); }); return `${t.name}: ${t.gal.stars} galaxy stars`; });
+def('galwarp', 'galwarp [user] <-1..4>   (highest warp beaten; unlocks the next one)', 'Galaxy', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x.gal.top = num(r[0], 4, -1, WARPS.length - 1); }); return `${t.name}: warp ${Math.min(WARPS.length - 1, t.gal.top + 1)} is now selectable`; });
+def('galshards', 'galshards [user]   (one Star Shard from every dimension)', 'Galaxy', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (let i = 0; i <= 12; i++) x.gal.shards[i] = (x.gal.shards[i] || 0) + 1; }); return `${t.name} collected a shard from all 13 dimensions`; });
+def('galreset', 'galreset [user]', 'Galaxy', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.gal = { stars: 0, runs: 0, wins: 0, top: -1, best: 0, shards: {} }; }); return `Galaxy progress reset for ${t.name}`; });
+def('galwin', 'galwin [user]   (count as a Galaxy win, unlock the Core)', 'Galaxy', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.gal.wins += 1; x.gal.best = GAL_JUMPS; x.gal.top = Math.max(x.gal.top, 0); }); return `${t.name} now has ${t.gal.wins} galaxy win(s)`; });
+def('galstats', 'galstats [user]', 'Galaxy', (c, a) => { const [t] = uv(c, a); const g = t.gal; return `${t.name}: ${g.stars} stars, ${g.runs} runs, ${g.wins} wins, best jump ${g.best}/${GAL_JUMPS}, top warp ${g.top}, shards from ${Object.keys(g.shards).length}/13 dimensions`; });
+def('dimall', 'dimall [user]   (mark every dimension boss beaten)', 'Galaxy', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const b of BOSSES) if (b.gal && x.bd[b.id] === undefined) x.bd[b.id] = 0; }); return `${t.name} has beaten every dimension boss`; });
+for (const R of REALMS.filter(q => q.dim)) {
+  def('dim_' + R.id, `dim_${R.id} [user]   (mark every boss of ${R.n} as beaten)`, 'Galaxy', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const i of DIM_BOSSES[R.id]) if (x.bd[BOSSES[i].id] === undefined) x.bd[BOSSES[i].id] = 0; }); return `${t.name} cleared ${R.n}`; });
+  def('fightdim_' + R.id, `fightdim_${R.id} [diff 0-2]   (fight a random boss of ${R.n})`, 'Galaxy', (c, a) => {
+    const cn = mine(c); if (!cn) return 'Not online';
+    if (cn.room) leaveAll(cn);
+    const d = num(a[0], 0, 0, 2); const i = pick(DIM_BOSSES[R.id]);
+    startRoom('boss', [cn], { bossIdx: i, diff: d, mods: rollMods(DIFF[d].mut), base: clampN(c.user.stage, 0, LAST) });
+    return `Fighting ${BOSSES[i].n} in ${R.n}`;
+  });
+}
+
+// ---- ideas / feedback inbox
+def('ideas', 'ideas [new|planned|doing|done|rejected|all] [n]   (latest ideas from players)', 'Ideas', (c, a) => {
+  const st = FB_ST.includes(a[0]) ? a[0] : null;
+  const n = num(a.find(x => /^\d+$/.test(x)), 10, 1, 40);
+  const list = DB.feedback.filter(f => !st || f.st === st).sort((x, y) => y.t - x.t).slice(0, n);
+  if (!list.length) return 'No ideas here yet.';
+  return list.map(f => `#${f.id} [${f.st}] ${f.cat} · ${f.by} · ▲${f.votes.length}  ${f.text.slice(0, 90)}`).join('\n');
+});
+def('ideas_top', 'ideas_top [n]   (most upvoted)', 'Ideas', (c, a) => DB.feedback.slice().sort((x, y) => y.votes.length - x.votes.length).slice(0, num(a[0], 10, 1, 40)).map(f => `#${f.id} ▲${f.votes.length} [${f.st}] ${f.by}: ${f.text.slice(0, 90)}`).join('\n') || 'No ideas yet.');
+def('idea', 'idea <id>   (read one idea in full)', 'Ideas', (c, a) => { const f = DB.feedback.find(x => x.id === Number(a[0])); return f ? `#${f.id} from ${f.by} (${f.cat}, ${new Date(f.t).toLocaleString()}) ▲${f.votes.length} [${f.st}]\n${f.text}${f.note ? '\nNote: ' + f.note : ''}` : 'No idea with that id'; });
+def('idea_set', 'idea_set <id> <new|planned|doing|done|rejected> [note...]', 'Ideas', (c, a) => {
+  const f = DB.feedback.find(x => x.id === Number(a[0]));
+  if (!f || !FB_ST.includes(a[1])) return 'Usage: idea_set <id> <new|planned|doing|done|rejected> [note]';
+  H.fbset(c, { id: f.id, st: a[1], note: a.slice(2).join(' ') || f.note });
+  return `#${f.id} is now ${f.st}`;
+});
+for (const st of FB_ST) def('idea_' + st, `idea_${st} <id> [note...]`, 'Ideas', (c, a) => { const f = DB.feedback.find(x => x.id === Number(a[0])); if (!f) return 'No idea with that id'; H.fbset(c, { id: f.id, st, note: a.slice(1).join(' ') || f.note }); return `#${f.id} marked ${st}`; });
+def('idea_del', 'idea_del <id>', 'Ideas', (c, a) => { const i = DB.feedback.findIndex(x => x.id === Number(a[0])); if (i < 0) return 'No idea with that id'; DB.feedback.splice(i, 1); saveSoon(); return 'Deleted.'; });
+def('ideas_clear', 'ideas_clear [status]   (delete every idea with that status; default: done + rejected)', 'Ideas', (c, a) => { const before = DB.feedback.length; DB.feedback = DB.feedback.filter(f => a[0] ? f.st !== a[0] : !(f.st === 'done' || f.st === 'rejected')); saveSoon(); return `Deleted ${before - DB.feedback.length} idea(s).`; });
+def('idea_announce', 'idea_announce <id>   (show an idea on everyone\'s screen)', 'Ideas', (c, a) => { const f = DB.feedback.find(x => x.id === Number(a[0])); if (!f) return 'No idea with that id'; all({ t: 'announce', text: `💡 Idea from ${f.by}: ${f.text.slice(0, 160)}`, from: c.user.name, sec: 9, style: 'gold' }); return 'Announced.'; });
+def('ideas_count', 'ideas_count', 'Ideas', () => FB_ST.map(st => `${st}: ${DB.feedback.filter(f => f.st === st).length}`).join(' · ') + ` · total ${DB.feedback.length}`);
+def('ideas_mine', 'ideas_mine <user>   (everything one player has sent)', 'Ideas', (c, a) => DB.feedback.filter(f => key(f.by) === key(a[0])).map(f => `#${f.id} [${f.st}] ${f.text.slice(0, 90)}`).join('\n') || 'Nothing from that player.');
+
+// ---- screen / messaging (everyone sees these)
+const FX = ['confetti', 'shake', 'flash', 'rain', 'party', 'darkness', 'glitch', 'hearts', 'fireworks', 'spin', 'zoom', 'rainbow'];
+for (const f of FX) def('fx_' + f, `fx_${f} [seconds]`, 'Screen Effects', (c, a) => { all({ t: 'fx', k: f, sec: num(a[0], 6, 1, 60) }); return `Effect ${f} sent to ${online.size} player(s)`; });
+const txt = (a) => a.join(' ').slice(0, 300);
+def('broadcast', 'broadcast <text>', 'Messaging', (c, a) => { if (!a.length) return 'Usage: broadcast <text>'; all({ t: 'bc', from: c.user.name, text: txt(a) }); return 'Broadcast sent.'; });
+CM.bc = CM.broadcast; CMETA.bc = ['bc <text>', 'Messaging'];
+def('announce', 'announce <text>', 'Messaging', (c, a) => { if (!a.length) return 'Usage: announce <text>'; all({ t: 'announce', text: txt(a), from: c.user.name, sec: 8 }); return 'Big announcement shown to everyone.'; });
+def('announce_red', 'announce_red <text>', 'Messaging', (c, a) => { all({ t: 'announce', text: txt(a), from: c.user.name, sec: 8, style: 'red' }); return 'Sent.'; });
+def('announce_gold', 'announce_gold <text>', 'Messaging', (c, a) => { all({ t: 'announce', text: txt(a), from: c.user.name, sec: 8, style: 'gold' }); return 'Sent.'; });
+def('announce_long', 'announce_long <seconds> <text>', 'Messaging', (c, a) => { all({ t: 'announce', text: txt(a.slice(1)), from: c.user.name, sec: num(a[0], 15, 2, 120) }); return 'Sent.'; });
+def('popup', 'popup <user|all> <text>', 'Messaging', (c, a) => {
+  const body = txt(a.slice(1)); if (!body) return 'Usage: popup <user|all> <text>';
+  if (a[0] === 'all') { all({ t: 'popup', text: body, from: c.user.name }); return 'Popup sent to all.'; }
+  const tc = online.get(key(a[0])); if (!tc) return 'Not online'; tc.send({ t: 'popup', text: body, from: c.user.name }); return 'Popup sent.';
+});
+def('toastall', 'toastall <text>', 'Messaging', (c, a) => { all({ t: 'toast', text: txt(a), kind: 'ach' }); return 'Toast sent to all.'; });
+def('toast', 'toast <user> <text>', 'Messaging', (c, a) => { const tc = online.get(key(a[0])); if (!tc) return 'Not online'; toast(tc, txt(a.slice(1)), 'ach'); return 'Sent.'; });
+def('news', 'news <text>   (scrolling news bar for everyone)', 'Messaging', (c, a) => { DB.news = txt(a); saveSoon(); all({ t: 'news', text: DB.news }); return 'News ticker set.'; });
+def('clearnews', 'clearnews', 'Messaging', () => { DB.news = ''; saveSoon(); all({ t: 'news', text: '' }); return 'News ticker cleared.'; });
+def('whisper', 'whisper <user> <text>   (system whisper)', 'Messaging', (c, a) => { const tc = online.get(key(a[0])); if (!tc) return 'Not online'; tc.send({ t: 'chat', from: '📣 ' + c.user.name, text: txt(a.slice(1)), admin: true, title: 'Admin', av: c.user.av, whisper: tc.user.name }); return 'Sent.'; });
+def('clearchat', 'clearchat', 'Messaging', () => { chatHist.length = 0; all({ t: 'chathist', list: [] }); all({ t: 'toast', text: '🧹 Chat cleared by an admin' }); return 'Chat cleared.'; });
+def('countdown', 'countdown <seconds> <text>', 'Messaging', (c, a) => { const n = num(a[0], 10, 1, 60); for (let i = 0; i <= n; i++) setTimeout(() => all({ t: 'announce', text: i === n ? txt(a.slice(1)) || 'GO!' : String(n - i), from: 'Countdown', sec: 1.2, style: 'gold' }), i * 1000); return 'Countdown started.'; });
+
+// ---- player info / progress / spectating
+def('players', 'players [page|name-filter]   (everyone who has ever played)', 'Players', (c, a) => {
+  let list = Object.values(DB.users).map(userRow);
+  const f = a[0] && !/^\d+$/.test(a[0]) ? key(a[0]) : '';
+  if (f) list = list.filter(x => key(x.n).includes(f));
+  list.sort((x, y) => (y.on - x.on) || (y.seen - x.seen));
+  const page = /^\d+$/.test(a[0] || '') ? Number(a[0]) : 1, per = 25, pages = Math.max(1, Math.ceil(list.length / per));
+  const rows = list.slice((page - 1) * per, page * per).map(x => `${x.on ? '🟢' : '⚪'} ${x.n.padEnd(16)} LV${String(x.lv).padEnd(4)} stage ${String(x.stage + 1).padEnd(3)} kills ${String(x.kills).padEnd(5)} pets ${String(x.pets).padEnd(3)} ${hrs(x.played).padEnd(6)} ${x.on ? (x.battle ? 'IN BATTLE' : 'online') : ago(x.seen)}`);
+  return `PLAYERS ${list.length} total · ${list.filter(x => x.on).length} online · page ${page}/${pages}\n` + (rows.join('\n') || '(none)');
+});
+def('who', 'who', 'Players', () => { const l = [...online.values()].filter(c => c.user).map(c => `${c.user.name} (LV${c.user.level}${c.room ? ', in battle' : ''})`); return `${l.length} online: ` + l.join(', '); });
+def('progress', 'progress <user>   (full progress report)', 'Players', (c, a) => {
+  const t = find(a[0]); if (!t) return 'No such player';
+  const best = Object.entries(t.bd || {}).map(([k, v]) => `${k}:${DIFF[v] ? DIFF[v].n[0] : '?'}`).join(' ');
+  return [`${t.name} ${t.admin ? '[ADMIN] ' : ''}(${CLASSES[t.cls] ? CLASSES[t.cls].n : 'no class yet'})`,
+    `Level ${t.level} ★${t.stars || 0} · XP ${t.xp}/${needXp(t.level)} · SP ${t.sp}`, `Campaign stage ${t.stage + 1}/${CAMP} · kills ${t.kills} · PvP ${t.wins}W/${t.losses}L MMR ${t.mmr}`,
+    `Tower ${t.tb} · Horde ${t.hb} · coins ${fmtN(t.coins)} · drapkins ${fmtN(t.drapkins)} · weapon +${t.weapon}`,
+    `Pets ${Object.keys(t.pets).length}/${PETS.length} (shiny ${Object.keys(t.sh).length}) · relics ${Object.keys(t.relics).length}/${RELICS.length} · cosmetics ${Object.keys(t.cos).length}/${COSMETICS.length} · achievements ${t.ach.length}/${ACH.length}`,
+    `Legends beaten: ${Object.keys(t.lg).join(', ') || 'none'}`, `Best difficulty per boss: ${best || 'none'}`,
+    `Playtime ${hrs(t.played)} · last seen ${online.has(key(t.name)) ? 'ONLINE NOW' : ago(t.lastSeen)} · joined ${t.created ? new Date(t.created).toDateString() : '?'}`].join('\n');
+});
+function fmtN(n) { n = Math.round(n); return n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : String(n); }
+def('spectate', 'spectate <user>   (watch their battle live)', 'Players', (c, a) => {
+  const tc = online.get(key(a[0] || ''));
+  if (!tc || !tc.room) return 'That player is not in a battle right now. Try: who';
+  if (c.room) leaveAll(c);
+  leaveAll(c);
+  const r = tc.room;
+  r.specs = r.specs || new Set(); r.specs.add(c); c.spec = r;
+  c.send({ t: 'room', room: Object.assign(serRoom(r, null), { spec: true, watching: tc.user.name }), u: r.units.map(u => serUnit(u, true)) });
+  return `👁️ Spectating ${tc.user.name}. Press LEAVE to stop.`;
+});
+CM.watch = CM.spectate; CMETA.watch = ['watch <user>', 'Players'];
+def('unspectate', 'unspectate', 'Players', (c) => { if (!c.spec) return 'You are not spectating.'; leaveAll(c); c.send({ t: 'left' }); return 'Stopped spectating.'; });
+def('rooms', 'rooms', 'Players', () => { const l = [...rooms.values()].map(r => `${r.mode} "${r.title}" — ${r.units.filter(u => u.conn).map(u => u.name).join(', ') || 'bots only'}${r.specs && r.specs.size ? ' 👁️' + r.specs.size : ''}`); return l.length ? l.join('\n') : 'No active battles.'; });
+def('top', 'top [level|kills|coins|tower|horde|mmr|playtime]', 'Players', (c, a) => {
+  const k = { level: 'level', kills: 'kills', coins: 'coins', tower: 'tb', horde: 'hb', mmr: 'mmr', playtime: 'played' }[a[0] || 'level'] || 'level';
+  return Object.values(DB.users).sort((x, y) => (y[k] || 0) - (x[k] || 0)).slice(0, 15).map((x, i) => `${i + 1}. ${x.name} — ${k === 'played' ? hrs(x.played) : fmtN(x[k] || 0)}`).join('\n');
+});
+def('count', 'count', 'Server', () => `${Object.keys(DB.users).length} accounts · ${online.size} online · ${rooms.size} battles`);
+def('recent', 'recent', 'Players', () => Object.values(DB.users).sort((x, y) => (y.lastSeen || 0) - (x.lastSeen || 0)).slice(0, 20).map(x => `${x.name} — ${online.has(key(x.name)) ? 'online' : ago(x.lastSeen)}`).join('\n'));
+def('uptime', 'uptime', 'Server', () => `Up ${Math.round(process.uptime() / 60)} min · RSS ${Math.round(process.memoryUsage().rss / 1048576)} MB`);
+def('savedata', 'savedata', 'Server', () => { saveNow(); return 'Saved.'; });
+def('findpet', 'findpet <id>   (who owns it)', 'Players', (c, a) => Object.values(DB.users).filter(x => x.pets[a[0]]).map(x => `${x.name} ×${x.pets[a[0]]}`).join(', ') || 'Nobody (or bad id)');
+
+// ---- admin / moderation / account
+def('makeadmin', 'makeadmin <user>', 'Moderation', (c, a) => { const t = find(a[0]); if (!t) return 'No such user'; editUser(t, x => { x.admin = true; x.allSkills = true; }); broadcastOnline(); return `${t.name} is now an admin.`; });
+def('unadmin', 'unadmin <user>', 'Moderation', (c, a) => { const t = find(a[0]); if (!t) return 'No such user'; if (key(t.name) === OWNER) return 'Cannot demote the creator'; editUser(t, x => { x.admin = false; }); broadcastOnline(); return `${t.name} is no longer an admin.`; });
+def('settitle', 'settitle <user> <text>', 'Players', (c, a) => { const t = find(a[0]); if (!t) return 'No such user'; editUser(t, x => { x.custTitle = txt(a.slice(1)).slice(0, 24); }); broadcastOnline(); return 'Title set.'; });
+def('cleartitle', 'cleartitle <user>', 'Players', (c, a) => { const t = find(a[0]); if (!t) return 'No such user'; editUser(t, x => { x.custTitle = ''; }); return 'Title cleared.'; });
+def('resetuser', 'resetuser <user>   (wipes progress, keeps password)', 'Moderation', (c, a) => {
+  const t = find(a[0]); if (!t || t.admin) return 'No such user (or admin)';
+  const keep = { name: t.name, salt: t.salt, hash: t.hash, created: t.created };
+  for (const k of Object.keys(t)) delete t[k];
+  Object.assign(t, keep); ensureUser(t); saveSoon(); sendMe(online.get(key(t.name))); return `Reset ${t.name}.`;
+});
+def('deleteuser', 'deleteuser <user>', 'Moderation', (c, a) => {
+  const k = key(a[0]), t = find(k); if (!t || t.admin) return 'No such user (or admin)';
+  const tc = online.get(k); if (tc) { tc.send({ t: 'kicked', reason: 'Account deleted.' }); tc.close(); }
+  delete DB.users[k]; saveSoon(); return `Deleted ${k}.`;
+});
+def('banip', 'banip <user>   (bans + kicks)', 'Moderation', (c, a) => CM.ban(c, a));
+def('heal', 'heal [user]   (full HP in battle)', 'Battle', (c, a) => { const [t] = uv(c, a); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; const u = tc.room.units.find(x => x.conn === tc); if (u) { u.hp = u.max; u.dead = false; u.stam = 100; } return 'Healed.'; });
+def('healall', 'healall   (everyone in battle)', 'Battle', () => { let n = 0; for (const r of rooms.values()) for (const u of r.units) if (u.kind === 'player') { u.hp = u.max; n++; } return `Healed ${n} fighter(s).`; });
+def('ultfull', 'ultfull [user]', 'Battle', (c, a) => { const [t] = uv(c, a); const tc = online.get(key(t.name)); const u = tc && tc.room && tc.room.units.find(x => x.conn === tc); if (!u) return 'Not in battle'; u.ult = 100; return 'Ult charged.'; });
+def('killboss', 'killboss [user]   (instantly defeat the enemy)', 'Battle', (c, a) => { const [t] = uv(c, a); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; for (const u of tc.room.units) if (u.team === 2 && u.hp > 0) { u.hp = 0; afterDamage(tc.room, u, null); } return 'Enemies defeated.'; });
+def('bosshp', 'bosshp <percent> [user]', 'Battle', (c, a) => { const pc = num(a[0], 50, 1, 100); const [t] = uv(c, a.slice(1)); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; for (const u of tc.room.units) if (u.kind === 'boss' && u.hp > 0) u.hp = Math.max(1, Math.round(u.max * pc / 100)); return 'Boss HP set.'; });
+def('stunboss', 'stunboss [seconds] [user]', 'Battle', (c, a) => { const sec = num(a[0], 5, 1, 60); const [t] = uv(c, a.slice(1)); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; for (const u of tc.room.units) if (u.team === 2) { u.stun = sec; u.tele = null; } return 'Enemies stunned.'; });
+def('enrage', 'enrage [user]', 'Battle', (c, a) => { const [t] = uv(c, a); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; for (const u of tc.room.units) if (u.kind === 'boss') { u.ph = 3; u.rage = 60; } return 'Boss enraged!'; });
+def('summon', 'summon [n] [user]   (spawn minions)', 'Battle', (c, a) => { const n = num(a[0], 3, 1, 8); const [t] = uv(c, a.slice(1)); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; const r = tc.room; const b = r.units.find(u => u.kind === 'boss'); for (let i = 0; i < n; i++) r.units.push(mkMinion(b, 2)); placeAll(r); sendRoom(r); return 'Minions spawned.'; });
+def('winfight', 'winfight [user]', 'Battle', (c, a) => CM.killboss(c, a));
+def('losefight', 'losefight [user]', 'Battle', (c, a) => { const [t] = uv(c, a); const tc = online.get(key(t.name)); if (!tc || !tc.room) return 'Not in battle'; for (const u of tc.room.units) if (u.team === 1 && u.hp > 0) { u.hp = 0; u.dead = true; } return 'Players defeated.'; });
+def('fightme', 'fightme <bossid> [diff]', 'Battle', (c, a) => { const b = BOSSES.find(x => x.id === a[0]); if (!b) return 'Boss ids: ' + BOSSES.map(x => x.id).join(', '); return CM['fight_' + b.id](c, a.slice(1)); });
+def('tower', 'tower [floor]   (start the tower at a floor)', 'Battle', (c, a) => { const cn = mine(c); if (cn.room) leaveAll(cn); const r = startRoom('tower', [cn], { title: '🗼 Floor 1' }); r.floor = num(a[0], 1, 1, 500); spawnEncounter(r); return 'Tower started.'; });
+def('legendfight', 'legendfight <0-4>   (penalty shootout)', 'Battle', (c, a) => { const cn = mine(c); startPen(cn, num(a[0], 0, 0, 4)); return 'Shootout!'; });
+
+// ---- global economy
+def('giveall', 'giveall <coins>   (every online player)', 'Economy & Stats', (c, a) => { const n = num(a[0], 1000); for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { x.coins += n; }); return `Gave ${n} coins to ${online.size} player(s).`; });
+def('drapall', 'drapall <n>', 'Economy & Stats', (c, a) => { const n = num(a[0], 10); for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { x.drapkins += n; }); return `Gave ${n} drapkins to all online.`; });
+def('xpall', 'xpall <n>', 'Economy & Stats', (c, a) => { const n = num(a[0], 500); for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { addXp(x, n); }); return `Gave ${n} XP to all online.`; });
+def('petall', 'petall <petid>', 'Pets', (c, a) => { if (!petById(a[0])) return 'Bad pet id'; for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { addPet(x, a[0], 1); }); return 'Gave a pet to everyone online.'; });
+def('relicall', 'relicall <relicid>', 'Relics', (c, a) => { if (!RELIC[a[0]]) return 'Bad relic id'; for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { giveRelic(x, a[0]); }); return 'Relic sent to everyone online.'; });
+def('cosall', 'cosall <cosmeticid>', 'Cosmetics', (c, a) => { if (!COSM[a[0]]) return 'Bad cosmetic id'; for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { x.cos[a[0]] = 1; }); return 'Cosmetic sent to everyone online.'; });
+def('unlockcos', 'unlockcos [user]   (every cosmetic)', 'Cosmetics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const z of COSMETICS) x.cos[z.id] = 1; }); return `All ${COSMETICS.length} cosmetics unlocked for ${t.name}`; });
+def('unlockpets', 'unlockpets [user]', 'Pets', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const p of PETS) if (!x.pets[p.id]) x.pets[p.id] = 1; }); return 'All pets unlocked.'; });
+def('shinyall', 'shinyall [user]', 'Pets', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const p of PETS) { if (!x.pets[p.id]) x.pets[p.id] = 1; x.sh[p.id] = true; } }); return 'Every pet is shiny.'; });
+def('unlockbosses', 'unlockbosses [user]', 'Bosses', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.stage = LAST; }); return 'All bosses unlocked.'; });
+def('maxrelics', 'maxrelics [user]', 'Relics', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const r of RELICS) x.relics[r.id] = 5; }); return 'All relics maxed.'; });
+def('maxskills', 'maxskills [user]', 'Skills', (c, a) => { const [t] = uv(c, a); editUser(t, x => { for (const s2 of SKILLS) x.sl[s2.id] = 5; x.allSkills = true; }); return 'All skills maxed.'; });
+def('rain', 'rain <coins> <seconds>   (coin shower for everyone)', 'Economy & Stats', (c, a) => { const n = num(a[0], 100), s2 = num(a[1], 10, 1, 60); for (let i = 1; i <= s2; i++) setTimeout(() => { for (const cn of online.values()) if (cn.user) editUser(cn.user, x => { x.coins += n; }); }, i * 1000); all({ t: 'fx', k: 'rain', sec: s2 }); return 'Coin rain started.'; });
+def('daily_reset', 'daily_reset [user]   (reset daily reward + wheel)', 'Economy & Stats', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.lastDaily = ''; x.lastWheel = ''; x.lastChallenge = ''; }); return 'Daily reward, wheel and challenge reset.'; });
+def('questreset', 'questreset [user]', 'Economy & Stats', (c, a) => { const [t] = uv(c, a); editUser(t, x => { x.q = { d: today(), kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] }; }); return 'Quests reset.'; });
+def('shopsale', 'shopsale <minutes>', 'Events', (c, a) => CM.ev_halfprice(c, a));
+def('events_off', 'events_off', 'Events', () => CM.endevent());
+
+/* ============================ ADMIN ABUSE TOOLKIT (v5) ============================ */
+const ABOSS = BOSSES.filter(b => b.adm);
+const onlineConns = () => [...online.values()].filter(c => c.user);
+function pickConn(name) {
+  const k = key(name); if (!k) return null;
+  if (online.has(k)) return online.get(k);
+  const hits = onlineConns().filter(c => key(c.user.name).startsWith(k));
+  return hits.length === 1 ? hits[0] : null;
+}
+const isAll = spec => ['all', 'everyone'].includes(key(spec));
+const userArg = n2 => find(n2) || ((pickConn(n2) || {}).user) || null;
+// "me" | "all" | "name" | "name1,name2"
+function targetConns(c, spec) {
+  const sp = key(spec || 'me');
+  if (sp === 'me' || sp === 'self') { const m = mine(c); return m ? [m] : []; }
+  if (isAll(sp)) return onlineConns();
+  return [...new Set(sp.split(',').map(pickConn).filter(Boolean))];
+}
+// start an admin boss fight for a group of players (they are pulled out of whatever they were doing)
+function launchBoss(group, b, d) {
+  for (const cn of group) if (cn.room || cn.queue || cn.pen || cn.spec) leaveAll(cn);
+  startRoom(group.length > 1 ? 'coop' : 'boss', group, { bossIdx: b.idx, diff: d, mods: rollMods(DIFF[d].mut) });
+  for (const cn of group) toast(cn, `😈 An admin summoned ${b.e} ${b.n}!`, 'ach');
+}
+function summonBoss(c, b, spec, diffArg) {
+  const conns = targetConns(c, spec);
+  if (!conns.length) return 'Nobody to fight it. Use: me, all, or an online player name (name1,name2 for a team).';
+  const d = num(diffArg, 0, 0, 2);
+  const pool = isAll(spec) ? shuf(conns) : conns, size = isAll(spec) ? 3 : 4;
+  let fights = 0;
+  for (let i = 0; i < pool.length; i += size) { launchBoss(pool.slice(i, i + size), b, d); fights += 1; }
+  if (isAll(spec)) all({ t: 'announce', text: `😈 ADMIN ABUSE: ${b.e} ${b.n} has been unleashed!`, from: c.user.name, sec: 6, style: 'red' });
+  return `Summoned ${b.e} ${b.n} (${DIFF[d].n}) for ${conns.length} player(s) in ${fights} fight(s).`;
+}
+for (const b of ABOSS) def('summon_' + b.id, `summon_${b.id} [me|all|name,name2] [diff 0-2]   (${b.e} ${b.n})`, 'Admin Bosses', (c, a) => summonBoss(c, b, a[0], a[1]));
+def('summon_random', 'summon_random [me|all|name,..] [diff 0-2]', 'Admin Bosses', (c, a) => summonBoss(c, pick(ABOSS), a[0], a[1]));
+def('summon_chaos', 'summon_chaos [diff 0-2]   (every online player gets their OWN random admin boss)', 'Admin Bosses', (c, a) => {
+  const d = num(a[0], 0, 0, 2); const conns = onlineConns();
+  for (const cn of conns) launchBoss([cn], pick(ABOSS), d);
+  all({ t: 'announce', text: '😈 ADMIN ABUSE: CHAOS! Everyone gets a boss!', from: c.user.name, sec: 6, style: 'red' });
+  return `Chaos: ${conns.length} different admin boss fight(s) started.`;
+});
+def('summon_team', 'summon_team <name,name,...> <bossid> [diff 0-2]   (one co-op raid)', 'Admin Bosses', (c, a) => {
+  const b = ABOSS.find(x => x.id === key(a[1]));
+  if (!b) return 'Unknown admin boss. Type: abosses';
+  return summonBoss(c, b, a[0], a[2]);
+});
+def('abosses', 'abosses   (list every admin-only boss)', 'Admin Bosses', () => `${ABOSS.length} admin-only bosses (summon_<id> [me|all|name]):\n` + ABOSS.map(b => `  ${b.e} ${b.id.padEnd(12)} ${b.n} — ${b.sub}`).join('\n'));
+def('abinfo', 'abinfo <bossid>   (stats + attack kit of an admin boss)', 'Admin Bosses', (c, a) => {
+  const b = ABOSS.find(x => x.id === key(a[0])); if (!b) return 'Unknown admin boss. Type: abosses';
+  return `${b.e} ${b.n} — ${b.sub}\n  HP x${b.hm} · damage x${b.dm} · attack delay x${b.rm} · telegraph x${b.tm} · reward x${b.bounty}${b.vamp ? ' · VAMPIRIC' : ''}${b.enrage ? ' · STARTS ENRAGED' : ''}${b.big ? ' · HUGE' : ''}\n  10 attacks: ${b.atk.map(k => (ATK[k] || {}).l || k).join(', ')}`;
+});
+def('abosses_off', 'abosses_off   (end every fight that has an admin boss; players win)', 'Admin Bosses', () => {
+  let n = 0;
+  for (const r of rooms.values()) for (const u of r.units) if (u.kind === 'boss' && u.adm && u.hp > 0) { u.hp = 0; afterDamage(r, u, null); n += 1; }
+  return `Defeated ${n} admin boss(es).`;
+});
+
+// ---- give people pets
+const petArg = s2 => { const k = key(s2); if (!k) return null; return PETS.find(p => p.id === k) || PETS.find(p => key(p.n) === k) || PETS.find(p => key(p.n).startsWith(k)) || PETS.find(p => p.id.startsWith(k)) || null; };
+const tierArg = s2 => TIERS.find(t2 => key(t2) === key(s2)) || null;
+const rndPet = tiers => pick(tiers ? PETS.filter(p => tiers.includes(p.tier)) : PETS);
+function petGive(t, p, n) { editUser(t, x => addPet(x, p.id, n)); }
+def('givepet', 'givepet <user|all> <pet> [n]   (pet = id or name, e.g. dragon)', 'Pets', (c, a) => {
+  if (isAll(a[0])) { const p0 = petArg(a[1]); if (!p0) return 'Unknown pet. Type: petlist'; const n0 = num(a[2], 1, 1, 99); const cnt = eachOnline(u => petGive(u, p0, n0)); return `Gave ${n0}x ${p0.e} ${p0.n} to ${cnt} online player(s)`; }
+  const t = userArg(a[0]), p = petArg(a[1]);
+  if (!t) return 'Usage: givepet <user> <pet> [n] — unknown player';
+  if (!p) return 'Unknown pet. Type: petlist';
+  const n = num(a[2], 1, 1, 99); petGive(t, p, n);
+  return `Gave ${n}x ${p.e} ${p.n} (${p.tier}) to ${t.name}`;
+});
+def('givepets', 'givepets <user> <pet,pet,...>   (several different pets at once)', 'Pets', (c, a) => {
+  const t = userArg(a[0]); if (!t) return 'Unknown player';
+  const list = String(a[1] || '').split(',').map(petArg).filter(Boolean);
+  if (!list.length) return 'No valid pets. Type: petlist';
+  for (const p of list) petGive(t, p, 1);
+  return `Gave ${list.map(p => p.e).join(' ')} to ${t.name}`;
+});
+def('givepet_random', 'givepet_random <user> [n]   (n random pets of any tier)', 'Pets', (c, a) => {
+  const t = userArg(a[0]); if (!t) return 'Unknown player';
+  const n = num(a[1], 1, 1, 50), got = [];
+  for (let i = 0; i < n; i++) { const p = rndPet(); petGive(t, p, 1); got.push(p.e); }
+  return `${t.name} got ${got.join(' ')}`;
+});
+def('givepet_tier', 'givepet_tier <user> <tier> [n]   (n random pets of a tier: Common..Secret)', 'Pets', (c, a) => {
+  const t = userArg(a[0]), tr = tierArg(a[1]); if (!t) return 'Unknown player'; if (!tr) return 'Tiers: ' + TIERS.join(', ');
+  const n = num(a[2], 1, 1, 50), got = [];
+  for (let i = 0; i < n; i++) { const p = rndPet([tr]); petGive(t, p, 1); got.push(p.e); }
+  return `${t.name} got ${got.join(' ')} (${tr})`;
+});
+def('givepet_alltier', 'givepet_alltier <user> <tier>   (one of EVERY pet of that tier)', 'Pets', (c, a) => {
+  const t = userArg(a[0]), tr = tierArg(a[1]); if (!t) return 'Unknown player'; if (!tr) return 'Tiers: ' + TIERS.join(', ');
+  const list = PETS.filter(p => p.tier === tr); for (const p of list) petGive(t, p, 1);
+  return `${t.name} got all ${list.length} ${tr} pets: ${list.map(p => p.e).join(' ')}`;
+});
+def('givepet_shiny', 'givepet_shiny <user|all> <pet> [n]   (shiny copies)', 'Pets', (c, a) => {
+  if (isAll(a[0])) { const p0 = petArg(a[1]); if (!p0) return 'Unknown pet. Type: petlist'; const cnt = eachOnline(u => editUser(u, x => { addPet(x, p0.id, num(a[2], 1, 1, 99)); x.sh[p0.id] = true; })); return `✨ Shiny ${p0.e} ${p0.n} for ${cnt} online player(s)`; }
+  const t = userArg(a[0]), p = petArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Unknown pet. Type: petlist';
+  editUser(t, x => { addPet(x, p.id, num(a[2], 1, 1, 99)); x.sh[p.id] = true; });
+  return `✨ Shiny ${p.e} ${p.n} for ${t.name}`;
+});
+def('givepet_max', 'givepet_max <user|all> <pet>   (10 copies = max mastery)', 'Pets', (c, a) => {
+  if (isAll(a[0])) { const p0 = petArg(a[1]); if (!p0) return 'Unknown pet. Type: petlist'; const cnt = eachOnline(u => editUser(u, x => { x.pets[p0.id] = Math.max(x.pets[p0.id] || 0, 10); })); return `${p0.e} ${p0.n} x10 for ${cnt} online player(s)`; }
+  const t = userArg(a[0]), p = petArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Unknown pet. Type: petlist';
+  editUser(t, x => { x.pets[p.id] = Math.max(x.pets[p.id] || 0, 10); });
+  return `${t.name} now has ${p.e} ${p.n} x10`;
+});
+def('maxpets', 'maxpets [user]   (every pet x10 and shiny)', 'Pets', (c, a) => {
+  const [t] = uv(c, a);
+  editUser(t, x => { for (const p of PETS) { x.pets[p.id] = Math.max(x.pets[p.id] || 0, 10); x.sh[p.id] = true; } });
+  return `${t.name} owns every pet x10, all shiny.`;
+});
+def('equippet', 'equippet <user> <pet>   (put a pet in their party, max 3)', 'Pets', (c, a) => {
+  const t = userArg(a[0]), p = petArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Unknown pet. Type: petlist';
+  editUser(t, x => { if (!x.pets[p.id]) addPet(x, p.id, 1); x.equip = x.equip.filter(q => q !== p.id); x.equip.unshift(p.id); x.equip = x.equip.slice(0, 3); });
+  return `${p.e} ${p.n} is now in ${t.name}'s party`;
+});
+def('petlist', 'petlist [tier]   (every pet id)', 'Pets', (c, a) => {
+  const tr = tierArg(a[0]);
+  return (tr ? [tr] : TIERS).map(t2 => `${t2}: ` + PETS.filter(p => p.tier === t2).map(p => `${p.e}${p.id}`).join(' ')).join('\n');
+});
+def('pets_of', 'pets_of <user>   (what pets does a player own?)', 'Pets', (c, a) => {
+  const t = userArg(a[0]); if (!t) return 'Unknown player';
+  const own = PETS.filter(p => t.pets[p.id]);
+  return `${t.name} owns ${own.length}/${PETS.length} pets` + (own.length ? ': ' + own.map(p => `${p.e}${t.pets[p.id] > 1 ? 'x' + t.pets[p.id] : ''}${t.sh[p.id] ? '✨' : ''}`).join(' ') : '');
+});
+for (const tr of TIERS) {
+  def('pettier_' + tr.toLowerCase(), `pettier_${tr.toLowerCase()} [user] [n]   (n random ${tr} pets)`, 'Pets', (c, a) => {
+    const [t, r2] = uv(c, a); const n = num(r2[0], 1, 1, 50), got = [];
+    for (let i = 0; i < n; i++) { const p = rndPet([tr]); petGive(t, p, 1); got.push(p.e); }
+    return `${t.name} got ${got.join(' ')}`;
+  });
+  def('petsall_' + tr.toLowerCase(), `petsall_${tr.toLowerCase()} [n]   (every online player gets n random ${tr} pets)`, 'Pets', (c, a) => {
+    const n = num(a[0], 1, 1, 20); let cnt = 0;
+    for (const cn of onlineConns()) { for (let i = 0; i < n; i++) petGive(cn.user, rndPet([tr]), 1); toast(cn, `🐾 ${n} ${tr} pet(s) from the admins!`, 'good'); cnt += 1; }
+    return `Gave ${n} ${tr} pet(s) to ${cnt} player(s).`;
+  });
+}
+def('petsall_random', 'petsall_random [n]   (every online player gets n random pets)', 'Pets', (c, a) => {
+  const n = num(a[0], 1, 1, 20); let cnt = 0;
+  for (const cn of onlineConns()) { for (let i = 0; i < n; i++) petGive(cn.user, rndPet(), 1); toast(cn, `🐾 ${n} surprise pet(s) from the admins!`, 'good'); cnt += 1; }
+  return `Gave ${n} random pet(s) to ${cnt} player(s).`;
+});
+def('unlockpets_all', 'unlockpets_all   (every online player gets every pet)', 'Pets', () => { let n = 0; for (const cn of onlineConns()) { editUser(cn.user, x => { for (const p of PETS) if (!x.pets[p.id]) x.pets[p.id] = 1; }); n += 1; } return `Every pet unlocked for ${n} player(s).`; });
+def('shinyall_online', 'shinyall_online   (every pet of every online player turns shiny)', 'Pets', () => { let n = 0; for (const cn of onlineConns()) { editUser(cn.user, x => { for (const id of Object.keys(x.pets)) x.sh[id] = true; }); n += 1; } return `All pets shiny for ${n} player(s).`; });
+function hatchFor(t, n) {
+  const out = [];
+  editUser(t, x => { for (let i = 0; i < n; i++) { const e = rollEgg(); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; out.push({ id: e.p.id, tier: e.tier, shiny: e.shiny }); } });
+  const cn = online.get(key(t.name)); if (cn) cn.send({ t: 'hatch', list: out });
+  return out;
+}
+def('eggs_give', 'eggs_give <user> [n]   (free egg hatches, they see the animation)', 'Pets', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const out = hatchFor(t, num(a[1], 1, 1, 10)); return `${t.name} hatched ${out.map(o => (petById(o.id) || {}).e + (o.shiny ? '✨' : '')).join(' ')}`; });
+def('eggsall', 'eggsall [n]   (free eggs for everyone online)', 'Pets', (c, a) => { const n = num(a[0], 1, 1, 10); let cnt = 0; for (const cn of onlineConns()) { hatchFor(cn.user, n); cnt += 1; } return `${n} free egg(s) hatched for ${cnt} player(s).`; });
+
+// ---- give everyone online
+const eachOnline = fn => { let n = 0; for (const cn of onlineConns()) { fn(cn.user, cn); n += 1; } return n; };
+def('starsall', 'starsall <n>   (galaxy stars for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 10, -1e6, 1e6); return `Gave ${n} galaxy stars to ${eachOnline(u => editUser(u, x => { x.gal.stars = Math.max(0, x.gal.stars + n); }))} player(s).`; });
+def('levelsall', 'levelsall <n>   (levels for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 1, 1, 200); return `Gave ${n} level(s) to ${eachOnline(u => editUser(u, x => { for (let i = 0; i < n; i++) addXp(x, Math.max(1, needXp(x.level) - x.xp)); }))} player(s).`; });
+def('spall', 'spall <n>   (skill points for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 5, 1, 1000); return `Gave ${n} skill point(s) to ${eachOnline(u => editUser(u, x => { x.sp += n; }))} player(s).`; });
+def('weaponall', 'weaponall <n>   (weapon levels for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 1, 1, 100); return `+${n} weapon level(s) for ${eachOnline(u => editUser(u, x => { x.weapon += n; }))} player(s).`; });
+def('itemsall', 'itemsall [n]   (tonic + ward + phoenix token for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 1, 1, 50); return `Items sent to ${eachOnline(u => editUser(u, x => { for (const k of ['tonic', 'ward', 'phoenix']) x.inv[k] = (x.inv[k] || 0) + n; }))} player(s).`; });
+def('relicsall_random', 'relicsall_random [n]   (n random relics for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 1, 1, 20); return `Relics sent to ${eachOnline(u => editUser(u, x => { for (let i = 0; i < n; i++) giveRelic(x, rollRelic().id); }))} player(s).`; });
+def('cosall_random', 'cosall_random [n]   (n random cosmetics for everyone online)', 'Give Everyone', (c, a) => { const n = num(a[0], 1, 1, 20); return `Cosmetics sent to ${eachOnline(u => editUser(u, x => { for (let i = 0; i < n; i++) { const z = pick(COSMETICS.filter(q => !x.cos[q.id])); if (z) x.cos[z.id] = 1; } }))} player(s).`; });
+def('streakall', 'streakall <n>   (set everyone\'s login streak)', 'Give Everyone', (c, a) => { const n = num(a[0], 7, 0, 9999); return `Streak ${n} for ${eachOnline(u => editUser(u, x => { x.streak = n; }))} player(s).`; });
+def('megagift', 'megagift   (coins + drapkins + a pet + a relic for everyone online)', 'Give Everyone', () => {
+  const n = eachOnline((u, cn) => { editUser(u, x => { x.coins += 5000 + 500 * x.level; x.drapkins += drapx(25); addPet(x, rndPet(['Rare', 'Epic', 'Legendary']).id, 1); giveRelic(x, rollRelic().id); }); toast(cn, '🎁 MEGA GIFT from the admins!', 'good'); });
+  all({ t: 'fx', k: 'confetti', sec: 8 });
+  return `Mega gift sent to ${n} player(s).`;
+});
+// in-battle help for everyone who is fighting right now
+const fighters = fn => { let n = 0; for (const r of rooms.values()) for (const u of r.units) if (u.kind === 'player' && u.conn) { fn(u, r); n += 1; } return n; };
+def('ultall', 'ultall   (full ultimate for everyone in a fight)', 'Give Everyone', () => `Charged ${fighters(u => { u.ult = 100; })} fighter(s).`);
+def('shieldall', 'shieldall   (a barrier for everyone in a fight)', 'Give Everyone', () => `Shielded ${fighters(u => { if (u.hp > 0) { u.barrier = u.max; u.barT = 15; } })} fighter(s).`);
+def('reviveall', 'reviveall   (get every fallen fighter back up)', 'Give Everyone', () => `Revived ${fighters(u => { if (u.hp <= 0 && u.conn) { u.dead = false; u.hp = Math.round(u.max * 0.6); u.inv = 2.5; } })} fighter(s).`);
+
+// ---- drops, drapkins & rain: friendly names for the events (<name> [minutes|off]) + instant showers
+const EV_ALIAS = {
+  drops2x: 'drop2', drops3x: 'drop3', drops5x: 'drop5', drops10x: 'drop10', drops50x: 'dropmax', relicdrops5x: 'relicstorm',
+  drapkins2x: 'drap2', drapkins3x: 'drap3', drapkins5x: 'drap5',
+  coins3x: 'x3coins', coins10x: 'x10coins', coins100x: 'x100coins', xp3x: 'x3xp', xp5x: 'x5xp', xp10x: 'x10xp', stars2x: 'stars2', stars3x: 'stars3',
+  rain_drapkins: 'drapkinrain', rain_drapkin_storm: 'drapkinstorm', rain_coins: 'coinrain', rain_money: 'moneystorm', rain_xp: 'xprain',
+  rain_pets: 'petrain', rain_rarepets: 'rarepetrain', rain_eggs: 'eggrain', rain_relics: 'relicrain', rain_stars: 'starrain',
+  rain_gifts: 'giftrain', rain_levels: 'levelrain', rain_skillpoints: 'skillrain', rain_shiny: 'shinyrain', rain_items: 'itemrain', rain_cosmetics: 'cosrain'
+};
+for (const [al, ev] of Object.entries(EV_ALIAS)) def(al, `${al} [minutes|off]   (${EVENTS[ev].label})`, 'Drops & Rain', (c, a) => key(a[0]) === 'off' ? CM['stop_' + ev](c, []) : CM['ev_' + ev](c, a));
+function pour(secs, em, each) {
+  secs = clampN(secs, 1, 300);
+  for (let k = 0; k < secs; k += 55) setTimeout(() => all({ t: 'fx', k: 'rain', sec: Math.min(58, secs - k), em }), k * 1000);
+  for (let i = 1; i <= secs; i++) setTimeout(() => { for (const cn of onlineConns()) editUser(cn.user, x => each(x, cn)); }, i * 1000);
+}
+def('drapkinshower', 'drapkinshower <per-second> <seconds>   (drapkins pour on everyone)', 'Drops & Rain', (c, a) => { const n = num(a[0], 2, 1, 1000), s3 = num(a[1], 15, 1, 300); pour(s3, ['🎃', '🧡', '🎃'], x => { x.drapkins += n; }); return `Drapkin shower: ${n}/s for ${s3}s.`; });
+def('coinshower', 'coinshower <per-second> <seconds>', 'Drops & Rain', (c, a) => { const n = num(a[0], 500, 1, 1e9), s3 = num(a[1], 15, 1, 300); pour(s3, ['🪙', '💰', '🪙'], x => { x.coins += n; }); return `Coin shower: ${n}/s for ${s3}s.`; });
+def('xpshower', 'xpshower <per-second> <seconds>', 'Drops & Rain', (c, a) => { const n = num(a[0], 500, 1, 1e9), s3 = num(a[1], 15, 1, 300); pour(s3, ['⭐', '✨', '⭐'], x => { addXp(x, n); }); return `XP shower: ${n}/s for ${s3}s.`; });
+def('starshower', 'starshower <per-second> <seconds>   (galaxy stars)', 'Drops & Rain', (c, a) => { const n = num(a[0], 1, 1, 1000), s3 = num(a[1], 15, 1, 300); pour(s3, ['🌟', '⭐', '🌠'], x => { x.gal.stars += n; }); return `Galaxy-star shower: ${n}/s for ${s3}s.`; });
+def('skillshower', 'skillshower <per-second> <seconds>   (skill points)', 'Drops & Rain', (c, a) => { const n = num(a[0], 1, 1, 100), s3 = num(a[1], 15, 1, 300); pour(s3, ['🧠', '💡'], x => { x.sp += n; }); return `Skill-point shower: ${n}/s for ${s3}s.`; });
+def('petshower', 'petshower <seconds>   (a random pet every 2 seconds for everyone)', 'Drops & Rain', (c, a) => { const s3 = num(a[0], 20, 2, 300); pour(s3, ['🐾', '🐶', '🐱', '🐰'], (x, cn) => { if (Math.random() < 0.5) return; const p = rndPet(['Common', 'Rare', 'Epic', 'Legendary']); addPet(x, p.id, 1); toast(cn, `🐾 Pet shower: ${p.e} ${p.n}`, 'good'); }); return `Pet shower for ${s3}s.`; });
+def('eventstorm', 'eventstorm [minutes]   (every RAIN event at the same time!)', 'Events', (c, a) => { const m2 = num(a[0], 5, 1, 120); const ids = Object.keys(EVENTS).filter(k => EVENTS[k].rain); for (const k of ids) startEvent(k, m2, true); all({ t: 'announce', text: `🌧️ EVERYTHING IS RAINING for ${m2} minute(s)!`, from: 'EVENT', sec: 6, style: 'gold' }); return `Started ${ids.length} rain events.`; });
+def('ev_random', 'ev_random [minutes]   (a random admin-abuse event)', 'Events', (c, a) => { const ids = Object.keys(EVENTS).filter(k => EVENTS[k].abuse); const k = pick(ids); startEvent(k, num(a[0], 10, 1, 1440), false); return 'Started ' + EVENTS[k].label; });
+def('ev_chaos', 'ev_chaos [minutes]   (FIVE random admin-abuse events at once)', 'Events', (c, a) => { const ids = shuf(Object.keys(EVENTS).filter(k => EVENTS[k].abuse)).slice(0, 5); const m2 = num(a[0], 5, 1, 1440); for (const k of ids) startEvent(k, m2, true); all({ t: 'announce', text: '🌀 EVENT CHAOS: ' + ids.map(k => EVENTS[k].label.split(' (')[0]).join(' + '), from: 'EVENT', sec: 8, style: 'gold' }); return 'Started: ' + ids.join(', '); });
+def('evlist', 'evlist [search]   (every event id)', 'Events', (c, a) => { const q2 = key(a[0]); const ids = Object.keys(EVENTS).filter(k => !q2 || k.includes(q2) || EVENTS[k].label.toLowerCase().includes(q2)); return `${ids.length} events (start with ev_<id> [minutes], stop with stop_<id>):\n` + ids.map(k => `  ${k.padEnd(14)} ${EVENTS[k].label}`).join('\n'); });
+def('stop_abuse', 'stop_abuse   (end every admin-abuse event, keep the classic ones)', 'Events', () => { let n = 0; for (let i = activeEvents.length - 1; i >= 0; i--) if (EVENTS[activeEvents[i].name].abuse) { activeEvents.splice(i, 1); n += 1; } all({ t: 'events', list: eventList() }); all({ t: 'fx', k: 'stop' }); for (const x of online.values()) sendMe(x); return `Stopped ${n} event(s).`; });
+
+// ---- galaxy progress tracking
+const WN = i => (i >= 0 && WARPS[i]) ? WARPS[i].e + ' ' + WARPS[i].n : '—';
+const galLine = r => `${r.on ? '🟢' : '⚪'} ${r.n.slice(0, 14).padEnd(14)} ⭐${String(r.stars).padStart(5)}  runs ${String(r.runs).padStart(3)}  wins ${String(r.wins).padStart(3)}  best ${r.best}/${GAL_JUMPS}  top ${WN(r.top).padEnd(18)} rifts ${String(r.rifts).padStart(2)}/28  shards ${r.shards}${r.live ? `   ▶ LIVE jump ${r.live.j + 1}/${r.live.J} on ${WARPS[r.live.warp].n}` : ''}`;
+def('galboard', 'galboard [n]   (top players by galaxy stars)', 'Galaxy', (c, a) => { const rows = galRows(false).sort((x, y) => y.stars - x.stars || y.wins - x.wins).slice(0, num(a[0], 15, 1, 60)); return rows.length ? `🌌 GALAXY LEADERBOARD\n` + rows.map((r, i) => `${String(i + 1).padStart(2)}. ` + galLine(r)).join('\n') : 'Nobody has played Galaxy Conquest yet.'; });
+def('galall', 'galall   (every player who has touched the galaxy)', 'Galaxy', () => { const rows = galRows(false).sort((x, y) => y.stars - x.stars); return rows.length ? `${rows.length} galaxy player(s):\n` + rows.map(galLine).join('\n') : 'Nobody has played Galaxy Conquest yet.'; });
+def('galruns', 'galruns   (everyone flying a galaxy run right now)', 'Galaxy', () => { const rows = galRows(false).filter(r => r.live); return rows.length ? `🚀 ${rows.length} live run(s):\n` + rows.map(r => `  ${r.n} — ${WARPS[r.live.warp].e} ${WARPS[r.live.warp].n} · jump ${r.live.j + 1}/${r.live.J} · ${r.live.cleared} cleared · boss at ${r.live.hp}% · ${r.live.title}`).join('\n') : 'No one is flying a galaxy run right now.'; });
+def('galtrack', 'galtrack <user>   (full galaxy progress report for one player)', 'Galaxy', (c, a) => {
+  const u = userArg(a[0]); if (!u) return 'Usage: galtrack <user> — unknown player';
+  const r = galRow(u);
+  const dimLine = GAL_REALMS.map((rid, i) => `${REALMS[rid].e} ${REALMS[rid].n} ${r.dims[i]}/4`).join('\n    ');
+  const shLine = Object.keys(r.sh).sort((x, y) => x - y).map(k => `${REALMS[k] ? REALMS[k].e : k}x${r.sh[k]}`).join(' ') || 'none';
+  return `👤 ${u.name} — Lv ${u.level}${u.stars ? ' ★' + u.stars : ''} · campaign ${Math.min(u.stage, LAST)}/${LAST} · ${r.on ? 'ONLINE' : 'seen ' + ago(u.lastSeen)}\n🌌 ${r.stars} galaxy stars · ${r.runs} runs · ${r.wins} win(s) · best ${r.best}/${GAL_JUMPS} jumps · top warp ${WN(r.top)} (next: ${WN(Math.min(WARPS.length - 1, r.top + 1))})\n🔷 Star shards (${r.kinds} kinds): ${shLine}\n🌀 Dimensions beaten ${r.rifts}/28:\n    ${dimLine}` + (r.live ? `\n▶ LIVE RIGHT NOW: ${WARPS[r.live.warp].e} ${WARPS[r.live.warp].n} · jump ${r.live.j + 1}/${r.live.J} · ${r.live.cleared} cleared · boss at ${r.live.hp}%\n   ${r.live.title}` : '');
+});
+def('galtop', 'galtop <stars|wins|runs|best|rifts|shards|warp> [n]', 'Galaxy', (c, a) => {
+  const f = { stars: 'stars', wins: 'wins', runs: 'runs', best: 'best', rifts: 'rifts', shards: 'shards', warp: 'top' }[key(a[0]) || 'stars'];
+  if (!f) return 'Usage: galtop <stars|wins|runs|best|rifts|shards|warp> [n]';
+  const rows = galRows(false).sort((x, y) => y[f] - x[f]).slice(0, num(a[1], 10, 1, 50));
+  return rows.length ? rows.map((r, i) => `${String(i + 1).padStart(2)}. ${r.n.padEnd(14)} ${f === 'top' ? WN(r.top) : r[f]}`).join('\n') : 'Nobody has played Galaxy Conquest yet.';
+});
+def('galsummary', 'galsummary   (server-wide galaxy numbers)', 'Galaxy', () => {
+  const rows = galRows(false);
+  const sum = k => rows.reduce((t2, r) => t2 + r[k], 0);
+  const byWarp = WARPS.map((w, i) => `${w.e}${rows.filter(r => r.top >= i).length}`).join('  ');
+  return `🌌 ${rows.length} galaxy player(s) of ${Object.keys(DB.users).length} · ${sum('runs')} runs · ${sum('wins')} wins · ${sum('stars')} stars earned\n   players who beat each warp: ${byWarp}\n   live runs right now: ${rows.filter(r => r.live).length}`;
+});
+def('galdims', 'galdims <user>   (dimension-by-dimension boss progress)', 'Galaxy', (c, a) => {
+  const u = userArg(a[0]); if (!u) return 'Unknown player';
+  return GAL_REALMS.map(rid => `${REALMS[rid].e} ${REALMS[rid].n}: ` + (DIM_BOSSES[rid] || []).map(i => (u.bd[BOSSES[i].id] !== undefined ? '✅' : '⬜') + BOSSES[i].e).join(' ')).join('\n');
+});
+def('galwatch', 'galwatch <user>   (spectate their galaxy run)', 'Galaxy', (c, a) => CM.spectate(c, a));
+
+// ---- help & command search
+def('cmds', 'cmds [category|search]   (list commands)', 'Help', (c, a) => {
+  const f = key(a[0] || '');
+  const cats = {};
+  for (const n of Object.keys(CM)) { const cat = (CMETA[n] || ['', 'Core'])[1]; (cats[cat] = cats[cat] || []).push(n); }
+  if (!f) return `${Object.keys(CM).length} commands in ${Object.keys(cats).length} categories. Type "cmds <category>" or "cmds <search>":\n` + Object.entries(cats).map(([k, v]) => `  ${k} (${v.length})`).join('\n');
+  const catHit = Object.keys(cats).find(k => key(k) === f);
+  const list = catHit ? cats[catHit] : Object.keys(CM).filter(n => n.includes(f));
+  return list.length ? list.map(n => '  ' + ((CMETA[n] || [n])[0])).join('\n') : 'No match.';
+});
+CM.help = (c, a) => a.length ? CM.cmds(c, a) : [
+  'ADMIN COMMAND CENTER — ' + Object.keys(CM).length + ' commands',
+  '  announce <text> · broadcast <text> · popup all <text> · news <text> · fx_confetti/fx_shake/...',
+  '  players · progress <user> · who · spectate <user> · rooms · top <stat>',
+  '  addcoins/setlevel/maxstars... · pet_<id> · relic_<id> · cos_<id> · boss_<id> · fight_<id> · ev_<event>',
+  '  heal · killboss · enrage · summon · bosshp <pct> · ban/tempban/mute/kick/resetuser',
+  '  😈 ABUSE TOOLKIT: evlist · ev_<event> [min] (64 events: ev_drop2 ev_drapkinrain ev_godhour ev_adminabuse …) · eventstorm · ev_chaos',
+  '     abosses · summon_<boss> [me|all|name] [diff] · summon_chaos · givepet <user> <pet> · petsall_<tier> · eggsall · megagift',
+  '     drops2x · drops10x · drapkins2x · rain_drapkins · drapkinshower <n> <sec> · galboard · galtrack <user> · galruns',
+  '  cmds            list every category    cmds <category|text>   search'
+].join('\n');
+CMETA.help = ['help [category]', 'Help'];
+for (const n of Object.keys(CM)) if (!CMETA[n]) CMETA[n] = [n, n.match(/^(ban|unban|tempban|mute|unmute|kick)$/) ? 'Moderation' : n.match(/^(poll|endpoll|motd|say)$/) ? 'Messaging' : n.match(/^(event|endevent|events)$/) ? 'Events' : n.match(/^(lock|slow|maint)$/) ? 'Server' : 'Players'];
+function cmdList() { return Object.keys(CM).map(n => [n, CMETA[n][0], CMETA[n][1]]); }
 
 /* ============================ HTTP + WS SERVER ============================ */
 const server = http.createServer((req, res) => {
@@ -2360,6 +3866,6 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`EXPLODED UNIVERSE v2 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v5 listening on port ${PORT}`);
   if (ADMIN_CODE === DEFAULT_CODE) console.warn('⚠️  ADMIN_CODE is the default from the source file. Set the ADMIN_CODE env var before going public!');
 });
