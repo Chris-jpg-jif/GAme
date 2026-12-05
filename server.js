@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v6 — by Chris and Adam
+  EXPLODED UNIVERSE v9 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, DATA_FILE
@@ -24,7 +24,7 @@ const OWNER = 'chris2016';
 const VOICE_MAX = 8;
 
 /* ============================ GAME DATA ============================ */
-const TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Divine', 'Secret'];
+const TIERS = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Divine', 'Secret', 'OG'];
 // [id, name, emoji, tier, power, price, currency(c=coins d=drapkins x=not for sale)]
 const PETS = [
   ['chick', 'Chick', '🐥', 'Common', 2, 50],
@@ -60,7 +60,84 @@ const PETS = [
   ['cube', 'Glitch Cube', '🧊', 'Secret', 26000, 0, 'x'],
   ['goose', 'Golden Swan', '🦢', 'Secret', 40000, 0, 'x'],
   ['pixel', 'Arcade Sprite', '🕹️', 'Secret', 60000, 0, 'x']
-].map(a => ({ id: a[0], n: a[1], e: a[2], tier: a[3], p: a[4], price: a[5], cur: a[6] || 'c' }));
+].map(a => ({ id: a[0], n: a[1], e: a[2], b: a[2], g: '', tier: a[3], p: a[4], price: a[5], cur: a[6] || 'c' }));
+
+/* ---------- v7: 200 fantasy pets (invented creatures that are not real animals) + the OG tier ----------
+   'Name|body|badge': the body emoji is the creature, the badge is what it carries or is made of.
+   Power climbs inside each tier; the pets are not for sale (eggs, boss drops, fusing and the crafting machine). */
+const FANTASY = {
+  Common: ['Floofle|🐹|🌸', 'Snorp|🐷|💤', 'Wibble Worm|🐛|🎀', 'Gumdrop Slug|🐌|🍬', 'Puddle Pup|🐶|💧', 'Blip Bunny|🐰|⚡', 'Tootle Toad|🐸|🎺', 'Mimble Mouse|🐭|🧀', 'Crumbs Crow|🐦|🍪',
+    'Jellybean Gecko|🦎|🍇', 'Muffin Mole|🦫|🧁', 'Pickle Piglet|🐖|🥒', 'Boop Bat|🦇|🔔', 'Sprinkle Sparrow|🐤|🍭', 'Noodle Eel|🐍|🍜', 'Waffle Wombat|🐨|🧇', 'Dizzy Duckling|🐥|💫',
+    'Pogo Possum|🦝|🎈', 'Tuftail|🐿️|🍂', 'Cottonpaw|🐱|☁️', 'Mochi Mew|😺|🍡', 'Bubblefin|🐠|💧', 'Peppermint Pup|🐩|❄️', 'Lint Lizard|🦎|🧶', 'Nibblet|🐹|🌰', 'Sock Sloth|🦥|🧦',
+    'Pancake Pika|🐁|🥞', 'Button Beetle|🪲|🔘', 'Clickety Cricket|🦗|🎻', 'Honeydew Hopper|🐸|🍈', 'Sunny Snail|🐌|🌻', 'Raindrop Robin|🐦|☔', 'Tumble Tortle|🐢|🍃', 'Marshmallow Mutt|🐕|🍥',
+    'Buzzle Bee|🐝|🍯', 'Pebble Pup|🦮|🪨'],
+  Rare: ['Bakooka Bird|🦜|🌴', 'Zibbit Frog|🐸|💎', 'Glimmer Gecko|🦎|✨', 'Thundermuffin|🐹|⚡', 'Frostfluff|🐰|❄️', 'Embertail Fox|🦊|🔥', 'Moonmoth|🦋|🌙', 'Starfin|🐟|⭐', 'Cactus Kitty|🐱|🌵',
+    'Shroomkin|🍄|🌿', 'Candyfloss Camel|🐪|🍭', 'Pixel Parrot|🦜|🕹️', 'Gloop Gator|🐊|🧪', 'Sparkle Seal|🦭|💫', 'Tidal Turtle|🐢|🌊', 'Cloudcub|🐻|☁️', 'Lava Llama|🦙|🌋', 'Crystal Crab|🦀|💎',
+    'Whisperwolf|🐺|🍃', 'Jazz Jackalope|🐇|🎷', 'Disco Dodo|🦤|🕺', 'Nimbus Newt|🦎|⛈️', 'Zestra|🦓|🍋', 'Bubblegum Bat|🦇|🍓', 'Prism Pigeon|🕊️|🌈', 'Rumblehorn|🦏|💥', 'Sugarwing|🦋|🍬',
+    'Cinder Cat|🐈‍⬛|🔥', 'Mossback Mouse|🐭|🌿', 'Spindle Spider|🕷️|🧵', 'Wobblewick|🐙|🕯️', 'Sparkletail|🐿️|⭐', 'Gizmo Gopher|🦫|⚙️', 'Tangle Tiger|🐅|🧶', 'Honk Hippo|🦛|📣', 'Polkapaw|🐼|🔴'],
+  Epic: ['Voltwing Drake|🐲|⚡', 'Glacier Griffin|🦅|🧊', 'Jabberwing|🐉|🌴', 'Inkbeast|🦑|🖋️', 'Nebulacorn|🦄|🌌', 'Thornback|🦔|🌹', 'Phantom Peacock|🦚|👻', 'Rocketpaw|🦝|🚀', 'Squatchling|🦍|🍃',
+    'Magmaantler|🦌|🌋', 'Auroralpaca|🦙|🌈', 'Sphinxling|🐈|🏜️', 'Clockwork Crow|🐦|⚙️', 'Gloomwing|🦇|💀', 'Tempesttern|🕊️|🌪️', 'Jellynaut|🦑|🍮', 'Boulderback|🐗|🪨', 'Wispfox|🦊|👻',
+    'Cosmicobra|🐍|🌠', 'Mirage Mantis|🦗|🌫️', 'Stormstag|🦌|⛈️', 'Ironclad|🦔|🔩', 'Plasmalin|🦔|⚛️', 'Hexhare|🐇|🔮', 'Rubyhorn|🦏|♦️', 'Quillcaster|🦔|🪄', 'Midnight Marmot|🐿️|🌑',
+    'Dunewing|🦋|🏜️', 'Hypno Hippo|🦛|🌀', 'Crimson Cockatrice|🐓|🩸', 'Blizzbison|🦬|❄️', 'Lantern Lynx|🐈|🏮', 'Glitch Hog|🐗|👾', 'Bramblebear|🐻|🌿'],
+  Legendary: ['Solarion|🦁|☀️', 'Anglerking|🐡|💡', 'Titanshell|🐢|🏔️', 'Cloudserpent|🐉|☁️', 'Phantherra|🐈‍⬛|👻', 'Emberdrake|🐲|🔥', 'Frostfang|🐺|🥶', 'Stormroc|🦅|🌩️', 'Pyrovulture|🦅|🌋',
+    'Lambathan|🐑|🌊', 'Shellgod|🐌|👑', 'Chronocat|🐆|⏳', 'Dreamwhale|🐋|💭', 'Meteorth|🦣|☄️', 'Thunderyak|🐃|⚡', 'Lunarch|🦋|🌕', 'Obsidorca|🐳|🖤', 'Spectergriff|🦅|👻', 'Candykraken|🦑|🍭',
+    'Sandwyrm|🐍|🏜️', 'Dawnraven|🐦|🌅', 'Briarhorn|🦏|🌿', 'Galecer|🦌|💨', 'Chimeragem|🦁|💎', 'Warpwalrus|🦭|🌀', 'Prismhorn|🦄|🔷', 'Sunkenking|🐠|👑', 'Rainbowroc|🦚|🌈'],
+  Mythic: ['Starstallion|🐎|⭐', 'Voidfox|🦊|🕳️', 'Chronomeleon|🦎|⏳', 'Galaxigor|🦍|🌌', 'Solarphoenix|🦅|☀️', 'Doomhound|🐕|💀', 'Aetherlotl|🦎|💠', 'Timetiger|🐅|⏰', 'Capybarion|🐹|🌠',
+    'Dragonfruit Drake|🐉|🍓', 'Mechamoth|🦋|🤖', 'Eclipseel|🐍|🌑', 'Ibisinfinity|🦩|♾️', 'Ragnarat|🐀|⚔️', 'Quasarokka|🦘|💫', 'Holohawk|🦅|📡', 'Slothularity|🦥|⚫', 'Zenzebra|🦓|☯️',
+    'Tsunamapir|🐗|🌊', 'Vortexviper|🐍|🌪️', 'Boltarsier|🐒|⚡', 'Obsidotter|🦦|🖤', 'Mirrorfang|🦡|🪞', 'Regalcobra|🐍|👑'],
+  Divine: ['Seraphswan|🦢|😇', 'Celestaur|🐎|🌟', 'Halogehog|🦔|😇', 'Sunsphinx|🦁|🌞', 'Heavenhound|🐕|👼', 'Ascendolotl|🦎|🕊️', 'Selenemoth|🦋|🌕', 'Radiantram|🐏|☀️', 'Pearlpegasus|🦄|🦪',
+    'Dawndragon|🐉|🌅', 'Aurorabeast|🦌|🌈', 'Spiritstag|🦌|🕊️', 'Cometkoi|🐠|☄️', 'Zephyrzebu|🐂|💨', 'Lotuslion|🦁|🌸', 'Crystalcrane|🦢|💠'],
+  Secret: ['Spaghetti Sloth|🦥|🍝', 'Cappuccino Croc|🐊|☕', 'Sneezeman|⛄|🤧', 'Ballerina Banana|🍌|🩰', 'Hotdog Hydra|🌭|🐉', 'Toastitan|🍞|👑', 'Pizzadactyl|🦖|🍕', 'Burgerlisk|🐍|🍔',
+    'Tacotula|🕷️|🌮', 'Sushiark|🦈|🍣', 'Donutsaurus|🦕|🍩', 'Pancake Phantom|👻|🥞', 'Ramenhorn|🦏|🍜', 'Pickle Pharaoh|🥒|👑'],
+  OG: ['OG Bakooka Bird|🦜|👑', 'OG Floofle|🐹|👑', 'OG Snorp|🐷|👑', 'OG Zibbit|🐸|👑', 'OG Wibble|🐛|👑', 'OG Gloop Gator|🐊|👑', 'OG Moonmoth|🦋|👑', 'OG Embertail|🦊|👑', 'OG Cactus Kitty|🐱|👑',
+    'OG Disco Dodo|🦤|👑', 'OG Rumblehorn|🦏|👑', 'OG Spaghetti Sloth|🦥|👑']
+};
+const FAN_POW = { Common: [3, 12], Rare: [16, 48], Epic: [70, 210], Legendary: [300, 900], Mythic: [1200, 3200], Divine: [4500, 8500], Secret: [12000, 75000], OG: [90000, 400000] };
+const FAN_TRAITS = ['crit', 'regen', 'ls', 'guard', 'coin', 'xp', 'haste', 'ult'];
+for (const tier of TIERS) {
+  const list = FANTASY[tier] || [], lo = FAN_POW[tier][0], hi = FAN_POW[tier][1];
+  list.forEach((s, i) => {
+    const [n, b, g] = s.split('|');
+    const id = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+    PETS.push({ id, n, e: b + g, b, g, tier, p: Math.round(lo * Math.pow(hi / lo, list.length > 1 ? i / (list.length - 1) : 0)), price: 0, cur: 'x', fan: 1, tr: FAN_TRAITS[(i + tier.length) % 8] });
+  });
+}
+/* ---------- v8: Cerberus, Verity, the Hydra and 20 kinds of dragon ----------
+   [name, body glyph, badge, tier, power, trait, look, group]
+   `look` is the key of the hand-built 3D model in the client (PDR in pets3d7.js), `group` lets the Dragon Egg and the dragon filter find the dragons.
+   Like every invented pet they are not sold: eggs (the new Dragon Egg hatches only dragons), boss drops, fusing and the crafting machine. */
+const MYTH = [
+  ['Hatchling Drake', '🐉', '🥚', 'Common', 11, 'regen', 'hatch', 'dragon'],
+  ['Candy Dragon', '🐉', '🍭', 'Common', 12, 'coin', 'candy', 'dragon'],
+  ['Ember Dragon', '🐉', '🔥', 'Rare', 40, 'crit', 'ember', 'dragon'],
+  ['Forest Dragon', '🐉', '🌿', 'Rare', 44, 'regen', 'forest', 'dragon'],
+  ['Desert Wyvern', '🐲', '🏜️', 'Rare', 47, 'haste', 'wyvern', 'dragon'],
+  ['Frost Dragon', '🐉', '❄️', 'Epic', 150, 'guard', 'frost', 'dragon'],
+  ['Storm Dragon', '🐉', '⚡', 'Epic', 175, 'haste', 'storm', 'dragon'],
+  ['Tide Dragon', '🐲', '🌊', 'Epic', 195, 'ls', 'tide', 'dragon'],
+  ['Venom Dragon', '🐉', '☠️', 'Epic', 208, 'ls', 'venom', 'dragon'],
+  ['Magma Dragon', '🐉', '🌋', 'Legendary', 640, 'crit', 'magma', 'dragon'],
+  ['Crystal Dragon', '🐉', '💎', 'Legendary', 740, 'guard', 'crystal', 'dragon'],
+  ['Shadow Dragon', '🐉', '🌑', 'Legendary', 840, 'ls', 'shadow', 'dragon'],
+  ['Jade Dragon', '🐲', '🍃', 'Legendary', 895, 'xp', 'jade', 'dragon'],
+  ['Hydra', '🐍', '🐉', 'Legendary', 780, 'ls', 'hydra', 'beast'],
+  ['Bone Dragon', '🐉', '💀', 'Mythic', 1900, 'ls', 'bone', 'dragon'],
+  ['Mecha Dragon', '🐉', '⚙️', 'Mythic', 2500, 'ult', 'mecha', 'dragon'],
+  ['Cerberus', '🐕', '🔥', 'Mythic', 2850, 'guard', 'cerb', 'beast'],
+  ['Gemini Dragon', '🐉', '♊', 'Mythic', 3150, 'crit', 'gemini', 'dragon'],
+  ['Celestial Dragon', '🐉', '✨', 'Divine', 6400, 'regen', 'celestial', 'dragon'],
+  ['Verity', '🐈', '😇', 'Divine', 7000, 'ult', 'verity', 'beast'],
+  ['Rainbow Dragon', '🐉', '🌈', 'Divine', 8300, 'coin', 'rainbow', 'dragon'],
+  ['Cosmic Dragon', '🐉', '🌌', 'Secret', 52000, 'ult', 'cosmic', 'dragon'],
+  ['OG Dragon', '🐉', '👑', 'OG', 390000, 'crit', 'og', 'dragon']
+];
+for (const [n, b, g, tier, p, tr, dr, grp] of MYTH) PETS.push({ id: n.toLowerCase().replace(/[^a-z0-9]/g, ''), n, e: b + g, b, g, tier, p, price: 0, cur: 'x', fan: 1, tr, dr, grp });
+for (const p of PETS) if (!p.b) { p.b = p.e; p.g = ''; }
+const PET_MAP = Object.create(null);
+for (const p of PETS) { if (PET_MAP[p.id]) throw new Error('duplicate pet id ' + p.id); PET_MAP[p.id] = p; }
+if (PETS.length !== 256) throw new Error('pet table should hold 256 pets, has ' + PETS.length);
+const FAN_TOTAL = PETS.filter(p => p.fan).length; // 200 fantasy pets + the 23 mythical creatures
+
 
 const TRAIT = {
   chick: 'regen', cat: 'crit', dog: 'guard', otter: 'xp', bunny: 'haste', duck: 'coin',
@@ -70,8 +147,52 @@ const TRAIT = {
   alien: 'ult', mecha: 'guard', genie: 'coin', trex: 'ls',
   angel: 'regen', stag: 'ult', whale: 'xp', bean: 'crit', cube: 'haste', goose: 'coin', pixel: 'ult'
 };
-for (const p of PETS) { p.tr = TRAIT[p.id] || 'crit'; p.tv = 0.012 * (TIERS.indexOf(p.tier) + 1); }
-function petById(id) { return PETS.find(p => p.id === id) || null; }
+for (const p of PETS) { p.tr = p.tr || TRAIT[p.id] || 'crit'; p.tv = 0.012 * (TIERS.indexOf(p.tier) + 1); }
+const OG_PETS = PETS.filter(p => p.tier === 'OG');
+const BY_TIER = {};
+for (const t of TIERS) BY_TIER[t] = PETS.filter(p => p.tier === t);
+const baseCount = u => Object.keys(u.pets).filter(id => PET_MAP[id]).length; // how many different NORMAL pets (Neon / Mega / hybrids are not counted twice)
+
+/* ---------- v7 dynamic pets ----------
+   Neon / Mega Neon pets and Fusing-Machine hybrids are NOT stored in PETS. They are derived from their id, so nothing has to be
+   saved besides the id (trading, equipping, the profile and every admin command just work):
+     neon_<pet>   mega_<pet>   fz_<petA>_<petB>   (A < B, letters/digits only so the underscores are unambiguous)
+   The client has a mirror of this resolver (petOf) and a test checks both give identical pets. */
+const VARS = { neon: { n: 'Neon', pm: 3, tm: 1.5, dm: 4 }, mega: { n: 'Mega Neon', pm: 10, tm: 2.5, dm: 16 } };
+const HYB = { pm: 1, tm: 0.8 };
+const DYN = new Map();
+const nameCore = s => String(s).replace(/^OG /, '');
+function hybHi(a, b) { // the stronger of two pets: higher tier, then power, then id
+  const d = TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier);
+  return d > 0 || (d === 0 && (a.p > b.p || (a.p === b.p && a.id < b.id))) ? a : b;
+}
+function hybName(a, b) { // the stronger pet lends its first word, the other its last: Dragon + Fox = "Dragon Fox"
+  const hi = hybHi(a, b), lo = hi === a ? b : a;
+  const w1 = nameCore(hi.n).split(' ')[0], w2 = nameCore(lo.n).split(' ').pop();
+  if (w1 === w2) return nameCore(lo.n) + ' Twin';
+  const n = w1 + ' ' + w2;   // two dragons would give back one of their own names (Frost + Ember = "Frost Dragon"): make it "Frost-Ember Dragon" instead
+  return n === nameCore(hi.n) || n === nameCore(lo.n) ? w1 + '-' + nameCore(lo.n).split(' ')[0] + ' ' + w2 : n;
+}
+function mkVariant(b, kind) {
+  const V = VARS[kind];
+  return { id: kind + '_' + b.id, n: V.n + ' ' + b.n, e: b.e, b: b.b, g: b.g, tier: b.tier, p: Math.round(b.p * V.pm), price: 0, cur: 'x', v: kind, base: b.id, tr: b.tr, tv: b.tv * V.tm, fan: b.fan ? 1 : 0 };
+}
+function mkHybrid(a, b) {
+  const hi = hybHi(a, b), lo = hi === a ? b : a;
+  return { id: 'fz_' + a.id + '_' + b.id, n: hybName(a, b), e: hi.b + lo.b, b: hi.b, g: lo.b, tier: hi.tier, p: Math.round((a.p + b.p) * HYB.pm), price: 0, cur: 'x', hy: [a.id, b.id], tr: hi.tr, tr2: lo.tr, tv: hi.tv * HYB.tm, fan: 0 };
+}
+function petById(id) {
+  if (typeof id !== 'string' || id.length > 64) return null;
+  const hit = PET_MAP[id];
+  if (hit) return hit;
+  let d = DYN.get(id);
+  if (d) return d;
+  let m;
+  if ((m = /^(neon|mega)_([a-z0-9]+)$/.exec(id))) { const b = PET_MAP[m[2]]; if (b) d = mkVariant(b, m[1]); }
+  else if ((m = /^fz_([a-z0-9]+)_([a-z0-9]+)$/.exec(id))) { const a = PET_MAP[m[1]], b = PET_MAP[m[2]]; if (a && b && m[1] < m[2]) d = mkHybrid(a, b); }
+  if (d) DYN.set(id, d);
+  return d || null;
+}
 
 const REALMS = [
   { id: 0, n: 'Verdant Hollow', e: '🌿', hue: 130, tag: 'Where every swamp has a king.' },
@@ -465,6 +586,8 @@ const ABUSE = [
   ['petrain', '🐾 PET RAIN', {}, {}, 'pet'],
   ['rarepetrain', '💎 RARE PET RAIN', {}, {}, 'rarepet'],
   ['eggrain', '🥚 EGG RAIN', {}, {}, 'egg'],
+  ['fanrain', '🦄 FANTASY EGG RAIN', {}, {}, 'fegg'],
+  ['cosmicrain', '🌌 COSMIC EGG RAIN', {}, {}, 'cegg'],
   ['relicrain', '🏺 RELIC RAIN', {}, {}, 'relic'],
   ['starrain', '🌟 GALAXY STAR RAIN', {}, {}, 'star'],
   ['giftrain', '🎁 GIFT RAIN', {}, {}, 'gift'],
@@ -483,8 +606,8 @@ const ACH = [
   { id: 'slayer', n: 'Boss Slayer', d: 'Defeat 100 bosses', t: u => u.kills >= 100, c: 5000, dr: 10 },
   { id: 'duelist', n: 'Duelist', d: 'Win 5 PvP matches', t: u => u.wins >= 5, c: 500, dr: 2 },
   { id: 'champ', n: 'Arena Champion', d: 'Win 25 PvP matches', t: u => u.wins >= 25, c: 4000, dr: 8 },
-  { id: 'coll10', n: 'Collector', d: 'Own 10 different pets', t: u => Object.keys(u.pets).length >= 10, c: 800, dr: 3 },
-  { id: 'coll25', n: 'Zookeeper', d: 'Own 25 different pets', t: u => Object.keys(u.pets).length >= 25, c: 8000, dr: 15 },
+  { id: 'coll10', n: 'Collector', d: 'Own 10 different pets', t: u => baseCount(u) >= 10, c: 800, dr: 3 },
+  { id: 'coll25', n: 'Zookeeper', d: 'Own 25 different pets', t: u => baseCount(u) >= 25, c: 8000, dr: 15 },
   { id: 'parry10', n: 'Sharp Reflexes', d: 'Parry 10 attacks', t: u => u.st.parries >= 10, c: 300, dr: 2 },
   { id: 'parry100', n: 'Untouchable', d: 'Parry 100 attacks', t: u => u.st.parries >= 100, c: 3000, dr: 8 },
   { id: 'dodge50', n: 'Matrix Mode', d: 'Dodge 50 attacks', t: u => u.st.dodges >= 50, c: 1000, dr: 3 },
@@ -512,8 +635,20 @@ const ACH = [
   { id: 'gal3', n: 'Cartographer', d: 'Collect Star Shards from 10 dimensions', t: u => Object.keys(u.gal.shards).length >= 10, c: 15000, dr: 20 },
   { id: 'gal4', n: 'Star Hoarder', d: 'Earn 50 Galaxy Stars', t: u => u.gal.stars >= 50, c: 30000, dr: 30 },
   { id: 'gal5', n: 'Nini Speed', d: 'Win Galaxy Conquest on Warp 4', t: u => u.gal.top >= 4, c: 120000, dr: 60 },
-  { id: 'rift1', n: 'Rift Walker', d: 'Defeat a boss in every new dimension', t: u => [7, 8, 9, 10, 11, 12].every(rid => (DIM_BOSSES[rid] || []).some(i => u.bd[BOSSES[i].id] !== undefined)), c: 20000, dr: 20 }
+  { id: 'rift1', n: 'Rift Walker', d: 'Defeat a boss in every new dimension', t: u => [7, 8, 9, 10, 11, 12].every(rid => (DIM_BOSSES[rid] || []).some(i => u.bd[BOSSES[i].id] !== undefined)), c: 20000, dr: 20 },
+  { id: 'neon1', n: 'Glow Up', d: 'Make a Neon pet in the Neon Machine', t: u => mkN(u, 'neon') >= 1, c: 3000, dr: 10 },
+  { id: 'neon10', n: 'Neon Nights', d: 'Make 10 Neon pets', t: u => mkN(u, 'neon') >= 10, c: 20000, dr: 30 },
+  { id: 'mega1', n: 'Mega Moment', d: 'Make a Mega Neon pet', t: u => mkN(u, 'mega') >= 1, c: 40000, dr: 60 },
+  { id: 'hyb1', n: 'Mix Master', d: 'Fuse a hybrid pet in the Fusing Machine', t: u => mkN(u, 'hyb') >= 1, c: 3000, dr: 10 },
+  { id: 'hyb10', n: 'Chimera Keeper', d: 'Fuse 10 hybrid pets', t: u => mkN(u, 'hyb') >= 10, c: 20000, dr: 30 },
+  { id: 'craft1', n: 'Crafty', d: 'Craft something in the Crafting Machine', t: u => mkN(u, 'craft') >= 1, c: 2000, dr: 6 },
+  { id: 'rec100', n: 'Dust Collector', d: 'Recycle 100 pets', t: u => mkN(u, 'rec') >= 100, c: 8000, dr: 15 },
+  { id: 'fan50', n: 'Fantasy Fan', d: 'Own 50 different fantasy pets', t: u => fanCount(u) >= 50, c: 30000, dr: 40 },
+  { id: 'fan200', n: 'Fantasy Master', d: 'Own all ' + FAN_TOTAL + ' fantasy pets', t: u => fanCount(u) >= FAN_TOTAL, c: 500000, dr: 300 },
+  { id: 'og1', n: 'OG Status', d: 'Own an OG pet', t: u => Object.keys(u.pets).some(id => PET_MAP[id] && PET_MAP[id].tier === 'OG'), c: 100000, dr: 120 }
 ];
+const mkN = (u, k) => (u.mk && u.mk[k]) || 0;
+const fanCount = u => { let n = 0; for (const id in u.pets) if (PET_MAP[id] && PET_MAP[id].fan) n += 1; return n; };
 
 
 /* ---------- Hero classes ---------- */
@@ -686,6 +821,16 @@ function addXp(u, n) {
 }
 function traitVal(u, p) { return p.tv * (u.sh && u.sh[p.id] ? 1.5 : 1) * (1 + 0.03 * Math.min(9, (u.pets[p.id] || 1) - 1)); }
 
+function applyTrait(m, tr, v) {
+  if (tr === 'crit') m.crit += v;
+  else if (tr === 'regen') m.regen += v * 0.3;
+  else if (tr === 'ls') m.ls += v * 0.6;
+  else if (tr === 'guard') m.dr += v;
+  else if (tr === 'coin') m.coin += v * 4;
+  else if (tr === 'xp') m.xp += v * 4;
+  else if (tr === 'haste') m.haste += v * 0.5;
+  else if (tr === 'ult') m.ult += v * 5;
+}
 function calcMods(u) {
   const m = { dmg: 0, hp: 0, crit: 0, ls: 0, stamR: 0, cdr: 0, coin: 0, xp: 0, dr: 0, revive: 0, ult: 0, ultStart: 0, thorns: 0, regen: 0, haste: 0 };
   for (const id of (u.rl || [])) {
@@ -696,14 +841,8 @@ function calcMods(u) {
     const p = petById(id);
     if (!p || !u.pets[id]) continue;
     const v = traitVal(u, p);
-    if (p.tr === 'crit') m.crit += v;
-    else if (p.tr === 'regen') m.regen += v * 0.3;
-    else if (p.tr === 'ls') m.ls += v * 0.6;
-    else if (p.tr === 'guard') m.dr += v;
-    else if (p.tr === 'coin') m.coin += v * 4;
-    else if (p.tr === 'xp') m.xp += v * 4;
-    else if (p.tr === 'haste') m.haste += v * 0.5;
-    else if (p.tr === 'ult') m.ult += v * 5;
+    applyTrait(m, p.tr, v);
+    if (p.tr2) applyTrait(m, p.tr2, v);
   }
   m.coin += 0.1 * (u.stars || 0);
   const cl = CLASSES[u.cls];
@@ -730,7 +869,8 @@ function ensureUser(u) {
     gal: { stars: 0, runs: 0, wins: 0, top: -1, best: 0, shards: {} },
     cls: '', clsPicked: false, cos: {}, look: {}, inv: { tonic: 0, ward: 0, phoenix: 0 }, lg: {}, played: 0, boostXp: 0, boostCoin: 0, custTitle: '',
     st: { crits: 0, parries: 0, dodges: 0, maxCombo: 0, eggs: 0, fuses: 0, rush: 0, flawless: 0, daily: 0, ults: 0, dmg: 0 },
-    q: { d: '', kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] }
+    q: { d: '', kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] },
+    dust: 0, mk: { neon: 0, mega: 0, hyb: 0, rec: 0, craft: 0, cpet: 0 }
   };
   for (const k in defaults) {
     if (u[k] === undefined) u[k] = JSON.parse(JSON.stringify(defaults[k]));
@@ -740,6 +880,9 @@ function ensureUser(u) {
   for (const k of ['stars', 'runs', 'wins', 'best']) if (typeof u.gal[k] !== 'number') u.gal[k] = 0;
   if (typeof u.gal.top !== 'number') u.gal.top = -1;
   if (!u.gal.shards || typeof u.gal.shards !== 'object') u.gal.shards = {};
+  if (!u.mk || typeof u.mk !== 'object') u.mk = { neon: 0, mega: 0, hyb: 0, rec: 0, craft: 0, cpet: 0 };
+  for (const k of ['neon', 'mega', 'hyb', 'rec', 'craft', 'cpet']) if (typeof u.mk[k] !== 'number') u.mk[k] = 0;
+  if (typeof u.dust !== 'number' || !(u.dust >= 0)) u.dust = 0;
   if (!u.q || typeof u.q !== 'object' || u.q.d !== today()) {
     u.q = { d: today(), kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] };
   }
@@ -754,6 +897,7 @@ function grantAll(u) {
   u.allSkills = true;
   u.coins = Math.max(u.coins, 999999999);
   u.drapkins = Math.max(u.drapkins, 99999999);
+  u.dust = Math.max(u.dust || 0, 999999);
   u.level = Math.max(u.level, 99);
   u.weapon = Math.max(u.weapon, 50);
   for (const p of PETS) u.pets[p.id] = Math.max(u.pets[p.id] || 0, 5);
@@ -765,9 +909,26 @@ function grantAll(u) {
   if (!u.cls) u.cls = 'knight';
 }
 
+let bootFresh = true, saveOK = true, lastBak = 0;
+function loadRaw() { // the save file, or its last backup when the file itself is unreadable (the broken file is kept, never overwritten)
+  for (const f of [DATA_FILE, DATA_FILE + '.bak']) {
+    if (!fs.existsSync(f)) continue;
+    try {
+      const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (!raw || typeof raw !== 'object' || !raw.users) throw new Error('no accounts table in it');
+      if (f !== DATA_FILE) console.warn(`⚠️  ${DATA_FILE} could not be read, so the backup ${f} was loaded instead.`);
+      return raw;
+    } catch (err) {
+      console.warn(`⚠️  Could not read ${f}: ${err.message}`);
+      if (f === DATA_FILE) { try { fs.renameSync(f, f + '.broken-' + Date.now()); console.warn('   The unreadable file was kept next to it as .broken-… so nothing is lost.'); } catch (_) { /* ignore */ } }
+    }
+  }
+  return null;
+}
 try {
-  if (fs.existsSync(DATA_FILE)) {
-    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const raw = loadRaw();
+  if (raw) {
+    bootFresh = false;
     if (raw && raw.users) {
       for (const k in raw.users) {
         if (Object.prototype.hasOwnProperty.call(raw.users, k)) {
@@ -798,9 +959,12 @@ function saveNow() {
     const now = Date.now();
     for (const h in DB.tokens) if (DB.tokens[h].exp < now) delete DB.tokens[h];
     fs.writeFileSync(tmp, JSON.stringify(DB));
+    if (now - lastBak > 300000 && fs.existsSync(DATA_FILE)) { try { fs.copyFileSync(DATA_FILE, DATA_FILE + '.bak'); lastBak = now; } catch (_) { /* a missing backup is not fatal */ } }
     fs.renameSync(tmp, DATA_FILE);
+    if (!saveOK) { saveOK = true; console.log('Saving works again.'); }
   } catch (err) {
-    console.error('Save failed:', err.message);
+    if (saveOK) console.error('⚠️  SAVING FAILED — accounts will be lost when the server stops. Put DATA_FILE on a folder that can be written and is kept. (' + err.message + ')');
+    saveOK = false;
   }
 }
 function saveSoon() {
@@ -809,6 +973,10 @@ function saveSoon() {
 }
 process.on('SIGINT', () => { saveNow(); process.exit(0); });
 process.on('SIGTERM', () => { saveNow(); process.exit(0); });
+process.on('SIGHUP', () => { saveNow(); process.exit(0); });
+process.on('exit', saveNow);
+process.on('uncaughtException', err => { console.error('Uncaught exception:', err && err.stack || err); saveNow(); process.exit(1); });
+saveNow(); // writes the file right away: proves the disk works and makes the first backup
 setInterval(saveNow, 60000).unref();
 
 function find(n) { return DB.users[key(n)] || null; }
@@ -831,6 +999,7 @@ function codeOK(code) {
 function clampUser(u) {
   u.coins = clampN(u.coins, 0, 1e12);
   u.drapkins = clampN(u.drapkins, 0, 1e9);
+  u.dust = clampN(u.dust, 0, 1e12);
   u.level = clampN(u.level, 1, 999);
   u.weapon = clampN(u.weapon, 0, 999);
   u.xp = clampN(u.xp, 0, 1e12);
@@ -853,7 +1022,7 @@ function profile(u) {
     sk: SKILLS.filter(s => skillOK(u, s.id)).map(s => s.id),
     q: u.q, wheelOk: u.lastWheel !== today(), dailyOk: u.lastDaily !== today(), chOk: u.lastChallenge !== today(),
     title: titleOf(u), shopM: evMult('shop'), relics: u.relics, rl: u.rl, ach: u.ach, bd: u.bd, bk: u.bk, st: u.st,
-    gal: u.gal, mods: calcMods(u), cls: u.cls, clsPicked: Boolean(u.clsPicked), cos: u.cos, look: u.look, inv: u.inv, lg: u.lg, boostXp: u.boostXp, boostCoin: u.boostCoin, played: u.played
+    gal: u.gal, mods: calcMods(u), cls: u.cls, clsPicked: Boolean(u.clsPicked), cos: u.cos, look: u.look, inv: u.inv, lg: u.lg, boostXp: u.boostXp, boostCoin: u.boostCoin, played: u.played, dust: u.dust, mk: u.mk
   };
 }
 
@@ -965,6 +1134,7 @@ class Conn {
     socket.on('data', d => this.onData(d));
     socket.on('close', () => this.onClose());
     socket.on('error', () => { /* ignore socket reset */ });
+    if (!saveOK) this.send({ t: 'srv', save: false }); // the login screen warns when this server cannot write its save file
   }
 
   onData(d) {
@@ -1100,14 +1270,29 @@ function banned(k) {
 }
 function eventList() { return activeEvents.map(e => ({ name: e.name, label: EVENTS[e.name].label, until: e.until })); }
 
-function issueToken(k) {
+const TOK_TTL = 30 * 86400000, TOK_MAX = 10;
+function issueToken(k, reuse) {
+  const now = Date.now();
+  if (reuse) { // "stay signed in": the same token keeps working (and its 30 days start over), so a lost reply, a second tab or a reconnect can never use it up
+    const rec = DB.tokens[sha(reuse)];
+    if (rec && rec.k === k) { if (now - (rec.exp - TOK_TTL) > 3600000) { rec.exp = now + TOK_TTL; saveSoon(); } return reuse; }
+  }
   const tok = crypto.randomBytes(24).toString('hex');
-  DB.tokens[sha(tok)] = { k, exp: Date.now() + 30 * 86400000 };
+  DB.tokens[sha(tok)] = { k, exp: now + TOK_TTL, t: now };
+  const mine = Object.keys(DB.tokens).filter(h => DB.tokens[h].k === k).sort((a, b) => (DB.tokens[a].t || 0) - (DB.tokens[b].t || 0));
+  while (mine.length > TOK_MAX) delete DB.tokens[mine.shift()]; // at most 10 remembered devices per account
   saveSoon();
   return tok;
 }
+function revokeTokens(k, keepTok) { // sign an account out everywhere (except the device that asked, when keepTok is given)
+  const keepH = keepTok ? sha(String(keepTok)) : null;
+  for (const h of Object.keys(DB.tokens)) if (DB.tokens[h].k === k && h !== keepH) delete DB.tokens[h];
+  saveSoon();
+}
+// "Dog 123", "dog-123" and " dog123 " all find the account dog123
+function findLoose(n) { const s0 = String(n || '').trim(); return find(s0) || find(s0.replace(/\s+/g, '')) || find(s0.replace(/[\s-]+/g, '_')) || null; }
 
-function login(c, u) {
+function login(c, u, reuseTok) {
   // ADMIN_LOCAL=0 disables. Anyone logging in from the server's own machine (localhost) is always admin.
   if (c.local && process.env.ADMIN_LOCAL !== '0' && !u.admin) editUser(u, x => { grantAll(x); });
   const k = key(u.name);
@@ -1123,12 +1308,12 @@ function login(c, u) {
   online.set(k, c);
   u.lastSeen = Date.now();
   c.since = Date.now();
-  const tok = issueToken(k);
+  const tok = issueToken(k, reuseTok);
 
   c.send({
     t: 'welcome',
     me: profile(u),
-    PETS, SKILLS, QUESTS, TIERS, RELICS: RELICS.map(r => ({ id: r.id, n: r.n, e: r.e, rar: r.rar, d: r.d })),
+    PETS, SKILLS, QUESTS, TIERS, EGGS, MACH: MACH_PUB, RELICS: RELICS.map(r => ({ id: r.id, n: r.n, e: r.e, rar: r.rar, d: r.d })),
     ACH: ACH.map(a => ({ id: a.id, n: a.n, d: a.d, c: a.c, dr: a.dr })),
     REALMS, AVATARS, MUT, DIFF, BLESS: BLESSINGS.map(b => ({ id: b.id, n: b.n, e: b.e, d: b.d })),
     ATK: Object.fromEntries(Object.entries(ATK).map(([k2, v]) => [k2, { l: v.l, par: Boolean(v.par), tele: v.tele, sh: v.shape || null }])),
@@ -1180,18 +1365,35 @@ function giveRelic(u, id) {
 }
 function rollRelic() { return weighted(RELICS, r => r.w); }
 
-// One egg roll (the shop egg, egg rain and the egg commands all use this). Events: luck = rarer pets, shiny = shiny odds.
-function rollEgg() {
+/* ---------- EGGS (v7): four kinds. w = chance in % for [Common, Rare, Epic, Legendary, Mythic, Divine, Secret, OG] ---------- */
+const EGGS = {
+  basic: { n: 'Pet Egg', e: '🥚', cost: 300, cur: 'c', w: [45, 30, 16, 7, 1.6, 0.32, 0.08, 0], d: 'Every pet in the game, real and fantasy.' },
+  fantasy: { n: 'Fantasy Egg', e: '🦄', cost: 900, cur: 'c', w: [34, 32, 20, 9, 3.4, 1.2, 0.4, 0], fan: 1, d: 'Only invented fantasy creatures. Better odds.' },
+  cosmic: { n: 'Cosmic Egg', e: '🌌', cost: 60, cur: 'd', w: [0, 0, 55, 30, 11.5, 3, 0.5, 0], d: 'Epic or better, every time.' },
+  og: { n: 'OG Egg', e: '👑', cost: 300, cur: 'd', w: [0, 0, 0, 38, 36, 19, 5.5, 1.5], d: 'Legendary or better. The only egg that can hatch an OG pet.' },
+  dragon: { n: 'Dragon Egg', e: '🐉', cost: 2500, cur: 'c', w: [10, 24, 30, 21, 10, 3.5, 1, 0.5], grp: 'dragon', d: 'Hatches only dragons: 20 kinds, from tiny hatchlings to the OG Dragon.' }
+};
+for (const k in EGGS) { const s = EGGS[k].w.reduce((a, b) => a + b, 0); if (Math.abs(s - 100) > 1e-6) throw new Error('egg odds for ' + k + ' sum to ' + s); }
+
+const eggKind = k => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(EGGS, k) ? k : 'basic');
+// One egg roll (the shop eggs, egg rain, crafted eggs and the egg commands all use this). Events: luck = rarer pets, shiny = shiny odds.
+function rollEgg(kind) {
+  const E = Object.prototype.hasOwnProperty.call(EGGS, kind) ? EGGS[kind] : EGGS.basic;
   const luck = evMult('luck');
-  const r = luck > 1 ? 1 - Math.pow(Math.random(), luck) : Math.random();
-  const tier = r < 0.45 ? 'Common' : r < 0.75 ? 'Rare' : r < 0.91 ? 'Epic' : r < 0.98 ? 'Legendary' : r < 0.996 ? 'Mythic' : r < 0.9992 ? 'Divine' : 'Secret';
-  const pool = PETS.filter(p => p.tier === tier);
-  const p = pick(pool.length ? pool : PETS);
-  return { p, tier, shiny: Math.random() < Math.min(1, 0.04 * evMult('shiny')) };
+  const r = (luck > 1 ? 1 - Math.pow(Math.random(), luck) : Math.random()) * 100;
+  let acc = 0, ti = -1, last = 0;
+  for (let i = 0; i < TIERS.length; i++) { if (E.w[i] > 0) last = i; acc += E.w[i]; if (ti < 0 && r < acc && E.w[i] > 0) ti = i; }
+  if (ti < 0) ti = last;
+  let pool = BY_TIER[TIERS[ti]];
+  if (E.fan) pool = pool.filter(p => p.fan);
+  if (E.grp) pool = pool.filter(p => p.grp === E.grp);
+  const p = pick(pool.length ? pool : E.grp ? PETS.filter(q => q.grp === E.grp) : PETS);
+  return { p, tier: p.tier, shiny: Math.random() < Math.min(1, 0.04 * evMult('shiny')) };
 }
 
 /* ---------- RAIN events: a gift pours on everyone online (ticked once a second from the main loop) ---------- */
 const rainPet = (x, tiers) => { const p = pick(PETS.filter(q => tiers.includes(q.tier))); addPet(x, p.id, 1); return p.e + ' ' + p.n; };
+const eggGift = (x, kind) => { const e = rollEgg(kind); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; return `🥚 Egg rain: ${e.p.e} ${e.p.n}${e.shiny ? ' ✨' : ''}`; };
 const RAINS = {
   drap: { em: ['🎃', '🧡', '🎃'], every: 4, gift: x => { x.drapkins += drapx(3); } },
   drapstorm: { em: ['🎃', '🎃', '🔥'], every: 3, gift: x => { x.drapkins += drapx(25); } },
@@ -1200,7 +1402,9 @@ const RAINS = {
   xp: { em: ['⭐', '✨', '⭐'], every: 3, gift: x => { addXp(x, 60 * x.level + 150); } },
   pet: { em: ['🐾', '🐶', '🐱', '🐰'], every: 20, gift: x => '🐾 Pet rain: ' + rainPet(x, ['Common', 'Rare', 'Epic']) },
   rarepet: { em: ['💎', '🐉', '🦄'], every: 30, gift: x => '💎 Rare pet rain: ' + rainPet(x, ['Epic', 'Legendary', 'Mythic']) },
-  egg: { em: ['🥚', '🐣', '🥚'], every: 10, gift: x => { const e = rollEgg(); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; return `🥚 Egg rain: ${e.p.e} ${e.p.n}${e.shiny ? ' ✨' : ''}`; } },
+  egg: { em: ['🥚', '🐣', '🥚'], every: 10, gift: x => eggGift(x, 'basic') },
+  fegg: { em: ['🥚', '✨', '🦄'], every: 12, gift: x => eggGift(x, 'fantasy') },
+  cegg: { em: ['🌌', '🥚', '🌠'], every: 20, gift: x => eggGift(x, 'cosmic') },
   relic: { em: ['🏺', '🔮', '📿'], every: 30, gift: x => { const i = giveRelic(x, rollRelic().id); return `🏺 Relic rain: ${RELIC[i.id].e} ${RELIC[i.id].n}`; } },
   star: { em: ['🌟', '⭐', '🌠'], every: 15, gift: x => { x.gal.stars += 1; } },
   gift: {
@@ -1303,7 +1507,7 @@ function serUnit(u, full) {
     shield: u.inv > 0 ? 1 : 0, rage: u.rage > 0 ? 1 : 0, stun: u.stun > 0 ? Math.round(u.stun * 10) / 10 : 0,
     dodge: u.dodge > 0 ? 1 : 0, parry: u.parry > 0 ? 1 : 0, curse: u.curse > 0 ? 1 : 0,
     pois: u.pois > 0 ? 1 : 0, burn: u.burn > 0 ? 1 : 0,
-    ph: u.ph || 1, pets: u.pets || [], hue: u.hue, big: u.big ? 1 : 0, bi: u.bossIdx, left: u.left ? 1 : 0,
+    ph: u.ph || 1, pets: u.pets || [], pids: full ? u.pids : undefined, hue: u.hue, big: u.big ? 1 : 0, bi: u.bossIdx, left: u.left ? 1 : 0,
     x: Math.round((u.x || 0) * 100) / 100, z: Math.round((u.z || 0) * 100) / 100, conf: u.conf > 0 ? 1 : 0,
     cls: u.cls || null, lk: full ? u.look || null : undefined, rec: u.recover > 0 ? 1 : 0,
     tele: u.tele ? {
@@ -1350,6 +1554,7 @@ function mkPlayerUnit(c, team, r) {
     id: 'u:' + key(u.name), kind: 'player', name: u.name, e: u.av || '🧙', team,
     hp: max, max, dmg: weaponDmg(u), pp: petPower(u),
     pets: u.equip.filter(id => u.pets[id]).map(id => { const p = petById(id); return p ? p.e : '🐾'; }),
+    pids: u.equip.filter(id => u.pets[id]).slice(0, 3), // ids, so the client can draw each companion as a 3D model
     conn: c, cd, mods, bl: [], stam: 100, ult: Math.min(100, mods.ultStart), combo: 0, comboT: 0, atkCd: 0, parryCd: 0,
     dodge: 0, parry: 0, inv: 0, barrier: wardBar * max, barT: wardBar ? 12 : 0, rage: 0, stun: 0, curse: 0, pois: 0, poisD: 0, burn: 0, burnD: 0, od: 0, conf: 0, dash: 0,
     dotAcc: 0, dotT: 0, revived: false, taken: 0, dealt: 0, crit: 0, parried: 0, dodged: 0, acc: { coins: 0, xp: 0, pets: [], relics: [], lv: 0 },
@@ -2193,7 +2398,8 @@ function dropRoll(unit, idx, mult, diff) {
     const pool = PETS.filter(p => b.drop.includes(p.tier));
     const lo = pool.filter(p => p.tier === b.drop[0]);
     const hi = pool.filter(p => p.tier !== b.drop[0]);
-    const p = pick(hi.length && Math.random() < 0.18 ? hi : (lo.length ? lo : PETS));
+    let p = pick(hi.length && Math.random() < 0.18 ? hi : (lo.length ? lo : PETS));
+    if (b.chance >= 0.5 && Math.random() < 0.002 * evMult('luck')) p = pick(OG_PETS); // the late bosses can very rarely drop an OG pet
     editUser(u, x => addPet(x, p.id, 1));
     unit.acc.pets.push(p.id);
   }
@@ -2523,17 +2729,22 @@ const H = {
     const u = newUser(name, pw);
     if (reserved) { u.creator = true; ensureUser(u); }
     DB.users[key(name)] = u;
-    saveSoon();
     login(c, u);
+    saveNow(); // a new account is written to disk at once (not 1 second later), so stopping the server right after never loses it
   },
 
   login(c, m) {
-    if (ipBlocked(c.ip)) return c.send({ t: 'err', text: 'Too many attempts. Wait a minute.' });
-    const u = find(m.name || '');
+    if (ipBlocked(c.ip)) return c.send({ t: 'err', text: 'Too many wrong tries. Wait a minute, then try again.' });
+    const typed = String(m.name || '').trim();
+    const u = findLoose(typed);
     const pw = String(m.pass || '').slice(0, 64);
-    if (!u || !checkPw(u, pw)) {
+    if (!u) {
       ipFail(c.ip);
-      return c.send({ t: 'err', text: 'Wrong username or password' });
+      return c.send({ t: 'err', code: 'nouser', text: `There is no player called "${typed.slice(0, 16)}" on this server. Check the spelling, or tap NEW PLAYER to make it.` + (bootFresh && process.uptime() < 7 * 86400 ? ' (This server started with an empty save file. If you had an account before, the host did not keep data.json.)' : '') });
+    }
+    if (!checkPw(u, pw)) {
+      ipFail(c.ip);
+      return c.send({ t: 'err', code: 'badpw', text: `Wrong password for ${u.name}. Try again.` });
     }
     const banMsg = banned(key(u.name));
     if (banMsg) return c.send({ t: 'err', text: banMsg });
@@ -2542,12 +2753,29 @@ const H = {
   },
 
   resume(c, m) {
-    const rec = DB.tokens[sha(String(m.tok || ''))];
+    const tok = String(m.tok || '').slice(0, 100);
+    const rec = tok ? DB.tokens[sha(tok)] : null;
     const k = rec && rec.exp > Date.now() ? rec.k : null;
     const u = k && find(k);
-    if (!u || banned(k) || (maintenance && !u.admin)) return c.send({ t: 'err', text: '', silent: true });
-    delete DB.tokens[sha(String(m.tok))];
-    login(c, u);
+    if (!u) return c.send({ t: 'err', text: '', silent: true });
+    const bm = banned(k);
+    if (bm) return c.send({ t: 'err', text: bm, silent: true });
+    if (maintenance && !u.admin) return c.send({ t: 'err', text: 'The server is in maintenance. Try again in a moment.', keep: true });
+    login(c, u, tok);
+  },
+
+  chpass(c, m) { // Settings -> change password
+    const u = c.user; if (!u || !m) return;
+    if (ipBlocked(c.ip)) return toast(c, 'Too many wrong tries. Wait a minute.', 'bad');
+    const oldPw = String(m.old || '').slice(0, 64), nw = String(m.pw || '');
+    if (!checkPw(u, oldPw)) { ipFail(c.ip); return toast(c, 'Your current password is wrong.', 'bad'); }
+    if (nw.length < 4 || nw.length > 64) return toast(c, 'The new password needs 4-64 characters.', 'bad');
+    if (nw === oldPw) return toast(c, 'That is the same password.', 'bad');
+    u.salt = crypto.randomBytes(16).toString('hex'); u.hash = hashPw(nw, u.salt);
+    revokeTokens(key(u.name), m.tok); // every other device has to sign in again with the new password
+    saveNow();
+    c.send({ t: 'chpass', ok: true });
+    toast(c, '🔑 Password changed. Other devices must sign in again.', 'good');
   },
 
   ping(c) { c.send({ t: 'pong' }); },
@@ -2555,7 +2783,8 @@ const H = {
     if (['play', 'pets', 'shop', 'gear', 'quests', 'friends', 'chat', 'ranks', 'admin', 'settings', 'trade'].includes(m.tab)) c.where = m.tab;
   },
 
-  logout(c) {
+  logout(c, m) {
+    if (c.user && m && m.tok) { const h = sha(String(m.tok).slice(0, 100)); const rec = DB.tokens[h]; if (rec && rec.k === key(c.user.name)) { delete DB.tokens[h]; saveSoon(); } } // this device is signed out for good
     if (c.user) tradeDrop(c, `${c.user.name} logged out.`);
     leaveAll(c);
     if (c.user) {
@@ -2632,7 +2861,7 @@ const H = {
   equip(c, m) {
     const u = c.user;
     const id = String(m.id || '');
-    if (!u.pets[id]) return;
+    if (!petById(id) || !u.pets[id]) return;
     editUser(u, x => {
       const idx = x.equip.indexOf(id);
       if (idx >= 0) x.equip.splice(idx, 1);
@@ -2658,31 +2887,39 @@ const H = {
 
   egg(c, m) {
     const u = c.user;
+    const kind = eggKind(m.kind);
+    const E = EGGS[kind];
     const n = [1, 5, 10].includes(Number(m.n)) ? Number(m.n) : 1;
-    const each = Math.max(1, Math.ceil(300 * evMult('shop')));
+    const each = Math.max(1, Math.ceil(E.cost * evMult('shop')));
     const total = each * n;
-    if (u.coins < total) return toast(c, 'Not enough coins');
+    const cur = E.cur === 'd' ? 'drapkins' : 'coins';
+    if (u[cur] < total) return toast(c, 'Not enough ' + cur);
     const results = [];
     editUser(u, x => {
-      x.coins -= total;
+      x[cur] -= total;
       for (let i = 0; i < n; i++) {
-        const egg = rollEgg();
+        const egg = rollEgg(kind);
         addPet(x, egg.p.id, 1);
         if (egg.shiny) x.sh[egg.p.id] = true;
         x.q.eggs += 1; x.st.eggs += 1;
         results.push({ id: egg.p.id, tier: egg.tier, shiny: egg.shiny });
       }
     });
-    c.send({ t: 'hatch', list: results });
+    c.send({ t: 'hatch', list: results, kind });
   },
 
   fuse(c, m) {
     const u = c.user;
-    const p = petById(String(m.id || ''));
+    const p = PET_MAP[String(m.id || '')]; // only normal pets: Neon, Mega and hybrid pets have their own machines
     if (!p || (u.pets[p.id] || 0) < 3) return toast(c, 'You need 3 of the same pet');
+    if (p.tier === 'OG') return toast(c, 'OG is the top rarity. Nothing is higher.');
     const ti = TIERS.indexOf(p.tier);
-    const up = Math.random() < 0.75 && ti < TIERS.length - 1 ? TIERS[ti + 1] : p.tier;
-    const out = pick(PETS.filter(x => x.tier === up && x.id !== p.id)) || pick(PETS.filter(x => x.tier === up)) || p;
+    let out;
+    if (p.tier === 'Secret') out = Math.random() < 0.08 ? pick(OG_PETS) : (pick(PETS.filter(x => x.tier === 'Secret' && x.id !== p.id)) || p); // 8% for an OG pet
+    else {
+      const up = Math.random() < 0.75 ? TIERS[ti + 1] : p.tier;
+      out = pick(PETS.filter(x => x.tier === up && x.id !== p.id)) || pick(PETS.filter(x => x.tier === up)) || p;
+    }
     editUser(u, x => { addPet(x, p.id, -3); addPet(x, out.id, 1); x.st.fuses += 1; });
     c.send({ t: 'hatch', list: [{ id: out.id, tier: out.tier, shiny: false, fused: p.id }] });
   },
@@ -2786,7 +3023,7 @@ const H = {
       t: 'prof',
       p: {
         name: t.name, av: t.av, level: t.level, stars: t.stars, title: titleOf(t), kills: t.kills, wins: t.wins, losses: t.losses,
-        mmr: t.mmr, tb: t.tb, hb: t.hb, pets: Object.keys(t.pets).length, ach: t.ach.length, stage: t.stage, equip: t.equip,
+        mmr: t.mmr, tb: t.tb, hb: t.hb, pets: baseCount(t), ach: t.ach.length, stage: t.stage, equip: t.equip,
         online: online.has(key(t.name))
       }
     });
@@ -3339,7 +3576,7 @@ const ago = ts => { if (!ts) return 'never'; const m = Math.round((Date.now() - 
 const hrs = s => ((s || 0) / 3600).toFixed(1) + 'h';
 function userRow(u) {
   const oc = online.get(key(u.name));
-  return { n: u.name, lv: u.level, st: u.stars || 0, stage: u.stage, kills: u.kills, wins: u.wins, pets: Object.keys(u.pets).length, coins: u.coins, tb: u.tb, hb: u.hb, mmr: u.mmr, cls: u.cls || '', seen: u.lastSeen || 0, played: u.played || 0, on: Boolean(oc), battle: Boolean(oc && oc.room), adm: Boolean(u.admin), created: u.created || 0 };
+  return { n: u.name, lv: u.level, st: u.stars || 0, stage: u.stage, kills: u.kills, wins: u.wins, pets: baseCount(u), coins: u.coins, tb: u.tb, hb: u.hb, mmr: u.mmr, cls: u.cls || '', seen: u.lastSeen || 0, played: u.played || 0, on: Boolean(oc), battle: Boolean(oc && oc.room), adm: Boolean(u.admin), created: u.created || 0 };
 }
 // ---- Galaxy progress tracker (admin only): one row per player who has touched the galaxy, with their live run if they are flying one
 const GAL_REALMS = [7, 8, 9, 10, 11, 12, 13];
@@ -3506,7 +3743,7 @@ def('progress', 'progress <user>   (full progress report)', 'Players', (c, a) =>
   return [`${t.name} ${t.admin ? '[ADMIN] ' : ''}(${CLASSES[t.cls] ? CLASSES[t.cls].n : 'no class yet'})`,
     `Level ${t.level} ★${t.stars || 0} · XP ${t.xp}/${needXp(t.level)} · SP ${t.sp}`, `Campaign stage ${t.stage + 1}/${CAMP} · kills ${t.kills} · PvP ${t.wins}W/${t.losses}L MMR ${t.mmr}`,
     `Tower ${t.tb} · Horde ${t.hb} · coins ${fmtN(t.coins)} · drapkins ${fmtN(t.drapkins)} · weapon +${t.weapon}`,
-    `Pets ${Object.keys(t.pets).length}/${PETS.length} (shiny ${Object.keys(t.sh).length}) · relics ${Object.keys(t.relics).length}/${RELICS.length} · cosmetics ${Object.keys(t.cos).length}/${COSMETICS.length} · achievements ${t.ach.length}/${ACH.length}`,
+    `Pets ${baseCount(t)}/${PETS.length} (shiny ${Object.keys(t.sh).length}) · relics ${Object.keys(t.relics).length}/${RELICS.length} · cosmetics ${Object.keys(t.cos).length}/${COSMETICS.length} · achievements ${t.ach.length}/${ACH.length}`,
     `Legends beaten: ${Object.keys(t.lg).join(', ') || 'none'}`, `Best difficulty per boss: ${best || 'none'}`,
     `Playtime ${hrs(t.played)} · last seen ${online.has(key(t.name)) ? 'ONLINE NOW' : ago(t.lastSeen)} · joined ${t.created ? new Date(t.created).toDateString() : '?'}`].join('\n');
 });
@@ -3925,6 +4162,207 @@ def('tradeunban', 'tradeunban <user>', 'Trading', (c, a) => { const t = userArg(
 def('tradeoff', 'tradeoff   (switch trading off for everyone and cancel live trades)', 'Trading', () => { DB.tradeOff = true; saveSoon(); let n = 0; for (const T of [...new Set(tradesBy.values())]) { tradeEnd(T, null, 'Trading was switched off by an admin.'); n += 1; } return `Trading is OFF (${n} live trade(s) cancelled).`; });
 def('tradeon', 'tradeon   (switch trading back on)', 'Trading', () => { DB.tradeOff = false; saveSoon(); return 'Trading is ON.'; });
 
+/* ============================ v7: THE MACHINES ============================
+   Neon Machine     4 of the same pet          -> 1 Neon pet   (3x power, stronger traits)
+   Mega Neon        4 Neon of the same pet     -> 1 Mega Neon  (10x power, strongest traits)
+   Fusing Machine   2 different pets + coins   -> 1 hybrid with BOTH pets' traits   (and the old 3-of-a-kind tier-up fuse)
+   Crafting Machine recycle spare pets into dust, spend dust on potions, eggs, or any pet up to Divine
+   The server decides everything; the client only asks. Every step is checked against what the player really owns,
+   a shiny pet's glow moves to the new pet when its last copy goes into a machine, and the machines never take your LAST copy
+   of a pet when recycling. */
+const DUST = [1, 4, 16, 64, 256, 1024, 4096, 16384]; // dust for recycling one spare copy of a normal pet, by tier
+const CRAFT_PET = { Common: 5, Rare: 20, Epic: 80, Legendary: 320, Mythic: 1280, Divine: 5120 }; // dust to craft one pet (Secret and OG can only be found)
+const dustOf = p => { const d = DUST[TIERS.indexOf(p.tier)] || 1; return p.v ? d * VARS[p.v].dm : p.hy ? d * 2 : d; };
+const hybCost = (a, b) => 200 * Math.pow(1 + TIERS.indexOf(a.tier) + TIERS.indexOf(b.tier), 2);
+const giveInv = (k, n) => x => { x.inv[k] = (x.inv[k] || 0) + n; };
+const RECIPES = [
+  { id: 'tonic', n: 'Giant Tonic x3', e: '🧪', dust: 24, give: giveInv('tonic', 3) },
+  { id: 'ward', n: 'Guardian Ward x3', e: '🔰', dust: 24, give: giveInv('ward', 3) },
+  { id: 'phoenix', n: 'Phoenix Token', e: '🪙', dust: 60, give: giveInv('phoenix', 1) },
+  { id: 'xp30', n: 'XP Elixir (30 min)', e: '⭐', dust: 90, give: x => { x.boostXp = Math.max(Date.now(), x.boostXp || 0) + 1800000; } },
+  { id: 'coin30', n: 'Gold Rush Potion (30 min)', e: '💰', dust: 90, give: x => { x.boostCoin = Math.max(Date.now(), x.boostCoin || 0) + 1800000; } },
+  { id: 'egg_fantasy', n: 'Fantasy Egg', e: '🦄', dust: 150, egg: 'fantasy' },
+  { id: 'egg_cosmic', n: 'Cosmic Egg', e: '🌌', dust: 700, egg: 'cosmic' },
+  { id: 'egg_og', n: 'OG Egg', e: '👑', dust: 9000, egg: 'og' }
+];
+const MACH_PUB = { DUST, CPET: CRAFT_PET, VARS, HYB, HYBC: 200, RECIPES: RECIPES.map(r => ({ id: r.id, n: r.n, e: r.e, dust: r.dust, egg: r.egg || '' })) };
+
+H.mach = function (c, m) {
+  const u = c.user, k = String(m.k || '');
+  const bad = msg => { c.send({ t: 'mach', k: 'fail', msg }); toast(c, msg); };
+  const baseOf = id => PET_MAP[String(id || '')] || null; // only normal pets go into the machines
+  const owned = id => u.pets[id] || 0;
+  const fmtN = n => Math.round(n).toLocaleString('en-US');
+
+  if (k === 'neon' || k === 'mega') {
+    const bp = baseOf(m.id);
+    if (!bp) return bad('That pet cannot go in this machine.');
+    const from = k === 'neon' ? bp.id : 'neon_' + bp.id, to = (k === 'neon' ? 'neon_' : 'mega_') + bp.id;
+    if (owned(from) < 4) return bad(`You need 4 x ${petById(from).n} (you have ${owned(from)}).`);
+    let sh = false;
+    editUser(u, x => {
+      const was = x.equip.includes(from), wasSh = Boolean(x.sh[from]);
+      addPet(x, from, -4); addPet(x, to, 1);
+      if (wasSh && !x.pets[from]) { x.sh[to] = true; sh = true; }
+      if (was && !x.pets[from] && x.equip.length < 3 && !x.equip.includes(to)) x.equip.push(to);
+      x.mk[k] += 1;
+    });
+    return c.send({ t: 'mach', k, id: to, from, shiny: sh });
+  }
+
+  if (k === 'hyb') {
+    let a = baseOf(m.a), b = baseOf(m.b);
+    if (!a || !b || a.id === b.id) return bad('Pick two different pets.');
+    if (a.id > b.id) { const t = a; a = b; b = t; }
+    if (!owned(a.id) || !owned(b.id)) return bad('You need to own both pets.');
+    const cost = hybCost(a, b);
+    if (u.coins < cost) return bad(`The Fusing Machine needs ${fmtN(cost)} coins.`);
+    const to = 'fz_' + a.id + '_' + b.id;
+    let sh = false;
+    editUser(u, x => {
+      const wa = x.equip.includes(a.id), wb = x.equip.includes(b.id), sa = Boolean(x.sh[a.id]), sb = Boolean(x.sh[b.id]);
+      x.coins -= cost;
+      addPet(x, a.id, -1); addPet(x, b.id, -1); addPet(x, to, 1);
+      if ((sa && !x.pets[a.id]) || (sb && !x.pets[b.id])) { x.sh[to] = true; sh = true; }
+      if (((wa && !x.pets[a.id]) || (wb && !x.pets[b.id])) && x.equip.length < 3 && !x.equip.includes(to)) x.equip.push(to);
+      x.mk.hyb += 1;
+    });
+    return c.send({ t: 'mach', k, id: to, a: a.id, b: b.id, shiny: sh, cost });
+  }
+
+  if (k === 'rec') {
+    const seen = new Set(), got = [];
+    let dust = 0, total = 0;
+    for (const it of (Array.isArray(m.list) ? m.list : []).slice(0, 400)) {
+      if (!it || typeof it.id !== 'string' || seen.has(it.id)) continue;
+      const p = petById(it.id); if (!p) continue;
+      const spare = owned(p.id) - 1; if (spare < 1) continue; // the last copy always stays
+      const n = Math.max(1, Math.min(spare, Math.floor(Number(it.n)) || 1));
+      seen.add(p.id); got.push({ id: p.id, n }); dust += dustOf(p) * n; total += n;
+    }
+    if (!got.length) return bad('Nothing to recycle. The machine always keeps your last copy of every pet.');
+    editUser(u, x => { for (const g of got) addPet(x, g.id, -g.n); x.dust += dust; x.mk.rec += total; });
+    return c.send({ t: 'mach', k, dust, total, list: got.slice(0, 12) });
+  }
+
+  if (k === 'craft') {
+    const r = RECIPES.find(q => q.id === String(m.id || ''));
+    if (!r) return bad('Unknown recipe.');
+    if (u.dust < r.dust) return bad(`You need ${r.dust} dust (you have ${u.dust}).`);
+    let hatch = null;
+    editUser(u, x => {
+      x.dust -= r.dust; x.mk.craft += 1;
+      if (r.give) r.give(x);
+      if (r.egg) { const e = rollEgg(r.egg); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; hatch = { id: e.p.id, tier: e.tier, shiny: e.shiny, crafted: r.id }; }
+    });
+    c.send({ t: 'mach', k, id: r.id, dust: r.dust });
+    if (hatch) c.send({ t: 'hatch', list: [hatch], kind: r.egg });
+    return;
+  }
+
+  if (k === 'cpet') {
+    const p = baseOf(m.id);
+    if (!p || !CRAFT_PET[p.tier]) return bad('That pet cannot be crafted.');
+    const cost = CRAFT_PET[p.tier];
+    if (u.dust < cost) return bad(`You need ${cost} dust (you have ${u.dust}).`);
+    editUser(u, x => { x.dust -= cost; addPet(x, p.id, 1); x.mk.craft += 1; x.mk.cpet += 1; });
+    c.send({ t: 'mach', k, id: p.id, dust: cost });
+    c.send({ t: 'hatch', list: [{ id: p.id, tier: p.tier, shiny: false, crafted: 'pet' }] });
+    return;
+  }
+  bad('Unknown machine.');
+};
+
+// ---- machine admin commands
+const baseArg = s2 => { const p = petArg(s2); return p && !p.v && !p.hy ? p : null; };
+def('dust', 'dust [user] <n>   (add crafting dust, negative takes it)', 'Machines', (c, a) => { const [t, r] = uv(c, a); const n = num(r[0], 100, -1e9, 1e9); editUser(t, x => { x.dust = Math.max(0, x.dust + n); }); return `${t.name}: ${t.dust} dust`; });
+def('setdust', 'setdust [user] <n>', 'Machines', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x.dust = clampN(num(r[0], 0, 0, 1e12), 0, 1e12); }); return `${t.name}: ${t.dust} dust`; });
+def('dustall', 'dustall <n>   (dust for everyone online)', 'Machines', (c, a) => { const n = num(a[0], 100, 1, 1e8); return `Gave ${n} dust to ${eachOnline(u => editUser(u, x => { x.dust += n; }))} player(s).`; });
+def('neon', 'neon <user> <pet> [n]   (give Neon pets; pet = a normal pet id)', 'Machines', (c, a) => {
+  const t = userArg(a[0]), p = baseArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Give a normal pet id (petlist)';
+  const n = num(a[2], 1, 1, 99); editUser(t, x => addPet(x, 'neon_' + p.id, n)); return `Gave ${n}x Neon ${p.n} to ${t.name}`;
+});
+def('mega', 'mega <user> <pet> [n]   (give Mega Neon pets)', 'Machines', (c, a) => {
+  const t = userArg(a[0]), p = baseArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Give a normal pet id (petlist)';
+  const n = num(a[2], 1, 1, 99); editUser(t, x => addPet(x, 'mega_' + p.id, n)); return `Gave ${n}x Mega Neon ${p.n} to ${t.name}`;
+});
+def('hybrid', 'hybrid <user> <petA> <petB>   (give the hybrid the Fusing Machine would make)', 'Machines', (c, a) => {
+  const t = userArg(a[0]); let p1 = baseArg(a[1]), p2 = baseArg(a[2]); if (!t) return 'Unknown player'; if (!p1 || !p2 || p1.id === p2.id) return 'Give two different normal pet ids';
+  if (p1.id > p2.id) { const z = p1; p1 = p2; p2 = z; }
+  const id = 'fz_' + p1.id + '_' + p2.id; editUser(t, x => addPet(x, id, 1)); return `Gave ${petById(id).n} (${id}) to ${t.name}`;
+});
+def('takepet', 'takepet <user> <pet> [n]   (remove pets, Neon / Mega / hybrid ids too; no n = every copy)', 'Pets', (c, a) => {
+  const t = userArg(a[0]), p = petArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Unknown pet. Type: petlist';
+  const have = t.pets[p.id] || 0; if (!have) return `${t.name} does not own ${p.n}`;
+  const n = a[2] ? num(a[2], 1, 1, 9999) : have; editUser(t, x => addPet(x, p.id, -Math.min(n, have))); return `Took ${Math.min(n, have)}x ${p.n} from ${t.name}`;
+});
+// ---- deleting pets from a player's inventory (admins only): console commands + the 🐾 button in the ADMIN player list
+const petTier = id => { const p = petById(id); return p ? p.tier : null; };
+function removePets(t, how) { // how: {id, n} | {mode: 'all' | 'dupes' | 'tier', tier}; returns how many pets were removed
+  let gone = 0;
+  editUser(t, x => {
+    if (how.id) { const have = x.pets[how.id] || 0, n = how.n === 'all' ? have : Math.min(have, Math.max(1, Math.floor(Number(how.n) || 1))); if (n > 0) { addPet(x, how.id, -n); gone += n; } return; }
+    for (const id of Object.keys(x.pets)) {
+      const have = x.pets[id];
+      if (how.mode === 'all') { gone += have; delete x.pets[id]; delete x.sh[id]; }
+      else if (how.mode === 'dupes') { if (have > 1) { gone += have - 1; x.pets[id] = 1; } }
+      else if (how.mode === 'tier' && petTier(id) === how.tier) { gone += have; delete x.pets[id]; delete x.sh[id]; }
+    }
+    if (how.mode === 'all' || how.mode === 'tier') x.equip = x.equip.filter(id => x.pets[id]);
+  });
+  return gone;
+}
+def('delpet', 'delpet <user> <pet> [n]   (same as takepet: delete pets from a player; no n = every copy)', 'Pets', (c, a) => CM.takepet(c, a));
+def('clearpets', 'clearpets <user>   (delete EVERY pet the player owns)', 'Pets', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const n = removePets(t, { mode: 'all' }); console.log(`[admin] ${c.user.name} cleared all pets of ${t.name} (${n})`); return `Deleted ${n} pet(s) from ${t.name}. Their pet collection is now empty.`; });
+def('takedupes', 'takedupes <user>   (keep one copy of each pet and delete the extras)', 'Pets', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const n = removePets(t, { mode: 'dupes' }); return `Deleted ${n} extra copies from ${t.name}.`; });
+def('takepets', 'takepets <user> <rarity>   (delete every pet of one rarity: Common, Rare, Epic, Legendary, Mythic, Divine, Secret, OG)', 'Pets', (c, a) => {
+  const t = userArg(a[0]), tier = TIERS.find(x => key(x) === key(a[1])); if (!t) return 'Unknown player'; if (!tier) return 'Give a rarity: ' + TIERS.join(', ');
+  const n = removePets(t, { mode: 'tier', tier }); return `Deleted ${n} ${tier} pet(s) from ${t.name}.`;
+});
+def('takepetall', 'takepetall <pet> [n]   (take a pet away from EVERY player; no n = every copy)', 'Pets', (c, a) => {
+  const p = petArg(a[0]); if (!p) return 'Unknown pet. Type: petlist';
+  let total = 0, who = 0; for (const u of Object.values(DB.users)) { if (!u.pets[p.id]) continue; const g = removePets(u, { id: p.id, n: a[1] ? num(a[1], 1, 1, 9999) : 'all' }); if (g) { total += g; who += 1; } }
+  console.log(`[admin] ${c.user.name} took ${p.id} from everyone (${total})`); return `Took ${total}x ${p.n} from ${who} player(s).`;
+});
+const apetsPayload = t => ({ t: 'apets', name: t.name, pets: t.pets, sh: t.sh, equip: t.equip });
+H.apets = (c, m) => { // an admin opens a player's pet list
+  if (!c.user || !c.user.admin) return;
+  const t = find(String((m && m.name) || '')); if (!t) return toast(c, 'Unknown player', 'bad');
+  c.send(apetsPayload(t));
+};
+H.adelpet = (c, m) => { // an admin deletes pets from that list
+  if (!c.user || !c.user.admin || !m) return;
+  const t = find(String(m.name || '')); if (!t) return toast(c, 'Unknown player', 'bad');
+  let how;
+  if (m.id) { const id = String(m.id).slice(0, 80); if (!petById(id) && !t.pets[id]) return toast(c, 'Unknown pet', 'bad'); how = { id, n: m.n === 'all' ? 'all' : m.n }; }
+  else if (m.mode === 'all' || m.mode === 'dupes') how = { mode: m.mode };
+  else if (m.mode === 'tier' && TIERS.includes(m.tier)) how = { mode: 'tier', tier: m.tier };
+  else return;
+  const n = removePets(t, how);
+  console.log(`[admin] ${c.user.name} deleted ${n} pet(s) from ${t.name} (${JSON.stringify(how)})`);
+  toast(c, n ? `🗑️ Deleted ${n} pet${n === 1 ? '' : 's'} from ${t.name}` : 'Nothing to delete', n ? 'ach' : 'bad');
+  c.send(apetsPayload(t));
+};
+def('setpass', 'setpass <user> <new password>   (reset a forgotten password; the player is signed out on every device)', 'Players', (c, a) => {
+  const t = userArg(a[0]), pw = a.slice(1).join(' ');
+  if (!t) return 'Unknown player'; if (pw.length < 4 || pw.length > 64) return 'The new password needs 4-64 characters';
+  t.salt = crypto.randomBytes(16).toString('hex'); t.hash = hashPw(pw, t.salt); revokeTokens(key(t.name)); saveNow();
+  const oc = online.get(key(t.name)); if (oc) oc.send({ t: 'kicked', reason: 'Your password was changed by an admin. Please sign in again.' });
+  return `Password for ${t.name} changed. They are signed out everywhere and use the new one next time.`;
+});
+def('petinfo', 'petinfo <pet>   (tier, power, traits and the ids of its Neon / Mega versions)', 'Machines', (c, a) => {
+  const p = petArg(a[0]); if (!p) return 'Unknown pet. Type: petlist';
+  const tn = id => ({ crit: 'critical chance', regen: 'regeneration', ls: 'life steal', guard: 'damage guard', coin: 'coin bonus', xp: 'XP bonus', haste: 'haste', ult: 'ultimate charge' }[id] || id);
+  return `${p.e} ${p.n}  [${p.id}]  ${p.tier}${p.fan ? ' · fantasy' : ''}\n  power ${p.p.toLocaleString('en-US')} · trait ${tn(p.tr)}${p.tr2 ? ' + ' + tn(p.tr2) : ''} (${(p.tv * 100).toFixed(1)}%)\n  ` +
+    (p.v || p.hy ? (p.v ? `made from ${p.base} in the ${p.v === 'neon' ? 'Neon' : 'Mega Neon'} Machine` : `hybrid of ${p.hy.join(' + ')}`) : `neon_${p.id} · mega_${p.id} · dust ${dustOf(p)}${CRAFT_PET[p.tier] ? ' · craft ' + CRAFT_PET[p.tier] + ' dust' : ' · cannot be crafted'}`);
+});
+def('unlockfantasy', 'unlockfantasy [user]   (all fantasy pets below OG)', 'Machines', (c, a) => { const [t] = uv(c, a); let n = 0; editUser(t, x => { for (const p of PETS) if (p.fan && p.tier !== 'OG' && !x.pets[p.id]) { x.pets[p.id] = 1; n += 1; } }); return `${t.name} got ${n} new fantasy pets.`; });
+def('unlockog', 'unlockog [user]   (all OG pets)', 'Machines', (c, a) => { const [t] = uv(c, a); let n = 0; editUser(t, x => { for (const p of OG_PETS) if (!x.pets[p.id]) { x.pets[p.id] = 1; n += 1; } }); return `${t.name} got ${n} new OG pets.`; });
+def('machines', 'machines [user]   (dust and how much they used each machine)', 'Machines', (c, a) => { const [t] = uv(c, a); return `${t.name}: ${t.dust} dust · neon ${t.mk.neon} · mega ${t.mk.mega} · hybrids ${t.mk.hyb} · recycled ${t.mk.rec} · crafted ${t.mk.craft}`; });
+for (const k2 of Object.keys(EGGS)) {
+  def('egg_' + k2, `egg_${k2} <user> [n]   (free ${EGGS[k2].n} hatches, they see the animation)`, 'Machines', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const out = hatchFor(t, num(a[1], 1, 1, 10), k2); return `${t.name} hatched ${out.map(o => (petById(o.id) || {}).e + (o.shiny ? '✨' : '')).join(' ')}`; });
+}
+
 def('abosses', 'abosses   (list every admin-only boss)', 'Admin Bosses', () => `${ABOSS.length} admin-only bosses (summon_<id> [me|all|name]):\n` + ABOSS.map(b => `  ${b.e} ${b.id.padEnd(12)} ${b.n} — ${b.sub}`).join('\n'));
 def('abinfo', 'abinfo <bossid>   (stats + attack kit of an admin boss)', 'Admin Bosses', (c, a) => {
   const b = ABOSS.find(x => x.id === key(a[0])); if (!b) return 'Unknown admin boss. Type: abosses';
@@ -3937,7 +4375,7 @@ def('abosses_off', 'abosses_off   (end every fight that has an admin boss; playe
 });
 
 // ---- give people pets
-const petArg = s2 => { const k = key(s2); if (!k) return null; return PETS.find(p => p.id === k) || PETS.find(p => key(p.n) === k) || PETS.find(p => key(p.n).startsWith(k)) || PETS.find(p => p.id.startsWith(k)) || null; };
+const petArg = s2 => { const k = key(s2); if (!k) return null; return petById(k) || PETS.find(p => p.id === k) || PETS.find(p => key(p.n) === k) || PETS.find(p => key(p.n).startsWith(k)) || PETS.find(p => p.id.startsWith(k)) || null; };
 const tierArg = s2 => TIERS.find(t2 => key(t2) === key(s2)) || null;
 const rndPet = tiers => pick(tiers ? PETS.filter(p => tiers.includes(p.tier)) : PETS);
 function petGive(t, p, n) { editUser(t, x => addPet(x, p.id, n)); }
@@ -4023,14 +4461,14 @@ def('petsall_random', 'petsall_random [n]   (every online player gets n random p
 });
 def('unlockpets_all', 'unlockpets_all   (every online player gets every pet)', 'Pets', () => { let n = 0; for (const cn of onlineConns()) { editUser(cn.user, x => { for (const p of PETS) if (!x.pets[p.id]) x.pets[p.id] = 1; }); n += 1; } return `Every pet unlocked for ${n} player(s).`; });
 def('shinyall_online', 'shinyall_online   (every pet of every online player turns shiny)', 'Pets', () => { let n = 0; for (const cn of onlineConns()) { editUser(cn.user, x => { for (const id of Object.keys(x.pets)) x.sh[id] = true; }); n += 1; } return `All pets shiny for ${n} player(s).`; });
-function hatchFor(t, n) {
+function hatchFor(t, n, kind) {
   const out = [];
-  editUser(t, x => { for (let i = 0; i < n; i++) { const e = rollEgg(); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; out.push({ id: e.p.id, tier: e.tier, shiny: e.shiny }); } });
-  const cn = online.get(key(t.name)); if (cn) cn.send({ t: 'hatch', list: out });
+  editUser(t, x => { for (let i = 0; i < n; i++) { const e = rollEgg(kind); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; out.push({ id: e.p.id, tier: e.tier, shiny: e.shiny }); } });
+  const cn = online.get(key(t.name)); if (cn) cn.send({ t: 'hatch', list: out, kind: kind || 'basic' });
   return out;
 }
-def('eggs_give', 'eggs_give <user> [n]   (free egg hatches, they see the animation)', 'Pets', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const out = hatchFor(t, num(a[1], 1, 1, 10)); return `${t.name} hatched ${out.map(o => (petById(o.id) || {}).e + (o.shiny ? '✨' : '')).join(' ')}`; });
-def('eggsall', 'eggsall [n]   (free eggs for everyone online)', 'Pets', (c, a) => { const n = num(a[0], 1, 1, 10); let cnt = 0; for (const cn of onlineConns()) { hatchFor(cn.user, n); cnt += 1; } return `${n} free egg(s) hatched for ${cnt} player(s).`; });
+def('eggs_give', 'eggs_give <user> [n] [basic|fantasy|cosmic|og]   (free egg hatches, they see the animation)', 'Pets', (c, a) => { const t = userArg(a[0]); if (!t) return 'Unknown player'; const out = hatchFor(t, num(a[1], 1, 1, 10), eggKind(key(a[2]))); return `${t.name} hatched ${out.map(o => (petById(o.id) || {}).e + (o.shiny ? '✨' : '')).join(' ')}`; });
+def('eggsall', 'eggsall [n] [basic|fantasy|cosmic|og]   (free eggs for everyone online)', 'Pets', (c, a) => { const n = num(a[0], 1, 1, 10); let cnt = 0; for (const cn of onlineConns()) { hatchFor(cn.user, n, eggKind(key(a[1]))); cnt += 1; } return `${n} free egg(s) hatched for ${cnt} player(s).`; });
 
 // ---- give everyone online
 const eachOnline = fn => { let n = 0; for (const cn of onlineConns()) { fn(cn.user, cn); n += 1; } return n; };
@@ -4172,6 +4610,7 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`EXPLODED UNIVERSE v6 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v9 listening on port ${PORT}`);
+  console.log(`Accounts: ${Object.keys(DB.users).length} · saved in ${DATA_FILE}${saveOK ? '' : '   (⚠️ CANNOT WRITE THERE — see the warning above)'}`);
   if (ADMIN_CODE === DEFAULT_CODE) console.warn('⚠️  ADMIN_CODE is the default from the source file. Set the ADMIN_CODE env var before going public!');
 });
