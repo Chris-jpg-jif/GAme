@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v14 — by Chris and Adam
+  EXPLODED UNIVERSE v16 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved), PASSPORT_KEY (optional), NO_MIRROR=1
@@ -1027,7 +1027,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false } };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xl: { b: {}, r: {} } };
 
 /* ============================ v10: STEAL A PET — the numbers (pet values, the account data) ============================
    The world itself (bases, red carpet, stealing, admin abuse events) is further down in this file. This first block only holds what
@@ -1216,6 +1216,7 @@ try {
     DB.trades = Array.isArray(raw.trades) ? raw.trades.filter(x => x && typeof x.a === 'string' && typeof x.b === 'string').slice(-300) : [];
     DB.tradeOff = Boolean(raw.tradeOff);
     DB.stlOpen = raw.stlOpen === true;
+    if (raw.xl && typeof raw.xl === 'object') DB.xl = { b: raw.xl.b && typeof raw.xl.b === 'object' ? raw.xl.b : {}, r: raw.xl.r && typeof raw.xl.r === 'object' ? raw.xl.r : {} };   // v16: the WORLDS leaderboards
     if (raw.winter && typeof raw.winter === 'object' && raw.winter.set === true) DB.winter = { mode: ['on', 'off', 'auto'].includes(raw.winter.mode) ? raw.winter.mode : WIN_ENV, day: Math.max(0, Math.min(25, Math.floor(Number(raw.winter.day) || 0))), set: true };   // an admin's choice is kept across restarts; until an admin chooses, the WINTER env var decides
   }
 } catch (err) {
@@ -1318,7 +1319,7 @@ function profile(u) {
     title: titleOf(u), shopM: evMult('shop'), relics: u.relics, rl: u.rl, ach: u.ach, bd: u.bd, bk: u.bk, st: u.st,
     stl: { cash: Math.floor(u.stl ? u.stl.cash : 0), n: spCount(u), cps: Math.round(spCps(u) * 10) / 10, cap: u.stl ? u.stl.cap : SP.CAP0 },
     gal: u.gal, mods: calcMods(u), cls: u.cls, clsPicked: Boolean(u.clsPicked), cos: u.cos, look: u.look, inv: u.inv, lg: u.lg, boostXp: u.boostXp, boostCoin: u.boostCoin, played: u.played, dust: u.dust, mk: u.mk,
-    fl: u.flakes, adv: u.adv.y === winYear() ? u.adv : { y: winYear(), d: [] }, ws: u.ws, soc: u.soc, arc: u.arc
+    fl: u.flakes, adv: u.adv.y === winYear() ? u.adv : { y: winYear(), d: [] }, ws: u.ws, soc: u.soc, arc: u.arc, sq: u.sq, xw: xwBrief(u)
   };
 }
 
@@ -1812,6 +1813,8 @@ function endRoom(r) {
 function leaveAll(c) {
   if (c.sp) spLeave(c, true);
   if (c.wd) wdLeave(c, true);
+  if (c.sq) sqLeave(c, true);
+  if (c.xw) xwLeave(c, true);
   if (c.pen) { c.pen = null; }
   if (c.soc) socLeave(c, true);
   if (c.arc) arcLeave(c, true);
@@ -3567,6 +3570,8 @@ const H = {
     const u = c.user;
     if (c.sp && m.k !== 'coopgo') spLeave(c, true);
     if (c.wd && m.k !== 'coopgo') wdLeave(c, true);
+    if (c.sq && m.k !== 'coopgo') sqLeave(c, true);
+    if (c.xw && m.k !== 'coopgo') xwLeave(c, true);
     if (m.k === 'coopgo') {
       const e = queues.coop.find(x => x.c === c);
       if (e) e.go = true;
@@ -4070,7 +4075,7 @@ function socWorld(r, p) {
 function socJoin(c, m) {
   const u = c.user; if (!u) return;
   if (c.soc) { c.send(socWorld(c.soc.r, c.soc.p)); return; }
-  if (c.room || c.queue || c.pen || c.spec || c.sp || c.arc || c.wd) leaveAll(c);
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.arc || c.wd || c.sq || c.xw) leaveAll(c);
   tradeDrop(c, `${u.name} went to the stadium — trade cancelled.`);
   let r = null;
   if (m && m.id) { r = socRooms.get(Number(m.id)); if (!r) return c.send({ t: 'socdeny', why: 'gone' }); if (r.code && String(m.code || '') !== r.code) return c.send({ t: 'socdeny', why: 'code' }); }
@@ -4094,7 +4099,7 @@ function socWatch(c, id) {
   if (!c.user) return;
   const r = socRooms.get(Number(id)); if (!r) return c.send({ t: 'socdeny', why: 'gone' });
   if (c.soc) socLeave(c, false);
-  if (c.room || c.queue || c.pen || c.spec || c.sp || c.wd) leaveAll(c);
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.wd || c.sq || c.xw) leaveAll(c);
   c.soc = { r, p: null }; r.specs.add(c);
   c.send(socWorld(r, null));
 }
@@ -4461,6 +4466,8 @@ setInterval(() => {
   if (mmTick % 20 === 0) { qStatus('pvp1'); qStatus('pvp2'); qStatus('coop'); }
   spTick();
   try { wdTick(); } catch (e) { console.error('wonderland', e); }
+  try { sqTick(); } catch (e) { console.error('shapegames', e); }
+  try { xwTick(); } catch (e) { console.error('worlds', e); }
   try { socTick(); } catch (e) { console.error('stadium', e); }
   try { arcTick(); } catch (e) { console.error('arcade', e); }
   for (const [id, r] of rooms.entries()) {
@@ -6093,7 +6100,7 @@ function spJoin(c) {
   const u = c.user; if (!u) return;
   if (c.sp) { spInit(c.sp.w, c.sp); return; }
   if (!spOpen() && !c.user.admin) { c.send({ t: 'spdeny', why: 'closed' }); return toast(c, '🔒 Steal a Pet is closed right now. The admin opens it for everyone (it is free) when it is time!', 'bad'); }
-  if (c.room || c.queue || c.pen || c.spec || c.wd) leaveAll(c);
+  if (c.room || c.queue || c.pen || c.spec || c.wd || c.sq || c.xw) leaveAll(c);
   tradeDrop(c, `${u.name} went to Steal a Pet — trade cancelled.`);
   let w = [...spWorlds.values()].filter(x => x.ps.some(q => !q)).sort((a, b) => b.ps.filter(Boolean).length - a.ps.filter(Boolean).length)[0];
   if (!w) w = spNewWorld();
@@ -7000,7 +7007,7 @@ function arcCasinoErr(u, ty, o, stake) {   // why this player may not sit at a s
 function arcJoin(c, m) {
   const u = c.user; if (!u) return;
   if (c.arc) { arcResend(c); return; }
-  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.wd) leaveAll(c);
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.wd || c.sq || c.xw) leaveAll(c);
   tradeDrop(c, `${u.name} went to the arcade — trade cancelled.`);
   const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const deny = why => c.send({ t: 'arcdeny', why });
@@ -10024,7 +10031,7 @@ function wdInit(w, p) {
 function wdJoin(c, m) {
   const u = c.user; if (!u) return;
   if (c.wd) { wdInit(c.wd.w, c.wd); return; }
-  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc) leaveAll(c);
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.sq || c.xw) leaveAll(c);
   tradeDrop(c, `${u.name} went to the Winter Wonderland — trade cancelled.`);
   const code = String((m && m.code) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   let w = null;
@@ -10355,6 +10362,1401 @@ def('wdreset', 'wdreset <user>   (give a player a fresh day: wild pets, map flak
 def('wdtop', 'wdtop   (the all-time best times on the three tracks)', WDC, () => WD_TRK.map(t => `${t.e} ${t.n}: ` + (((DB.wd && DB.wd.lb && DB.wd.lb[t.id]) || []).slice(0, 5).map((r, i) => `${i + 1}. ${r[0]} ${(r[1] / 1000).toFixed(2)}s`).join(' · ') || 'no times yet')).join('\n'));
 /*WD:END*/
 
+/*SQ:BEGIN — generated from srcsq/sq_server.js (do not edit between the markers by hand without updating the source)*/
+/* =====================================================================================================
+   v15 — THE SHAPE GAMES: an arena that the ADMINS run (they are the Game Masters) and everybody else plays.
+   The Game Masters open an arena, hand out the cookie shapes, switch the lights between green and red, and decide who is out.
+   Rounds: Red Light, Green Light (run to the line, freeze on red) · Cookie Carving (trace your shape without cracking it) · Tug of War (tap!).
+   The server owns the rules: where everybody is, who moved on red, how far a cookie is carved (it checks that nobody is faster than a real hand),
+   who is safe and who is out. The Game Masters can overrule anything with one tap. Play coins only; the prize is set by the Game Master (and capped).
+   Original names and look: no real show, brand or character is used.
+   ===================================================================================================== */
+const SQ = { MAX: 60, GMS: 8, W: 480, L: 1000, SPEED: 72, GRACE: 0.8, MOVE: 7, DAYCAP: 5000, PART: 25, PRIZE: 100000, CD: 3000 };
+const SQ_SHAPES = [   // cookie shapes: id, name, glyph, difficulty (1 easy … 5 hard), the fastest time (seconds) anybody could carve it in
+  { id: 'circle', n: 'Circle', e: '⚪', d: 1, min: 9 },
+  { id: 'triangle', n: 'Triangle', e: '🔺', d: 2, min: 12 },
+  { id: 'heart', n: 'Heart', e: '❤️', d: 3, min: 15 },
+  { id: 'moon', n: 'Moon', e: '🌙', d: 4, min: 17 },
+  { id: 'star', n: 'Star', e: '⭐', d: 5, min: 20 },
+  { id: 'bolt', n: 'Lightning', e: '⚡', d: 5, min: 20 }
+];
+const SQ_GAMES = { rl: ['Red Light, Green Light', '🚦'], ck: ['Cookie Carving', '🍪'], tw: ['Tug of War', '🪢'] };
+const sqRooms = new Map();
+let sqSeq = 0, sqInfoSig = '', sqInfoAt = 0;
+const sqDay = () => new Date().toISOString().slice(0, 10);
+function sqUser(u) {   // the Shape Games record on an account: games, wins, rounds survived and the play coins won today
+  let s = u.sq; if (!s || typeof s !== 'object' || Array.isArray(s)) s = u.sq = {};
+  if (s.d !== sqDay()) { s.d = sqDay(); s.c = 0; }
+  for (const k of ['g', 'w', 'rd', 'c']) if (!(s[k] >= 0)) s[k] = 0;
+  return s;
+}
+const sqIsGM = c => Boolean(c && c.user && c.user.admin);
+const sqPlayers = r => r.ps.filter(Boolean);
+const sqCount = r => sqPlayers(r).length;
+const sqNum = n => String(n).padStart(3, '0');
+const sqShapeIx = id => SQ_SHAPES.findIndex(s => s.id === id);
+const sqRndShape = () => SQ_SHAPES[Math.floor(Math.random() * SQ_SHAPES.length)].id;
+function sqMkCode() { for (;;) { let s = ''; for (let i = 0; i < 4; i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]; if (![...sqRooms.values()].some(r => r.code === s)) return s; } }
+function sqAudience(r) { const a = []; for (const c of r.gms) a.push(c); for (const p of r.ps) if (p && p.c) a.push(p.c); for (const c of r.specs) a.push(c); return a; }
+function sqSendAll(r, o) { const s = JSON.stringify(o); for (const c of sqAudience(r)) { try { c.raw(s); } catch (_) { /* gone */ } } }
+const sqInfoMsg = () => ({ t: 'sqinfo', arenas: [...sqRooms.values()].filter(r => r.opt.pub).map(r => ({ id: r.id, code: r.code, host: r.host, n: sqCount(r), st: r.st, g: r.g, rd: r.rd })), total: sqRooms.size });
+function sqLog(r, text) { r.log.push({ t: Date.now(), text }); if (r.log.length > 40) r.log.shift(); }
+function sqEv(r, ev, text) { if (text) sqLog(r, text); sqSendAll(r, Object.assign({ t: 'sqev', rd: r.rd }, ev, text ? { txt: text } : {})); r.dirty = true; }
+function sqNewRoom(c, pub) {
+  return { id: ++sqSeq, code: sqMkCode(), host: c.user.name, hostKey: key(c.user.name), st: 'lobby', g: null, rd: 0, opt: { auto: 0, dur: 75, cracks: 5, prize: 1000, twDur: 20, pub: pub ? 1 : 0 }, ps: [], gms: new Set(), specs: new Set(), rl: null, tw: null, log: [], t0: 0, go: 0, tEnd: 0, dur: 0, snT: 0, dirty: true, made: Date.now() };
+}
+function sqSeat(r, c) {   // a new contestant gets the lowest free number
+  let n = 1; while (r.ps[n]) n++;
+  const u = c.user, p = { n, c, name: u.name, cls: u.cls || 'knight', lk: u.look || {}, st: 'in', x: SQ.W / 2, y: 0, mvT: Date.now(), bud: 0, rx: 0, ry: 0, caught: 0, fin: 0, shape: '', cov: 0, crk: 0, t0: 0, team: 0, taps: 0, lastTap: 0, left: 0, played: 0, outRd: 0 };
+  r.ps[n] = p; c.sq = { r, n, gm: false };
+  return p;
+}
+function sqRoomMsg(r, c) {
+  const a = c.sq || {};
+  return { t: 'sqroom', id: r.id, code: r.code, host: r.host, st: r.st, g: r.g, rd: r.rd, opt: r.opt, shapes: SQ_SHAPES, games: SQ_GAMES, you: { n: a.n || 0, gm: a.gm ? 1 : 0 }, gms: [...r.gms].map(x => (x.user ? x.user.name : '?')), ros: sqPlayers(r).map(p => ({ n: p.n, name: p.name, cls: p.cls, lk: p.lk })), W: SQ.W, L: SQ.L, log: r.log.slice(-30).map(l => l.text) };
+}
+function sqSnapMsg(r) {   // the part that changes all the time: [number, status (0 in, 1 safe, 2 out), x, y, caught + 16 if gone, progress (cookie % / taps / finish place), cookie cracks, shape, team]
+  const now = Date.now(), live = r.st === 'live';
+  const ps = sqPlayers(r).map(p => [p.n, p.st === 'in' ? 0 : p.st === 'safe' ? 1 : 2, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, p.caught + (p.left ? 16 : 0), r.g === 'ck' ? Math.round(p.cov * 100) : r.g === 'tw' ? p.taps : p.fin, p.crk, p.shape ? sqShapeIx(p.shape) : -1, p.team]);
+  const m = { t: 'sqs', st: r.st, g: r.g, rd: r.rd, cd: live ? Math.max(0, Math.round((r.go - now) / 100) / 10) : 0, tl: live ? Math.max(0, Math.round((r.tEnd - Math.max(now, r.go)) / 100) / 10) : 0, dur: r.dur, light: r.rl ? r.rl.light : '', auto: r.rl && r.rl.auto ? 1 : 0, ps, nin: sqPlayers(r).filter(p => p.st !== 'out').length, opt: r.opt, host: r.host, gms: [...r.gms].map(x => (x.user ? x.user.name : '?')) };
+  if (r.g === 'tw') { const t = sqTugScore(r); m.tw = [Math.round(t[0] * 10) / 10, Math.round(t[1] * 10) / 10]; }
+  return m;
+}
+function sqSnap(r) { r.snT = Date.now(); r.dirty = false; sqSendAll(r, sqSnapMsg(r)); }
+function sqRoomAll(r) { for (const c of sqAudience(r)) { try { c.send(sqRoomMsg(r, c)); } catch (_) { /* gone */ } } sqSnap(r); sqInfoSig = ''; }
+function sqResend(c) { const a = c.sq; if (!a) return; c.send(sqRoomMsg(a.r, c)); c.send(sqSnapMsg(a.r)); }
+function sqPay(u, n) {   // play coins from a Shape Game (a daily limit keeps it fair); returns how many were paid
+  const st = sqUser(u), room = Math.max(0, SQ.DAYCAP - st.c), g = Math.min(Math.max(0, Math.floor(n)), room);
+  if (g > 0) { st.c += g; editUser(u, x => { x.coins += g; }); }
+  return g;
+}
+/* ---------- opening, joining, leaving ---------- */
+function sqOpen(c, m) {
+  const u = c.user; if (!u) return;
+  if (!sqIsGM(c)) return toast(c, '🔺 Only admins can host a Shape Game.', 'bad');
+  if (c.sq) { sqResend(c); return; }
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.xw) leaveAll(c);
+  tradeDrop(c, `${u.name} opened a Shape Game — trade cancelled.`);
+  const r = sqNewRoom(c, !(m && m.pub === 0));
+  sqRooms.set(r.id, r); r.gms.add(c); c.sq = { r, n: 0, gm: true };
+  sqLog(r, `${u.name} opened the arena`);
+  sqRoomAll(r);
+}
+function sqJoin(c, m) {
+  const u = c.user; if (!u) return;
+  if (c.sq) { sqResend(c); return; }
+  const code = String((m && m.code) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  let r = null;
+  if (m && m.id) { r = sqRooms.get(Number(m.id)); if (r && !r.opt.pub && !sqIsGM(c)) return c.send({ t: 'sqdeny', why: 'private' }); }
+  else if (code) r = [...sqRooms.values()].find(x => x.code === code);
+  else r = [...sqRooms.values()].filter(x => x.opt.pub).sort((a, b) => sqCount(b) - sqCount(a))[0];
+  if (!r) return c.send({ t: 'sqdeny', why: 'none' });
+  const gm = sqIsGM(c) && !(m && m.play);
+  if (gm && r.gms.size >= SQ.GMS) return c.send({ t: 'sqdeny', why: 'gmfull' });
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.xw) leaveAll(c);
+  tradeDrop(c, `${u.name} joined a Shape Game — trade cancelled.`);
+  if (gm) { r.gms.add(c); c.sq = { r, n: 0, gm: true }; sqLog(r, `${u.name} joined as a Game Master`); }
+  else {
+    const back = sqPlayers(r).find(p => key(p.name) === key(u.name));   // a player who left (or lost the connection) comes back to the same number
+    if (back) {
+      if (back.c && back.c !== c) { const o = back.c; o.sq = null; try { o.send({ t: 'sqleft', why: 'You joined again somewhere else.' }); } catch (_) { /* gone */ } }
+      back.c = c; back.left = 0; c.sq = { r, n: back.n, gm: false };
+    } else if (r.st === 'lobby' && sqCount(r) < SQ.MAX) { const p = sqSeat(r, c); sqLog(r, `${sqNum(p.n)} ${u.name} joined`); }
+    else { r.specs.add(c); c.sq = { r, n: 0, gm: false }; }
+  }
+  sqRoomAll(r);
+}
+function sqClose(r, why) {
+  for (const c of sqAudience(r)) { c.sq = null; try { c.send({ t: 'sqleft', why: why || 'The arena was closed.' }); sendMe(c); } catch (_) { /* gone */ } }
+  sqRooms.delete(r.id); sqInfoSig = '';
+}
+function sqLeave(c, tell) {
+  const a = c.sq; if (!a) return;
+  const r = a.r; c.sq = null;
+  if (a.gm) {
+    r.gms.delete(c);
+    if (!r.gms.size) { sqClose(r, 'The Game Masters left, so the arena closed.'); if (tell) { try { c.send({ t: 'sqleft' }); sendMe(c); } catch (_) { /* gone */ } } return; }
+  } else if (a.n && r.ps[a.n]) {
+    const p = r.ps[a.n];
+    if (r.st === 'lobby') { r.ps[a.n] = null; sqLog(r, `${sqNum(a.n)} ${p.name} left`); }
+    else { p.c = null; p.left = 1; if (p.st === 'in') { if (r.st === 'live') sqOut(r, p, 'left the game'); else { p.st = 'out'; p.caught = 0; p.outRd = r.rd; } } }
+  } else r.specs.delete(c);
+  if (tell) { try { c.send({ t: 'sqleft' }); sendMe(c); } catch (_) { /* gone */ } }
+  sqRoomAll(r);
+}
+/* ---------- decisions ---------- */
+function sqOut(r, p, why) {
+  if (p.st === 'out') return;
+  p.st = 'out'; p.caught = 0; p.outRd = r.rd;
+  sqEv(r, { k: 'out', n: p.n, name: p.name, why: why || '' }, `${sqNum(p.n)} ${p.name} is OUT (${why || 'GM'})`);
+}
+function sqSafe(r, p, why) {
+  if (p.st === 'safe') return;
+  p.st = 'safe'; p.caught = 0;
+  sqEv(r, { k: 'safe', n: p.n, name: p.name, why: why || '' }, `${sqNum(p.n)} ${p.name} is SAFE${why ? ' (' + why + ')' : ''}`);
+}
+const SQ_WHY = ['', 'moved on red', 'time is up', 'the cookie broke', 'lost the pull'];
+function sqCaught(r, p, flag) {   // 1 moved on red · 2 time is up · 3 the cookie broke · 4 lost the pull
+  if (p.st !== 'in' || p.caught) return;
+  if (r.opt.auto) return sqOut(r, p, SQ_WHY[flag]);
+  p.caught = flag; sqEv(r, { k: 'caught', n: p.n, name: p.name, f: flag }, `${sqNum(p.n)} ${p.name}: ${SQ_WHY[flag]} — waiting for the Game Master`);
+}
+function sqRespawn(r, p) {   // a player gets another go inside the round that is running
+  const now = Date.now(); p.caught = 0; p.fin = 0; p.cov = 0; p.crk = 0; p.t0 = Math.max(now, r.go);
+  if (r.g === 'rl') { p.x = SQ.W / 2; p.y = 0; p.rx = p.x; p.ry = 0; p.bud = 0; p.mvT = now; }
+}
+function sqSettle(r) {   // before a new round: whoever failed and was not forgiven is out, everybody who is safe plays on
+  for (const p of sqPlayers(r)) { if (p.st === 'in' && p.caught) sqOut(r, p, 'did not make it'); else if (p.st === 'safe') p.st = 'in'; p.caught = 0; }
+}
+/* ---------- rounds ---------- */
+function sqStartRound(r, g) {
+  if (r.st === 'live' || !SQ_GAMES[g]) return;
+  if (r.st === 'over') return;
+  if (r.rd > 0) sqSettle(r);
+  const ids = sqPlayers(r).filter(p => p.st === 'in').sort((a, b) => a.n - b.n);
+  if (!ids.length) { sqEv(r, { k: 'warn' }, 'Nobody is left to play — revive somebody first'); return; }
+  const now = Date.now();
+  r.g = g; r.rd += 1; r.st = 'live'; r.t0 = now; r.go = now + SQ.CD; r.dur = g === 'tw' ? r.opt.twDur : r.opt.dur; r.tEnd = r.go + r.dur * 1000; r.rl = null; r.tw = null;
+  ids.forEach((p, i) => { p.caught = 0; p.fin = 0; p.cov = 0; p.crk = 0; p.taps = 0; p.t0 = r.go; p.played += 1; p.x = 40 + ((i + 0.5) / ids.length) * (SQ.W - 80); p.y = 0; p.mvT = now; p.bud = 0; p.rx = p.x; p.ry = 0; });
+  if (g === 'rl') r.rl = { light: 'r', lt: r.go, armed: false, auto: false, nextAt: 0, fin: 0 };
+  if (g === 'ck') for (const p of ids) if (!p.shape) p.shape = sqRndShape();
+  if (g === 'tw') { r.tw = {}; ids.forEach((p, i) => { if (p.team !== 1 && p.team !== 2) p.team = (i % 2) + 1; }); }
+  sqEv(r, { k: 'round', g, rd: r.rd, dur: r.dur, cd: SQ.CD / 1000 }, `Round ${r.rd}: ${SQ_GAMES[g][0]} — ${ids.length} player(s)`);
+  sqSnap(r);
+}
+function sqTugScore(r) {   // the average number of taps per player on each team
+  const s = [0, 0], n = [0, 0];
+  for (const p of sqPlayers(r)) if ((p.team === 1 || p.team === 2) && (p.st !== 'out' || p.outRd === r.rd) && p.played) { n[p.team - 1] += 1; s[p.team - 1] += p.taps; }
+  return [n[0] ? s[0] / n[0] : 0, n[1] ? s[1] / n[1] : 0];
+}
+function sqEndRound(r, why) {   // the clock ran out (or a Game Master stopped the round)
+  if (r.st !== 'live') return;
+  const g = r.g;
+  if (g === 'tw') {
+    const t = sqTugScore(r);
+    for (const p of sqPlayers(r)) if (p.st === 'in') { if (t[0] === t[1]) sqSafe(r, p, 'a tie'); else if ((p.team === 1) === (t[0] > t[1])) sqSafe(r, p, 'won the pull'); else sqCaught(r, p, 4); }
+  } else for (const p of sqPlayers(r)) if (p.st === 'in' && !p.caught) sqCaught(r, p, 2);
+  r.st = 'between';
+  sqEv(r, { k: 'end', g, why: why || 'time' }, `Round ${r.rd} is over${why === 'stopped' ? ' (stopped)' : ''}`);
+  sqSnap(r);
+}
+function sqCrown(r) {   // the game is won: the people who are still in share the prize, everybody who played gets a thank-you
+  if (r.st === 'over' || r.rd < 1) return;
+  if (r.st === 'live') sqEndRound(r, 'stopped');
+  const winners = sqPlayers(r).filter(p => p.st !== 'out');
+  const prize = Math.max(0, Math.min(SQ.PRIZE, Math.floor(r.opt.prize) || 0)), each = winners.length ? Math.floor(prize / winners.length) : 0;
+  const names = [];
+  for (const p of sqPlayers(r)) {
+    if (!p.played) continue;
+    const u = p.c && p.c.user ? p.c.user : find(p.name); if (!u) continue;
+    const win = winners.includes(p), paid = sqPay(u, SQ.PART * Math.min(8, p.played) + (win ? each : 0));
+    editUser(u, x => { const s = sqUser(x); s.g += 1; s.rd += p.played; if (win) s.w += 1; });
+    if (p.c) toast(p.c, win ? `🏆 You survived the Shape Games! +${paid} 🪙` : `🎮 Thanks for playing: +${paid} 🪙`, win ? 'good' : '');
+    if (win) names.push(p.name);
+  }
+  r.st = 'over';
+  sqEv(r, { k: 'crown', winners: winners.map(p => [p.n, p.name]), prize }, names.length ? `🏆 Winners: ${names.join(', ')}` : 'The game is over — nobody survived');
+  sqSnap(r);
+}
+function sqReset(r) {   // a new game in the same arena: everybody is back in, the numbers stay, and people who were watching can take a seat
+  r.st = 'lobby'; r.g = null; r.rd = 0; r.rl = null; r.tw = null;
+  for (const p of sqPlayers(r)) { p.st = 'in'; p.caught = 0; p.shape = ''; p.cov = 0; p.crk = 0; p.fin = 0; p.taps = 0; p.team = 0; p.played = 0; p.outRd = 0; if (p.left && !p.c) r.ps[p.n] = null; }
+  for (const c of [...r.specs]) if (sqCount(r) < SQ.MAX) { r.specs.delete(c); const p = sqSeat(r, c); sqLog(r, `${sqNum(p.n)} ${p.name} took a seat`); }
+  sqLog(r, 'New game — everybody is back in');
+  sqRoomAll(r);
+}
+/* ---------- the Game Master's messages ---------- */
+function sqGm(c, m) {
+  const a = c.sq; if (!a || !a.gm || !sqIsGM(c)) return;
+  const r = a.r, A = String(m.a || ''), now = Date.now();
+  const nums = () => [...new Set((Array.isArray(m.n) ? m.n : [m.n]).map(Number).filter(n => Number.isInteger(n) && r.ps[n]))].slice(0, 80);
+  const list = nums();
+  switch (A) {
+    case 'start': sqStartRound(r, String(m.g || '')); break;
+    case 'stop': if (r.st === 'live') sqEndRound(r, 'stopped'); break;
+    case 'time': if (r.st === 'live') { const s = Math.max(-30, Math.min(60, Math.floor(Number(m.s)) || 15)); r.tEnd = Math.max(Date.now() + 2000, r.tEnd + s * 1000); r.dur = Math.max(5, r.dur + s); sqEv(r, { k: 'time', s }, `⏱️ ${s > 0 ? '+' : ''}${s} seconds`); } break;
+    case 'light': {
+      if (r.st !== 'live' || r.g !== 'rl' || !r.rl || now < r.go) break;
+      const v = m.v === 'g' ? 'g' : 'r'; if (r.rl.light === v) break;
+      r.rl.light = v; r.rl.lt = now; r.rl.armed = false; sqEv(r, { k: 'light', v }); break;
+    }
+    case 'auto': if (r.st === 'live' && r.g === 'rl' && r.rl) { r.rl.auto = !r.rl.auto; r.rl.nextAt = Math.max(now, r.go) + 1200; r.dirty = true; } break;
+    case 'elim': for (const n of list) { const p = r.ps[n]; if (p.st !== 'out') sqOut(r, p, 'decided by the Game Master'); } break;
+    case 'safe': for (const n of list) { const p = r.ps[n]; if (p.st === 'in') sqSafe(r, p, 'decided by the Game Master'); } break;
+    case 'revive': for (const n of list) { const p = r.ps[n]; if (p.st !== 'in' || p.caught) { p.st = 'in'; if (r.st === 'live') sqRespawn(r, p); else p.caught = 0; sqEv(r, { k: 'revive', n, name: p.name }, `${sqNum(n)} ${p.name} is back in`); } } break;
+    case 'forgive': for (const n of list) { const p = r.ps[n]; if (p.st === 'in' && p.caught) { const was = p.caught; p.caught = 0; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck' && was === 3) p.crk = Math.max(0, r.opt.cracks - 2); sqEv(r, { k: 'forgive', n, name: p.name }, `${sqNum(n)} ${p.name} is forgiven`); } } break;
+    case 'cookie': for (const n of list) { const p = r.ps[n]; if (p.st !== 'in') p.st = 'in'; sqRespawn(r, p); sqEv(r, { k: 'cookie', n, name: p.name }, `${sqNum(n)} ${p.name} gets a new cookie`); } break;
+    case 'shape': {
+      if (!list.length) break;
+      const s = String(m.s || ''), ok = SQ_SHAPES.some(x => x.id === s);
+      for (const n of list) { const p = r.ps[n]; p.shape = ok ? s : sqRndShape(); if (r.g === 'ck' && r.st === 'live' && p.st === 'in') { p.cov = 0; p.crk = 0; p.t0 = Math.max(now, r.go); p.caught = 0; } }
+      sqLog(r, `Cookies: ${list.map(sqNum).join(' ')} get ${ok ? 'the ' + SQ_SHAPES.find(x => x.id === s).n : 'a random shape'}`); r.dirty = true; break;
+    }
+    case 'shapes': {
+      const mode = ['random', 'asc', 'all'].includes(m.mode) ? m.mode : 'random', who = sqPlayers(r).filter(p => p.st !== 'out').sort((x, y) => x.n - y.n), one = SQ_SHAPES.some(x => x.id === m.s) ? m.s : SQ_SHAPES[0].id;
+      who.forEach((p, i) => { p.shape = mode === 'all' ? one : mode === 'asc' ? SQ_SHAPES[Math.min(SQ_SHAPES.length - 1, Math.floor(i * SQ_SHAPES.length / who.length))].id : sqRndShape(); if (r.g === 'ck' && r.st === 'live' && p.st === 'in') { p.cov = 0; p.crk = 0; p.t0 = Math.max(now, r.go); p.caught = 0; } });
+      sqEv(r, { k: 'shapes', mode }, `🍪 Cookies handed out (${mode === 'all' ? 'all the same' : mode === 'asc' ? 'easy to hard, by number' : 'random'})`); break;
+    }
+    case 'team': for (const n of list) r.ps[n].team = m.tm === 1 || m.tm === 2 ? m.tm : 0; r.dirty = true; break;   // (the field is called tm: a field called t would replace the message type)
+    case 'teams': { const who = sqPlayers(r).filter(p => p.st !== 'out'); for (let i = who.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [who[i], who[j]] = [who[j], who[i]]; } who.forEach((p, i) => { p.team = (i % 2) + 1; }); sqEv(r, { k: 'teams' }, '🪢 Two teams were picked at random'); break; }
+    case 'outall': for (const p of sqPlayers(r)) if (p.st === 'in' && p.caught) sqOut(r, p, 'decided by the Game Master'); break;
+    case 'forgiveall': for (const p of sqPlayers(r)) if (p.st === 'in' && p.caught) { p.caught = 0; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck') p.crk = Math.max(0, r.opt.cracks - 2); } sqEv(r, { k: 'forgive', n: 0 }, 'Everybody who was caught is forgiven'); break;
+    case 'opt': {
+      const k = String(m.k || ''), v = Number(m.v);
+      if (k === 'auto') r.opt.auto = m.v ? 1 : 0;
+      else if (k === 'pub') { r.opt.pub = m.v ? 1 : 0; }
+      else if (k === 'dur') r.opt.dur = Math.max(20, Math.min(300, Math.floor(v) || 75));
+      else if (k === 'twDur') r.opt.twDur = Math.max(8, Math.min(60, Math.floor(v) || 20));
+      else if (k === 'cracks') r.opt.cracks = Math.max(1, Math.min(12, Math.floor(v) || 5));
+      else if (k === 'prize') r.opt.prize = Math.max(0, Math.min(SQ.PRIZE, Math.floor(v) || 0));
+      sqRoomAll(r); break;
+    }
+    case 'say': { const t = String(m.text || '').replace(/[<>]/g, '').trim().slice(0, 140); if (t) sqEv(r, { k: 'say', by: c.user.name, text: t }, `📣 ${c.user.name}: ${t}`); break; }
+    case 'crown': sqCrown(r); break;
+    case 'reset': if (r.st !== 'live') sqReset(r); break;
+    case 'kick':
+      for (const n of list) {
+        const p = r.ps[n], x = p.c;
+        if (x) { x.sq = null; try { x.send({ t: 'sqleft', why: 'A Game Master removed you from the arena.' }); sendMe(x); } catch (_) { /* gone */ } }
+        if (r.st === 'lobby') r.ps[n] = null; else { p.c = null; p.left = 1; if (p.st !== 'out') sqOut(r, p, 'removed'); }
+      }
+      sqRoomAll(r); break;
+    case 'close': if (r.hostKey === key(c.user.name) || c.user.owner) sqClose(r, 'The Game Master closed the arena.'); break;
+    default: break;
+  }
+  if (sqRooms.has(r.id)) r.dirty = true;
+}
+/* ---------- the players' messages ---------- */
+function sqMe(c) { const a = c.sq; if (!a || !a.n) return null; const r = a.r, p = r.ps[a.n]; return p && p.c === c ? { r, p } : null; }
+H.sqopen = (c, m) => { sqOpen(c, m || {}); };
+H.sqjoin = (c, m) => { sqJoin(c, m || {}); };
+H.sqleave = c => { if (c.sq) sqLeave(c, true); };
+H.sqlist = c => c.send(sqInfoMsg());
+H.sqgm = (c, m) => { sqGm(c, m || {}); };
+H.sqm = (c, m) => {   // Red Light, Green Light: "I am here" (the server only lets you run as fast as a runner can)
+  const q = sqMe(c); if (!q || !m) return;
+  const { r, p } = q, now = Date.now(); if (r.st !== 'live' || r.g !== 'rl' || now < r.go || p.st !== 'in' || p.caught) return;
+  const nx = Number(m.x), ny = Number(m.y); if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
+  p.bud = Math.min(SQ.SPEED * 0.6, p.bud + SQ.SPEED * 1.15 * Math.max(0, now - p.mvT) / 1000); p.mvT = now;   // a little more than a runner can do, so a slow connection is not punished
+  let dx = nx - p.x, dy = ny - p.y; const d = Math.hypot(dx, dy);
+  if (d > p.bud) { dx *= p.bud / d; dy *= p.bud / d; p.bud = 0; } else p.bud -= d;
+  p.x = Math.max(10, Math.min(SQ.W - 10, p.x + dx)); p.y = Math.max(0, Math.min(SQ.L + 20, p.y + dy));
+  if (p.y >= SQ.L) { r.rl.fin += 1; p.fin = r.rl.fin; sqSafe(r, p, 'reached the line'); }
+};
+H.sqck = (c, m) => {   // Cookie Carving: "my cookie is this far carved and has this many cracks" (never more than a real hand could do)
+  const q = sqMe(c); if (!q || !m) return;
+  const { r, p } = q, now = Date.now(); if (r.st !== 'live' || r.g !== 'ck' || now < r.go || p.st !== 'in' || p.caught) return;
+  const sh = SQ_SHAPES.find(x => x.id === p.shape) || SQ_SHAPES[0], el = Math.max(0, (now - p.t0) / 1000);
+  let cov = Number(m.cov), crk = Math.floor(Number(m.crk)); if (!Number.isFinite(cov)) cov = 0; if (!Number.isFinite(crk)) crk = 0;
+  cov = Math.max(0, Math.min(1, cov, el / sh.min + 0.04)); if (cov > p.cov) p.cov = cov;
+  if (crk > p.crk) p.crk = Math.min(crk, p.crk + 3, 99);
+  if (p.crk >= r.opt.cracks) { sqCaught(r, p, 3); return; }
+  if (m.done && p.cov >= 0.95) sqSafe(r, p, 'carved the cookie');
+};
+H.sqtap = c => {   // Tug of War
+  const q = sqMe(c); if (!q) return;
+  const { r, p } = q, now = Date.now(); if (r.st !== 'live' || r.g !== 'tw' || now < r.go || p.st !== 'in') return;
+  if (now - p.lastTap < 80) return; p.lastTap = now; p.taps += 1;
+};
+/* ---------- the clock ---------- */
+function sqTick() {
+  const now = Date.now();
+  for (const r of [...sqRooms.values()]) {
+    if (r.st === 'live') {
+      if (now >= r.tEnd) sqEndRound(r, 'time');
+      else if (r.g === 'rl' && r.rl && now >= r.go) {
+        const L = r.rl;
+        if (L.auto && now >= L.nextAt) {
+          if (L.light === 'g') { L.light = 'r'; L.nextAt = now + 1800 + Math.random() * 2700; } else { L.light = 'g'; L.nextAt = now + 2500 + Math.random() * 3000; }
+          L.lt = now; L.armed = false; sqEv(r, { k: 'light', v: L.light });
+        }
+        if (L.light === 'r') {
+          if (!L.armed) { if (now - L.lt >= SQ.GRACE * 1000) { L.armed = true; for (const p of sqPlayers(r)) { p.rx = p.x; p.ry = p.y; } } }   // everybody has had time to stop: this is where they are standing
+          else for (const p of sqPlayers(r)) if (p.st === 'in' && !p.caught && Math.hypot(p.x - p.rx, p.y - p.ry) > SQ.MOVE) sqCaught(r, p, 1);
+        }
+      }
+      if (r.st === 'live' && r.g !== 'tw' && now >= r.go && !sqPlayers(r).some(p => p.st === 'in' && !p.caught)) sqEndRound(r, 'done');   // everybody has either made it or is waiting for the Game Master
+    }
+    const gap = r.st === 'live' && r.g === 'rl' ? 100 : r.st === 'live' ? 250 : 1000;
+    if (r.dirty || now - r.snT >= gap) sqSnap(r);
+  }
+  if (now - sqInfoAt >= 1000) {   // the list of open arenas (on the PLAY tab) is only sent when it changed
+    sqInfoAt = now; const m = sqInfoMsg(), sig = JSON.stringify(m);
+    if (sig !== sqInfoSig) { sqInfoSig = sig; all(m); }
+  }
+}
+/* ---------- admin commands ---------- */
+def('sq', 'sq', 'Shape Games', () => {
+  if (!sqRooms.size) return '🔺 Shape Games: no arena is open. Open one with the SHAPE GAMES button (or the command sqopen).';
+  return '🔺 Shape Games:\n' + [...sqRooms.values()].map(r => `  #${r.id} code ${r.code} ${r.opt.pub ? '(public)' : '(private)'}: host ${r.host}, ${sqCount(r)} player(s), ${r.gms.size} GM(s), ${r.st}${r.g ? ' · ' + SQ_GAMES[r.g][0] + ' · round ' + r.rd : ''}`).join('\n') + '\nCommands:  sqopen [private]   sqclose <code|all>   sqkick <user>   sqprize <coins>';
+});
+def('sqopen', 'sqopen [private]', 'Shape Games', (c, a) => { if (c.sq) return 'You are already in an arena.'; sqOpen(c, { pub: /^p/i.test(a[0] || '') ? 0 : 1 }); return c.sq ? '🔺 Arena open — you are the Game Master. Code ' + c.sq.r.code : 'Could not open an arena right now.'; });
+def('sqclose', 'sqclose <code|all>', 'Shape Games', (c, a) => {
+  const w = String(a[0] || '').toUpperCase(); if (!w) return 'Usage: sqclose <code|all>';
+  const lst = w === 'ALL' ? [...sqRooms.values()] : [...sqRooms.values()].filter(r => r.code === w);
+  if (!lst.length) return 'No such arena.';
+  for (const r of lst) sqClose(r, 'An admin closed the arena.');
+  return `Closed ${lst.length} arena(s).`;
+});
+def('sqkick', 'sqkick <user>', 'Shape Games', (c, a) => {
+  const x = online.get(key(a[0])); if (!x || !x.sq) return 'That player is not in an arena.';
+  sqLeave(x, true); return `${x.user.name} was removed from the arena.`;
+});
+def('sqprize', 'sqprize <coins>', 'Shape Games', (c, a) => { if (!c.sq || !c.sq.gm) return 'You are not a Game Master in an arena.'; const n = Math.max(0, Math.min(SQ.PRIZE, Math.floor(Number(a[0])) || 0)); c.sq.r.opt.prize = n; sqRoomAll(c.sq.r); return `Prize set to ${n} coins.`; });
+/*SQ:END*/
+
+/*XW:BEGIN — generated from srcxw/xw_*.js (do not edit between the markers by hand without updating the source)*/
+/* =====================================================================================================
+   v16 — WORLDS: the rules that the server AND the game screen both need (one source, two copies).
+   200 worlds on 7 engines:  ob = obstacle courses (50) · du = shooter duels (32) · sv = survival (20) · tg = tag & team games (20)
+                             si = simulators (34) · ty = tycoons (28) · td = tower defense (16).
+   A world is named "<engine><number>", for instance ob7 or du12. Maps, weapons and hazards are plain functions of their numbers.
+   ===================================================================================================== */
+const XW_N = { ob: 50, du: 32, sv: 20, tg: 20, si: 34, ty: 28, td: 16 };
+const XW_KINDS = ['ob', 'du', 'sv', 'tg', 'si', 'ty', 'td'];
+const XW_TOTAL = 200;
+function xwParse(id) {
+  const m = /^(ob|du|sv|tg|si|ty|td)(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
+  const n = Number(m[2]); if (n >= XW_N[m[1]] || String(n) !== m[2]) return null;
+  return { k: m[1], n, id: m[1] + n };
+}
+function xwRng(seed) { let a = (seed >>> 0) || 1; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function xwHash(a, b) { let h = Math.imul((a | 0) ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul((b | 0) + 0x7F4A7C15, 0xC2B2AE35); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; h = Math.imul(h, 0x297A2D39); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+
+/* ---------- obstacle courses ---------- */
+const XOB_STAGES = [6, 9, 12, 15, 18];    // stages in a course of tier 0 (easy) … 4 (insane)
+const xobOf = n => ({ theme: n % 10, tier: Math.floor(n / 10), stages: XOB_STAGES[Math.floor(n / 10)], seed: 1000 + n * 77 });
+
+/* ---------- the shooter: weapons and kits (first-person shooter: everybody gets the same random kit each round) ---------- */
+const XW_GUNS = {
+  blaster: { n: 'Blaster', e: '🔫', dmg: 17, rate: 9, mag: 30, rel: 1.5, spr: .02, rng: 70, auto: 1, pel: 1, hs: 1.5, col: [1, .85, .3] },
+  pistol: { n: 'Pistol', e: '🔫', dmg: 24, rate: 5, mag: 12, rel: 1.2, spr: .01, rng: 60, auto: 0, pel: 1, hs: 1.6, col: [.7, .95, 1] },
+  scatter: { n: 'Scatter', e: '💥', dmg: 10, rate: 1.1, mag: 6, rel: 2.2, spr: .1, rng: 26, auto: 0, pel: 8, hs: 1.2, col: [1, .6, .3] },
+  longshot: { n: 'Longshot', e: '🎯', dmg: 90, rate: .9, mag: 5, rel: 2.4, spr: .001, rng: 140, auto: 0, pel: 1, hs: 1.4, zoom: 3, col: [.7, 1, .7] },
+  burst: { n: 'Burst Rifle', e: '🔫', dmg: 15, rate: 3, mag: 30, rel: 1.6, spr: .014, rng: 80, auto: 0, pel: 1, hs: 1.5, burst: 3, col: [1, .5, 1] },
+  revolver: { n: 'Revolver', e: '🔫', dmg: 52, rate: 1.7, mag: 6, rel: 2.3, spr: .005, rng: 75, auto: 0, pel: 1, hs: 1.5, col: [1, .9, .6] },
+  smg: { n: 'Zip SMG', e: '🔫', dmg: 11, rate: 14, mag: 40, rel: 1.7, spr: .038, rng: 45, auto: 1, pel: 1, hs: 1.4, col: [.6, .8, 1] },
+  knife: { n: 'Knife', e: '🔪', dmg: 55, rate: 2.2, mag: 0, rel: 0, spr: 0, rng: 2.8, auto: 0, pel: 1, hs: 1, melee: 1, col: [1, 1, 1] }
+};
+const XW_KITS = [['blaster', 'pistol'], ['scatter', 'pistol'], ['longshot', 'pistol'], ['burst', 'revolver'], ['smg', 'pistol'], ['blaster', 'revolver'], ['smg', 'revolver'], ['scatter', 'revolver']];
+const XD_MODES = [
+  { id: 'duel', n: '1v1 Duel', e: '⚔️', size: 2, teams: 2, per: 1, rounds: 5, d: 'First to 5 round wins. Everybody gets the same random weapons each round.' },
+  { id: 'duo', n: '2v2 Duel', e: '🤝', size: 4, teams: 2, per: 2, rounds: 5, d: 'Two against two, first team to 5 round wins. A new random kit every round.' },
+  { id: 'ffa', n: 'Free for All', e: '💥', size: 8, teams: 0, kills: 15, time: 240, d: 'Eight shooters, first to 15 knockouts. Respawn and keep fighting.' },
+  { id: 'tdm', n: 'Team Deathmatch', e: '🚩', size: 8, teams: 2, per: 4, kills: 30, time: 300, d: 'Red against blue, first team to 30 knockouts.' }
+];
+const xdOf = n => ({ map: n % 8, mode: XD_MODES[Math.floor(n / 8) % 4], mi: Math.floor(n / 8) % 4 });
+
+/* ---------- survival and tag ---------- */
+const XS_KINDS = [
+  { id: 'tiles', n: 'Crumbling Floor', e: '🧱', map: [11, 11], d: 'Floor tiles shake and fall away. Keep moving to the tiles that last.' },
+  { id: 'meteor', n: 'Meteor Shower', e: '☄️', map: [8, 10], d: 'Red circles show where the rocks land. Get out of them!' },
+  { id: 'laser', n: 'Laser Sweep', e: '🔴', map: [10, 8], d: 'Spinning beams sweep the floor. Jump over them!' },
+  { id: 'shrink', n: 'Shrinking Zone', e: '⭕', map: [8, 10], d: 'The safe circle gets smaller and smaller. Stay inside.' },
+  { id: 'wave', n: 'Wall Waves', e: '🌊', map: [8, 8], d: 'Huge walls sweep through the arena. Find the gap!' },
+  { id: 'bomb', n: 'Hot Squares', e: '💣', map: [11, 11], d: 'Squares light up, then blow up. Step to a safe one.' },
+  { id: 'crush', n: 'Crusher Floor', e: '🔨', map: [8, 8], d: 'Giant blocks slam down on the floor. Watch the shadows.' },
+  { id: 'color', n: 'Colour Floor', e: '🎨', map: [11, 11], d: 'Stand on the called colour — every other tile drops away.' },
+  { id: 'lava', n: 'Rising Lava', e: '🌋', map: [12, 12], d: 'The lava keeps rising. Climb the tower to stay alive!' },
+  { id: 'cannon', n: 'Cannon Fire', e: '🎳', map: [8, 7], d: 'Cannons fire balls along the lanes. Jump or dodge!' }
+];
+const xsOf = n => ({ kind: XS_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 });
+const XT_KINDS = [
+  { id: 'tag', n: 'Tag', e: '🏃', map: [8, 9], d: 'One player is IT. Touch someone to pass it on. Whoever holds it the least wins.' },
+  { id: 'infect', n: 'Infection', e: '🧟', map: [9, 8], d: 'The infected spread by touch. Survive until time runs out.' },
+  { id: 'freeze', n: 'Freeze Tag', e: '🧊', map: [8, 9], d: 'Taggers freeze runners. Touch a frozen friend to melt them.' },
+  { id: 'hide', n: 'Hide and Seek', e: '🙈', map: [9, 9], d: 'Hide in the maze! Seekers are released after 15 seconds.' },
+  { id: 'potato', n: 'Hot Potato', e: '🥔', map: [8, 10], d: 'Pass the bomb by touch before it goes off!' },
+  { id: 'koth', n: 'King of the Hill', e: '👑', map: [8, 10], d: 'Stand in the glowing ring to score. It moves every 20 seconds.' },
+  { id: 'ctf', n: 'Capture the Flag', e: '🚩', map: [8, 9], d: 'Steal the other team\'s flag and carry it home.' },
+  { id: 'coins', n: 'Coin Grab', e: '🪙', map: [8, 9], d: 'Coins pop up everywhere. Grab the most before time is up.' },
+  { id: 'turf', n: 'Paint Turf', e: '🎨', map: [11, 8], d: 'Run over the floor to paint it your colour. Most turf wins.' },
+  { id: 'sumo', n: 'Sumo Ring', e: '🤼', map: [10, 10], d: 'Shove the others off the ring with your dash. Last one on wins.' }
+];
+const xtOf = n => ({ kind: XT_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 });
+
+/* ---------- the arenas: a floor, boxes you can stand on or hide behind, and spawn points (x, z, heading) ----------
+   box = [x, z, width, depth, height, floorY]. The same function builds the same arena on both sides. */
+const XW_MAPS_N = 13, _xwMapCache = {};
+function xwMap(i) {
+  i = ((i | 0) % XW_MAPS_N + XW_MAPS_N) % XW_MAPS_N;
+  if (_xwMapCache[i]) return _xwMapCache[i];
+  const M = { i, name: '', shape: 'rect', hw: 26, hd: 18, boxes: [], th: i % 8, tile: 0, tn: 0 };
+  const rot = b => [-b[0], -b[1], b[2], b[3], b[4], b[5] || 0];
+  const add = (...bs) => { for (const b of bs) M.boxes.push(b); };
+  const sym = (...bs) => { for (const b of bs) { M.boxes.push(b); M.boxes.push(rot(b)); } };
+  const flip = b => [b[0], -b[1], b[2], b[3], b[4], b[5] || 0];
+  switch (i) {
+    case 0: M.name = 'Foundry'; M.hw = 28; M.hd = 18; sym([0, 0, 5, 5, 3.4], [-9, -8, 7, 1.4, 1.6], [-15, 5, 1.4, 7, 1.6], [-6, 7, 3, 3, 1.1], [-21, -9, 3, 3, 2.4]); break;
+    case 1: M.name = 'Courtyard'; M.hw = 24; M.hd = 24; add([0, 0, 6, 6, 1.2]); sym([-12, -12, 5, 5, 3], [-12, 12, 5, 5, 3]); sym([-6, 0, 1.2, 6, 1.5], [0, -8, 6, 1.2, 1.5]); break;
+    case 2: M.name = 'Containers'; M.hw = 30; M.hd = 20; sym([-18, -12, 8, 3, 2.8], [-6, -8, 8, 3, 2.8], [-14, 0, 3, 8, 2.8], [4, 10, 8, 3, 2.8], [-24, 8, 3, 6, 2.8], [10, -3, 5, 3, 1.4]); break;
+    case 3: M.name = 'Temple'; M.hw = 26; M.hd = 22; add([0, 0, 8, 8, .9]); for (const [x, z] of [[-9, -8], [-9, 8], [-18, -8], [-18, 8], [-9, 0], [-18, 0]]) sym([x, z, 2, 2, 5]); sym([-5, 0, 2, 14, 1.4]); break;
+    case 4: M.name = 'Arcade'; M.hw = 24; M.hd = 16; sym([-14, -9, 4, 4, 2.2], [-6, 3, 5, 2, 1.4], [-18, 5, 2, 5, 3], [-3, -9, 2, 2, 1.1], [-10, 11, 6, 1.6, 1.4]); add([0, 0, 3, 3, 2.6]); break;
+    case 5: M.name = 'Ice Rink'; M.hw = 30; M.hd = 20; sym([-9, -5, 4, 4, 1.8], [-18, 8, 3, 3, 1.4], [-2, 12, 6, 1.4, 1.4], [-22, -10, 2, 5, 2.6]); add([0, 0, 4, 4, 1]); break;
+    case 6: M.name = 'Bunker'; M.hw = 28; M.hd = 20; sym([-8, -10, 1.4, 12, 3], [-8, 12, 1.4, 6, 3], [-18, 0, 12, 1.4, 3], [0, -3, 1.4, 8, 3], [-24, -11, 1.4, 6, 3], [-14, 11, 6, 1.4, 1.4]); break;
+    case 7: M.name = 'Skydeck'; M.hw = 26; M.hd = 18; add([0, 0, 12, 7, 1.2], [-7.4, 0, 2.6, 7, .6], [7.4, 0, 2.6, 7, .6]); sym([-14, -8, 6, 1.4, 2], [-14, 8, 6, 1.4, 2], [-20, 0, 1.4, 6, 2], [-8, -12, 3, 3, 1.4]); break;
+    case 8: M.name = 'Plaza'; M.hw = 24; M.hd = 24; sym([-9, -9, 2.4, 2.4, 4], [-9, 9, 2.4, 2.4, 4], [0, -15, 6, 1.2, 1.2]); add([0, 0, 4, 4, .8]); break;
+    case 9: {   // the maze (hide and seek / infection): a grid of hedges with gaps
+      M.name = 'Hedge Maze'; M.hw = 22; M.hd = 22; const r = xwRng(2468);
+      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
+        if (a === 0 && b === 0) continue;
+        const x = a * 5.6, z = b * 5.6;
+        if (r() < .62) add([x, z + (r() < .5 ? 2.8 : -2.8), 5.2, 1.2, 2.4]);
+        if (r() < .62) add([x + (r() < .5 ? 2.8 : -2.8), z, 1.2, 5.2, 2.4]);
+      }
+      break;
+    }
+    case 10: M.name = 'The Ring'; M.shape = 'circle'; M.hw = 19; M.hd = 19; break;
+    case 11: M.name = 'Tile Floor'; M.hw = 16; M.hd = 16; M.tile = 4; M.tn = 8; break;
+    case 12: {  // the tower: a column in the middle and a spiral of steps around it
+      M.name = 'The Tower'; M.hw = 16; M.hd = 16; M.shape = 'circle'; add([0, 0, 5, 5, 17]);
+      for (let k = 0; k < 26; k++) { const a = k * .43 + .2; add([Math.cos(a) * 6.8, Math.sin(a) * 6.8, 3.6, 3.6, 1 + k * .66]); }
+      for (let k = 0; k < 6; k++) { const a = k * 1.047; add([Math.cos(a) * 12.5, Math.sin(a) * 12.5, 3, 3, 1 + (k % 3) * .6]); }
+      break;
+    }
+  }
+  const sp = [], spA = [], spB = [];
+  if (M.shape === 'circle') { for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, R = M.hw - 3; sp.push([Math.cos(a) * R, Math.sin(a) * R, Math.atan2(-Math.cos(a), -Math.sin(a)) + 0]); } for (let k = 0; k < 16; k++) (k % 2 ? spB : spA).push(sp[k]); }
+  else {
+    for (let k = 0; k < 8; k++) {
+      const z = -M.hd + 3.5 + k * ((M.hd * 2 - 7) / 7);
+      spA.push([-M.hw + 3, z, Math.PI / 2]); spB.push([M.hw - 3, z, -Math.PI / 2]);
+    }
+  }
+  M.spA = spA; M.spB = spB; M.sp = spA.concat(spB);
+  /* spawn points that happen to be inside a box are nudged out of it */
+  for (const p of M.sp) for (const b of M.boxes) if (Math.abs(p[0] - b[0]) < b[2] / 2 + .6 && Math.abs(p[1] - b[1]) < b[3] / 2 + .6 && (b[5] || 0) < 1) { p[0] += (p[0] < 0 ? 1 : -1) * (b[2] / 2 + 1.2); }
+  _xwMapCache[i] = M;
+  return M;
+}
+function xwOnFloor(M, x, z) { if (M.shape === 'circle') return x * x + z * z <= M.hw * M.hw; return Math.abs(x) <= M.hw && Math.abs(z) <= M.hd; }
+/* how high the ground is at x, z for somebody whose feet are at y: the top of the highest box they could stand on (or 0). */
+function xwGround(M, x, z, y, r) {
+  let g = 0;
+  for (const b of M.boxes) {
+    const top = (b[5] || 0) + b[4];
+    if (top > g && top <= y + .6 && Math.abs(x - b[0]) < b[2] / 2 + (r || 0) && Math.abs(z - b[1]) < b[3] / 2 + (r || 0)) g = top;
+  }
+  return g;
+}
+
+/* ---------- survival hazards: everything is a function of (kind, variant, seed, seconds since the round began) ---------- */
+function xsMapOf(kind, v) { return xwMap(kind.map[v ? 1 : 0]); }
+function xsTiles(M) { return { n: M.tn || 8, s: M.tile || 3 }; }
+/* tile floors: 0 solid · 1 shaking · 2 gone */
+function xsTileState(kind, v, seed, t, i, j) {
+  const id = kind.id;
+  if (id === 'tiles') { const n = v ? 10 : 8, tf = 7 + xwHash(seed, i * 31 + j) * (v ? 52 : 62); return t >= tf ? 2 : t >= tf - 1.6 ? 1 : 0; }
+  if (id === 'color') {
+    const per = v ? 7 : 9, grace = v ? 3.2 : 4.6, drop = 1.9, r = Math.floor(t / per), ph = t - r * per;
+    const tc = Math.floor(xwHash(seed + r * 977, 5) * 4), col = Math.floor(xwHash(seed + r * 977, i * 31 + j + 11) * 4);
+    if (col === tc) return 0;
+    return ph >= grace + drop ? 0 : ph >= grace ? 2 : 0;
+  }
+  return 0;
+}
+function xsColorInfo(v, seed, t) { const per = v ? 7 : 9, grace = v ? 3.2 : 4.6, r = Math.floor(t / per), ph = t - r * per; return { r, tc: Math.floor(xwHash(seed + r * 977, 5) * 4), left: Math.max(0, grace - ph), drop: ph >= grace && ph < grace + 1.9, per }; }
+function xsColor(seed, r, i, j) { return Math.floor(xwHash(seed + r * 977, i * 31 + j + 11) * 4); }
+/* the ground under x, z at time t: 0 (solid) or -99 (nothing there) — the map's floor, minus tiles that have fallen */
+function xsFloor(kind, v, seed, t, x, z) {
+  const M = xsMapOf(kind, v);
+  if (!xwOnFloor(M, x, z)) return -99;
+  if (kind.id === 'tiles' || kind.id === 'color' || kind.id === 'bomb') {
+    const T = xsTiles(M), n = kind.id === 'tiles' && v ? 10 : T.n, s = kind.id === 'tiles' && v ? (M.hw * 2) / n : T.s;
+    const i = Math.floor((x + M.hw) / s), j = Math.floor((z + M.hd) / s);
+    if (i < 0 || j < 0 || i >= n || j >= n) return -99;
+    if (kind.id !== 'bomb' && xsTileState(kind, v, seed, t, i, j) === 2) return -99;
+  }
+  return 0;
+}
+function xsGap(M, seed, k) {   // where the gap in wall number k is: never more than 12 metres from the gap before it, so there is always a way through
+  const lim = M.hd - 4; let g = (xwHash(seed, 0) * 2 - 1) * Math.min(lim, 8);
+  for (let i = 1; i <= k; i++) g = Math.max(-lim, Math.min(lim, g + (xwHash(seed, i * 3 + 1) * 2 - 1) * 12));
+  return g;
+}
+/* the things that can hurt you right now. c = circle (x, z, r), b = beam (x, z, angle, length, half width, height), r = rectangle (x, z, w, d, height),
+   each with w = warning 0..1 (0 = not shown yet) and d = 1 when it is deadly. z = the safe zone's radius. l = the lava level. */
+function xsList(kind, v, seed, t) {
+  const M = xsMapOf(kind, v), out = [], id = kind.id;
+  if (id === 'meteor') {
+    const gap = v ? .62 : .88, per = 1 + Math.floor(t / 28) + (v ? 1 : 0);
+    const k0 = Math.max(0, Math.floor((t - .6 - 3) / gap)), k1 = Math.floor((t + 1.7 - 3) / gap);
+    for (let k = k0; k <= k1; k++) for (let j = 0; j < per; j++) {
+      const T = 3 + k * gap + j * .11, a = xwHash(seed, k * 13 + j) * 6.2832, rr = Math.sqrt(xwHash(seed + 5, k * 13 + j)) * (M.hw - 2);
+      const x = M.shape === 'circle' ? Math.cos(a) * rr : (xwHash(seed + 9, k * 13 + j) * 2 - 1) * (M.hw - 2), z = M.shape === 'circle' ? Math.sin(a) * rr : (xwHash(seed + 11, k * 13 + j) * 2 - 1) * (M.hd - 2);
+      if (t < T - 1.6 || t > T + .5) continue;
+      out.push({ k: 'c', x, z, r: 3.4, w: Math.min(1, Math.max(0, (t - (T - 1.6)) / 1.6)), d: t >= T ? 1 : 0, id: k * 8 + j });
+    }
+  } else if (id === 'laser') {
+    const nb = v ? 3 : 2, a0 = xwHash(seed, 3) * 6.28, ang = a0 + (v ? .62 : .5) * t + (v ? .009 : .006) * t * t;
+    if (t > 3) for (let b = 0; b < nb; b++) out.push({ k: 'b', x: 0, z: 0, a: ang + b * 6.2832 / nb, l: M.hw + 2, wd: .4, h: .85, w: 1, d: 1, id: b });
+    else for (let b = 0; b < nb; b++) out.push({ k: 'b', x: 0, z: 0, a: ang + b * 6.2832 / nb, l: M.hw + 2, wd: .4, h: .85, w: t / 3, d: 0, id: b });
+  } else if (id === 'wave') {
+    const gap = v ? 4.2 : 5.6, sp = v ? 9 : 7, k0 = Math.max(0, Math.floor((t - 5 - (M.hw * 2 + 6) / sp) / gap)), k1 = Math.floor((t - 3.5) / gap);
+    for (let k = k0; k <= k1; k++) {
+      const T = 5 + k * gap, dir = k % 2 ? -1 : 1, d = t - T; if (d < -1.5) continue;
+      const x = (-M.hw - 3 + sp * Math.max(0, d)) * dir, gz = xsGap(M, seed, k), gw = v ? 5.2 : 6.2;
+      if (Math.abs(x) > M.hw + 4) continue;
+      // two pieces of wall with a gap between them
+      const z0 = -M.hd - 1, z1 = gz - gw / 2, z2 = gz + gw / 2, z3 = M.hd + 1, w = d < 0 ? Math.max(0, 1 + d / 1.5) : 1;
+      out.push({ k: 'r', x, z: (z0 + z1) / 2, w: 1.5, d: Math.max(0, z1 - z0), h: 2.6, wn: w, d1: d >= 0 ? 1 : 0, id: k * 2 });
+      out.push({ k: 'r', x, z: (z2 + z3) / 2, w: 1.5, d: Math.max(0, z3 - z2), h: 2.6, wn: w, d1: d >= 0 ? 1 : 0, id: k * 2 + 1 });
+    }
+  } else if (id === 'bomb') {
+    const T = xsTiles(M), per = v ? 2.6 : 3.2, k = Math.floor((t - 3) / per);
+    for (const kk of [k, k + 1]) {
+      if (kk < 0) continue;
+      const st = 3 + kk * per, p = Math.min(.7, .14 + .04 * kk);
+      for (let i = 0; i < T.n; i++) for (let j = 0; j < T.n; j++) {
+        if (xwHash(seed + kk * 131, i * 31 + j) >= p) continue;
+        const wn = Math.min(1, Math.max(0, (t - st) / (per * .62))), boom = st + per * .62;
+        if (t < st || t > boom + .55) continue;
+        out.push({ k: 'r', x: -M.hw + (i + .5) * T.s, z: -M.hd + (j + .5) * T.s, w: T.s - .15, d: T.s - .15, h: 9, wn, d1: t >= boom ? 1 : 0, id: kk * 100 + i * 10 + j });
+      }
+    }
+  } else if (id === 'crush') {
+    const P = v ? 3.6 : 4.8, cols = 6, rows = 4, sx = (M.hw * 2 - 6) / (cols - 1), sz = (M.hd * 2 - 6) / (rows - 1);
+    if (t > 3) for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const off = xwHash(seed, i * 7 + j) * P, ph = ((t + off) % P + P) % P, wn = ph >= P - 1.3 ? Math.min(1, (ph - (P - 1.3)) / 1) : 0, dead = ph >= P - .35 ? 1 : 0;
+      out.push({ k: 'r', x: -M.hw + 3 + i * sx, z: -M.hd + 3 + j * sz, w: 3.4, d: 3.4, h: 9, wn, d1: dead, id: i * 10 + j, crush: 1 });
+    }
+  } else if (id === 'cannon') {
+    const lanes = 7, sp = v ? 14 : 11, P = v ? 2.4 : 3.1;
+    for (let l = 0; l < lanes; l++) for (const ax of (v ? [0, 1] : [0])) {
+      const off = xwHash(seed + ax * 17, l) * P, lane = -M.hd + 3 + l * ((M.hd * 2 - 6) / (lanes - 1)), len = (ax ? M.hd : M.hw) * 2 + 8;
+      const k0 = Math.max(0, Math.floor((t - 2 - len / sp - off) / P)), k1 = Math.floor((t - 2 - off + 1.4) / P);
+      for (let k = k0; k <= k1; k++) {
+        const T = 2 + off + k * P, dir = (k + l) % 2 ? -1 : 1, d = t - T;
+        if (d < -1.4) continue;
+        if (d < 0) out.push({ k: 'w', x: ax ? lane : 0, z: ax ? 0 : lane, ax, w: Math.min(1, 1 + d / 1.4), id: l * 1000 + ax * 500 + k });
+        else { const p = (-len / 2 + sp * d) * dir; if (Math.abs(p) > len / 2) continue; out.push({ k: 'c', x: ax ? lane : p, z: ax ? p : lane, r: .6, y: .5, w: 1, d: 1, ball: 1, id: l * 1000 + ax * 500 + k }); }
+      }
+    }
+  }
+  return out;
+}
+function xsZone(kind, v, t) {   // shrinking zone: the radius of the safe circle (0 when there is none)
+  if (kind.id !== 'shrink') return 0;
+  const M = xsMapOf(kind, v); let R0 = M.shape === 'circle' ? M.hw : Math.min(M.hw, M.hd) + 2;
+  for (const s of M.sp) R0 = Math.max(R0, Math.hypot(s[0], s[1]) + 1.6);   // everybody starts inside the circle, even in the corners
+  return Math.max(3.2, R0 - (R0 - 3.2) / (v ? 60 : 74) * Math.max(0, t - 3));
+}
+function xsLava(kind, v, t) { return kind.id === 'lava' ? Math.max(-1, (t - 9) * (v ? .26 : .2)) : -9; }
+/* is somebody standing at x, y, z killed right now? (y = their feet) */
+function xsHurt(kind, v, seed, t, x, y, z) {
+  if (kind.id === 'lava') return y < xsLava(kind, v, t) - .2;
+  return xsHurtIn(xsList(kind, v, seed, t), x, y, z);
+}
+function xsHurtIn(L, x, y, z) {   // the same, with the list of things already in hand
+  for (const h of L) {
+    if (h.k === 'c') { if (h.d && (x - h.x) * (x - h.x) + (z - h.z) * (z - h.z) < (h.r + .35) * (h.r + .35) && y < (h.ball ? 1.05 : 4)) return true; }
+    else if (h.k === 'b') {
+      if (!h.d || y > h.h) continue;
+      const dx = Math.cos(h.a), dz = Math.sin(h.a), px = x - h.x, pz = z - h.z, u = px * dx + pz * dz;
+      if (u < 0 || u > h.l) continue;
+      const q = Math.abs(px * -dz + pz * dx); if (q < h.wd + .3) return true;
+    } else if (h.k === 'r') { if (h.d1 && Math.abs(x - h.x) < h.w / 2 + .3 && Math.abs(z - h.z) < h.d / 2 + .3 && y < h.h) return true; }
+  }
+  return false;
+}
+
+/* ---------- geometry shared by the referee (server) and the game screen: walking into boxes, and rays ---------- */
+function xwPush(M, x, z, y, rad) {   // push a circle (somebody standing with their feet at y) out of every box that is tall enough to stop them, and keep it on the floor
+  for (let it = 0; it < 2; it++) for (const b of M.boxes) {
+    const fy = b[5] || 0, top = fy + b[4]; if (top <= y + .45 || fy > y + 1.9) continue;
+    const hx = b[2] / 2, hz = b[3] / 2, dx = x - b[0], dz = z - b[1];
+    const cx = Math.max(-hx, Math.min(hx, dx)), cz = Math.max(-hz, Math.min(hz, dz)), ox = dx - cx, oz = dz - cz, d2 = ox * ox + oz * oz;
+    if (d2 >= rad * rad) continue;
+    if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (rad - d) / d; x += ox * k; z += oz * k; }
+    else if (hx - Math.abs(dx) < hz - Math.abs(dz)) x = b[0] + (dx < 0 ? -1 : 1) * (hx + rad); else z = b[1] + (dz < 0 ? -1 : 1) * (hz + rad);
+  }
+  if (M.shape === 'circle') { const d = Math.hypot(x, z), R = M.hw - rad; if (d > R) { x *= R / d; z *= R / d; } }
+  else { x = Math.max(-M.hw + rad, Math.min(M.hw - rad, x)); z = Math.max(-M.hd + rad, Math.min(M.hd - rad, z)); }
+  return [x, z];
+}
+function xwRayBox(ox, oy, oz, dx, dy, dz, b, maxD) {   // distance along the ray to where it enters the box, or -1
+  const x0 = b[0] - b[2] / 2, x1 = b[0] + b[2] / 2, z0 = b[1] - b[3] / 2, z1 = b[1] + b[3] / 2, y0 = b[5] || 0, y1 = y0 + b[4];
+  let t0 = 0, t1 = maxD;
+  const slab = (o, d, lo, hi) => { if (Math.abs(d) < 1e-9) return o >= lo && o <= hi; let a = (lo - o) / d, c = (hi - o) / d; if (a > c) { const q = a; a = c; c = q; } if (a > t0) t0 = a; if (c < t1) t1 = c; return t0 <= t1; };
+  if (!slab(ox, dx, x0, x1) || !slab(oy, dy, y0, y1) || !slab(oz, dz, z0, z1)) return -1;
+  return t0;
+}
+function xwRayCyl(ox, oy, oz, dx, dy, dz, cx, cz, r, y0, y1, maxD) {   // a standing person is a vertical cylinder
+  const fx = ox - cx, fz = oz - cz, a = dx * dx + dz * dz; if (a < 1e-9) return -1;
+  const b = fx * dx + fz * dz, c = fx * fx + fz * fz - r * r, disc = b * b - a * c; if (disc < 0) return -1;
+  const sq = Math.sqrt(disc); let t = (-b - sq) / a; if (t < 0) t = (-b + sq) / a; if (t < 0 || t > maxD) return -1;
+  const y = oy + dy * t; if (y < y0 || y > y1) return -1; return t;
+}
+function xwLos(M, ox, oy, oz, tx, ty, tz) {   // can you see from one point to the other? (no box in between)
+  let dx = tx - ox, dy = ty - oy, dz = tz - oz; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
+  for (const b of M.boxes) { const t = xwRayBox(ox, oy, oz, dx, dy, dz, b, L); if (t >= 0 && t < L - .05) return false; }
+  return true;
+}
+/* =====================================================================================================
+   v16 — WORLDS (server part 1): rooms, presence, saves, leaderboards, play-coin limits, the obstacle-course referee.
+   The server owns every payout and every record: a client can say "I finished in 61 seconds" or "my tycoon is worth this much", and the server only
+   believes what a person could really do (a fastest possible time per course, one milestone every little while, a daily limit on play coins).
+   Play coins only; no real money. Original worlds, names and looks: no real game, brand or character is used.
+   ===================================================================================================== */
+const XWC = { MAXR: 12, MAXI: 8, DAYCAP: 4000, FILL: (Number(process.env.XW_FILL) | 0) || 7000, FILLP: 50000, CLAIMGAP: (Number(process.env.XW_CLAIMGAP) | 0) || 80000, SAVE: 1800, SAVES: 60, LAG: 120, HP: 100, SPD: 15 };   // (the two environment settings only make the waits shorter for tests)
+const XW_MS = [20, 35, 60, 90, 130, 180, 250, 340, 460, 620];    // play coins for milestone 1 … 10 of a simulator / tycoon / tower defense world
+const XF = { A: 1, IT: 2, FZ: 4, CR: 8, IM: 16, BOT: 32, W: 64 };
+const xwRooms = new Map();
+let xwSeq = 0, xwInfoAt = 0, xwInfoSig = '';
+const xwDay = () => new Date().toISOString().slice(0, 10);
+const xwR2 = n => Math.round(n * 100) / 100;
+const xwNum = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : (d == null ? lo : d); };
+function xwUser(u) {   // the WORLDS record on an account: coins won today, games, wins, duel rating, saved games, bests
+  let s = u.xw; if (!s || typeof s !== 'object' || Array.isArray(s)) s = u.xw = {};
+  if (s.d !== xwDay()) { s.d = xwDay(); s.c = 0; }
+  for (const k of ['c', 'g', 'w', 'k']) if (!(s[k] >= 0)) s[k] = 0;
+  if (!(s.r > 0)) s.r = 1000;
+  for (const k of ['s', 'b', 'ob', 'cl', 'wn']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
+  return s;
+}
+function xwBrief(u) { const s = xwUser(u); return { c: s.c, g: s.g, w: s.w, k: s.k, r: Math.round(s.r), b: s.b, cl: s.cl, wn: s.wn, cap: XWC.DAYCAP }; }
+function xwPay(u, n) {   // play coins from a world (a daily limit keeps it fair); returns how many were paid
+  const st = xwUser(u), room = Math.max(0, XWC.DAYCAP - st.c), g = Math.min(Math.max(0, Math.floor(n)), room);
+  if (g > 0) { st.c += g; editUser(u, x => { x.coins += g; }); }
+  return g;
+}
+/* ---------- leaderboards ---------- */
+function xwBoardGet(w) { if (!DB.xl || typeof DB.xl !== 'object') DB.xl = { b: {}, r: {} }; if (!DB.xl.b) DB.xl.b = {}; if (!DB.xl.r) DB.xl.r = {}; return DB.xl.b[w] || (DB.xl.b[w] = []); }
+function xwBoard(w, name, score, low) {
+  if (!Number.isFinite(score)) return false;
+  const b = xwBoardGet(w), k = key(name); let e = b.find(x => key(x.n) === k);
+  if (e) { if (low ? score >= e.s : score <= e.s) return false; e.s = score; e.d = xwDay(); }
+  else b.push({ n: name, s: score, d: xwDay() });
+  b.sort((a, c) => low ? a.s - c.s : c.s - a.s); if (b.length > 20) b.length = 20;
+  saveSoon(); return true;
+}
+const xwLow = w => /^ob/.test(w);    // course times: the lowest wins; everything else the highest
+function xwTopMsg(w) {
+  const P = xwParse(w); if (!P) return null;
+  const rows = xwBoardGet(w).slice(0, 10), m = { t: 'xwboard', w, rows, low: xwLow(w) ? 1 : 0 };
+  if (P.k === 'du') { DB.xl.r = DB.xl.r || {}; m.rate = Object.entries(DB.xl.r).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, r]) => ({ n, s: Math.round(r) })); }
+  return m;
+}
+function xwRank(w, name) { const b = xwBoardGet(w), k = key(name), i = b.findIndex(x => key(x.n) === k); return i < 0 ? 0 : i + 1; }
+/* ---------- rooms ---------- */
+const xwIsArena = r => r.k === 'du' || r.k === 'sv' || r.k === 'tg';
+const xwHumans = r => r.ps.filter(p => p && !p.bot && p.c);
+const xwPlayers = r => r.ps.filter(Boolean);
+const xwCap = P => P.k === 'ob' ? XWC.MAXR : P.k === 'du' ? xdOf(P.n).mode.size : (P.k === 'sv' || P.k === 'tg') ? 10 : XWC.MAXI;
+function xwCode() { for (;;) { let s = ''; for (let i = 0; i < 4; i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]; if (![...xwRooms.values()].some(r => r.code === s)) return s; } }
+function xwAudience(r) { const a = []; for (const p of r.ps) if (p && p.c && !p.bot) a.push(p.c); return a; }
+function xwSendAll(r, o, except) { const s = JSON.stringify(o); for (const c of xwAudience(r)) { if (c === except) continue; try { c.raw(s); } catch (_) { /* gone */ } } }
+function xwNewRoom(P, priv, hostName, solo) {
+  const r = { id: ++xwSeq, w: P.id, k: P.k, n: P.n, code: xwCode(), priv: priv ? 1 : 0, solo: solo ? 1 : 0, host: hostName || '', ps: [], mx: xwCap(P), ph: 'lobby', t0: Date.now(), tp: 0, pl: 0, fillAt: 0, seed: Math.floor(Math.random() * 1e9), dirty: true, snT: 0, round: 0, sc: [0, 0], created: Date.now(), evs: [] };
+  if (xwIsArena(r)) xwArenaInit(r);
+  xwRooms.set(r.id, r); xwInfoSig = '';
+  return r;
+}
+const XW_BOTS = ['Pixel', 'Blip', 'Nova', 'Rusty', 'Zap', 'Mochi', 'Turbo', 'Echo', 'Juno', 'Bolt', 'Dash', 'Ember', 'Fizz', 'Glint', 'Hex', 'Ivy'];
+function xwMkPlayer(r, c, bot, bi) {
+  const u = c && c.user;
+  return { i: -1, c: c || null, bot: Boolean(bot), name: u ? u.name : XW_BOTS[(bi + r.id) % XW_BOTS.length] + ' 🤖', key: u ? key(u.name) : '', cls: u ? (u.cls || 'knight') : ['knight', 'archer', 'rider'][bi % 3], lk: u ? (u.look || {}) : {},
+    team: -1, x: 0, y: 0, z: 0, ry: 0, pit: 0, hp: XWC.HP, alive: false, wait: true, ws: [], am: [], cur: 0, nf: 0, rl: 0, kills: 0, deaths: 0, pts: 0, mvT: Date.now(), hist: [], tpq: 0, inv: 0, resp: 0, nfz: 0, fl: 0, held: 0, out: 0, st: 0, lv: 1, aim: .05, lastHit: 0, pen: 0, wp: null, stk: 0, stkT: 0, hurtBy: -1, dashAt: 0, reactAt: 0, burst: 0, fwd: 0 };
+}
+function xwSlot(r, p) { let i = 0; while (r.ps[i]) i++; p.i = i; r.ps[i] = p; return p; }
+function xwSeat(r, c) {
+  const p = xwMkPlayer(r, c, false, 0);
+  if (r.ps.filter(Boolean).length >= r.mx) { const b = r.ps.findIndex(q => q && q.bot); if (b < 0) return null; p.i = b; p.team = r.ps[b].team; r.ps[b] = p; }
+  else xwSlot(r, p);
+  c.xw = { r, i: p.i, joinT: Date.now(), lastClaim: 0, saveAt: 0, statAt: 0 };
+  if (xwIsArena(r)) xwArenaSeated(r, p);
+  return p;
+}
+function xwRosMsg(r, c) {
+  const a = c.xw || {};
+  const m = { t: 'xwroom', id: r.id, w: r.w, k: r.k, code: r.code, priv: r.priv, solo: r.solo, host: r.host, you: a.i == null ? -1 : a.i, mx: r.mx, seed: r.seed, me: xwBrief(c.user), ph: r.ph,
+    ros: xwPlayers(r).map(p => ({ i: p.i, n: p.name, cls: p.cls, lk: p.lk, bot: p.bot ? 1 : 0, tm: p.team })) };
+  if (r.k === 'si' || r.k === 'ty' || r.k === 'td') m.sv = xwUser(c.user).s[r.w] || '';
+  if (xwIsArena(r)) { Object.assign(m, xwArenaInfo(r)); const q = r.ps[a.i]; if (q) { m.q = q.tpq; m.sp = [xwR2(q.x), xwR2(q.y), xwR2(q.z), xwR2(q.ry)]; m.mk = q.ws; m.hp = q.hp; m.alive = q.alive ? 1 : 0; } }
+  return m;
+}
+function xwRoomAll(r) { for (const c of xwAudience(r)) { try { c.send(xwRosMsg(r, c)); } catch (_) { /* gone */ } } r.dirty = true; xwInfoSig = ''; }
+function xwResend(c) { const a = c.xw; if (!a) return; c.send(xwRosMsg(a.r, c)); r_snapNow(a.r); }
+function r_snapNow(r) { r.snT = 0; r.dirty = true; }
+function xwFindRoom(P, m, c) {
+  const code = String(m.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (code) return { r: [...xwRooms.values()].find(x => x.code === code) || null, byCode: true };
+  if (m.mode === 'solo') return { r: xwNewRoom(P, true, c.user.name, true) };
+  if (m.mode === 'new') return { r: xwNewRoom(P, true, c.user.name, false) };
+  const open = [...xwRooms.values()].filter(x => x.w === P.id && !x.priv && xwCanJoin(x));
+  open.sort((a, b) => xwHumans(b).length - xwHumans(a).length);
+  return { r: open[0] || xwNewRoom(P, false, c.user.name, false) };
+}
+function xwCanJoin(r) { return xwPlayers(r).length < r.mx || xwPlayers(r).some(p => p.bot); }
+function xwJoin(c, m) {
+  const u = c.user; if (!u) return;
+  let P = xwParse(m.w);
+  if (!P && !m.code) return c.send({ t: 'xwdeny', why: 'bad' });
+  if (c.xw) { if (P && c.xw.r.w === P.id && !m.code && m.mode !== 'new' && m.mode !== 'solo') { xwResend(c); return; } xwLeave(c, false); }
+  if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.sq) leaveAll(c);
+  tradeDrop(c, `${u.name} joined a world — trade cancelled.`);
+  const f = P ? xwFindRoom(P, m, c) : xwFindRoom({ id: '' }, m, c);
+  const r = f.r; if (!r) return c.send({ t: 'xwdeny', why: 'none' });
+  if (!xwCanJoin(r)) return c.send({ t: 'xwdeny', why: 'full' });
+  if (xwHumans(r).some(p => p.key === key(u.name))) { const o = xwHumans(r).find(p => p.key === key(u.name)); if (o.c && o.c !== c) { o.c.xw = null; try { o.c.send({ t: 'xwleft', why: 'You joined again somewhere else.' }); } catch (_) { /* gone */ } } r.ps[o.i] = null; }
+  const p = xwSeat(r, c); if (!p) return c.send({ t: 'xwdeny', why: 'full' });
+  if (!r.host || !xwHumans(r).some(q => key(q.name) === key(r.host))) r.host = u.name;
+  xwUser(u).g++; saveSoon();
+  xwRoomAll(r);
+}
+function xwCloseRoom(r) { for (const c of xwAudience(r)) { c.xw = null; try { c.send({ t: 'xwleft', why: 'The room closed.' }); } catch (_) { /* gone */ } } xwRooms.delete(r.id); xwInfoSig = ''; }
+function xwLeave(c, tell) {
+  const a = c.xw; if (!a) return; const r = a.r; c.xw = null;
+  const p = r.ps[a.i];
+  if (p && p.c === c) {
+    if (xwIsArena(r) && r.ph !== 'lobby' && xwHumans(r).length > 1 && !(r.ph === 'over')) { p.bot = true; p.c = null; p.name = p.name.replace(/ 🤖$/, '') + ' 🤖'; p.key = ''; p.lv = 1; xwArenaBotted(r, p); }
+    else r.ps[a.i] = null;
+  }
+  if (tell) { try { c.send({ t: 'xwleft' }); sendMe(c); } catch (_) { /* gone */ } }
+  if (!xwHumans(r).length) { xwRooms.delete(r.id); xwInfoSig = ''; return; }
+  if (r.host && key(r.host) === (c.user ? key(c.user.name) : '')) r.host = xwHumans(r)[0].name;
+  xwRoomAll(r);
+}
+/* ---------- the obstacle courses, simulators, tycoons, tower defense: presence and records ---------- */
+function xwPosIdle(c, m) {
+  const a = c.xw; if (!a) return; const r = a.r, p = r.ps[a.i]; if (!p || r.k !== 'ob') return;
+  const now = Date.now(); if (now - p.mvT < 45) return; p.mvT = now;
+  p.x = xwNum(m.x, -3000, 3000); p.y = xwNum(m.y, -60, 400); p.z = xwNum(m.z, -3000, 3000); p.ry = xwNum(m.ry, -7, 7); p.st = xwNum(m.st, 0, 40) | 0; p.fl = (m.fl | 0) & 15; r.dirty = true;
+}
+function xwSnapIdle(r, now) {
+  const gap = r.k === 'ob' ? 110 : 1500;
+  if (!r.dirty || now - r.snT < gap) return;
+  r.snT = now; r.dirty = false;
+  if (r.k === 'ob') xwSendAll(r, { t: 'xws', ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), p.st, p.fl]) });
+  else xwSendAll(r, { t: 'xwr', ps: xwPlayers(r).map(p => [p.i, p.sc || 0]) });
+}
+H.xwlist = c => { c.xwWatch = Date.now(); c.send(xwInfoMsg(c)); };
+H.xwjoin = (c, m) => { xwJoin(c, m || {}); };
+H.xwleave = c => { if (c.xw) xwLeave(c, true); };
+H.xwtop = (c, m) => { const t = xwTopMsg(String((m && m.w) || '')); if (!t) return; const P = xwParse(t.w), s = xwUser(c.user); t.you = { best: s.b[t.w] == null ? null : s.b[t.w], rank: xwRank(t.w, c.user.name), rating: Math.round(s.r), wins: s.wn[t.w] || 0 }; c.send(t); };
+H.xwpos = (c, m) => { if (!c.xw) return; if (xwIsArena(c.xw.r)) xwPosArena(c, m || {}); else xwPosIdle(c, m || {}); };
+H.xwstat = (c, m) => {   // "my simulator / tycoon is worth this much", "my best wave is this": it goes on the board and the list of players
+  const a = c.xw; if (!a || !m) return; const r = a.r, p = r.ps[a.i]; if (!p || (r.k !== 'si' && r.k !== 'ty' && r.k !== 'td')) return;
+  const now = Date.now(); if (now - a.statAt < 4000 && !m.f) return; a.statAt = now;
+  const v = xwNum(m.s, 0, 1e15); p.sc = v; r.dirty = true;
+  const s = xwUser(c.user); if (!(s.b[r.w] >= v)) { s.b[r.w] = v; xwBoard(r.w, c.user.name, v, false); saveSoon(); }
+};
+H.xwsave = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'si' && r.k !== 'ty' && r.k !== 'td') return;
+  const d = typeof m.d === 'string' ? m.d : ''; if (!d || d.length > XWC.SAVE) return;
+  const now = Date.now(); if (now - a.saveAt < 3000 && !m.f) return; a.saveAt = now;
+  const s = xwUser(c.user); s.s[r.w] = d;
+  const ks = Object.keys(s.s); while (ks.length > XWC.SAVES) delete s.s[ks.shift()];
+  saveSoon();
+};
+H.xwclaim = (c, m) => {   // a milestone in a simulator / tycoon / tower defense world (one every little while, in order)
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'si' && r.k !== 'ty' && r.k !== 'td') return;
+  const now = Date.now(), s = xwUser(c.user), n = s.cl[r.w] | 0;
+  if (n >= XW_MS.length || (m.m | 0) !== n) return c.send({ t: 'xwres', k: 'ms', w: r.w, m: n, pay: 0, done: n >= XW_MS.length ? 1 : 0 });
+  const since = now - Math.max(a.joinT, a.lastClaim);
+  if (since < XWC.CLAIMGAP) return c.send({ t: 'xwres', k: 'ms', w: r.w, m: n, pay: 0, wait: Math.ceil((XWC.CLAIMGAP - since) / 1000) });
+  a.lastClaim = now; s.cl[r.w] = n + 1;
+  const pay = xwPay(c.user, XW_MS[n]); saveSoon();
+  c.send({ t: 'xwres', k: 'ms', w: r.w, m: n, pay, cl: n + 1, capped: pay < XW_MS[n] ? 1 : 0 }); sendMe(c);
+};
+H.xwscore = (c, m) => {   // an obstacle course finished: the time is checked against the fastest anybody could possibly run it
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'ob') return;
+  const o = xobOf(r.n), ms = xwNum(m.ms, 0, 36e5), st = o.stages;
+  if (ms < st * 3500) return c.send({ t: 'xwres', k: 'ob', w: r.w, ms, pay: 0, bad: 1 });
+  const s = xwUser(c.user), day = xwDay(), first = s.ob[r.w] !== day;
+  let pay = 0; if (first) { s.ob[r.w] = day; pay = xwPay(c.user, 30 + o.tier * 30); }
+  const old = s.b[r.w], best = old == null || ms < old; if (best) s.b[r.w] = ms;
+  xwBoard(r.w, c.user.name, ms, true); saveSoon();
+  c.send({ t: 'xwres', k: 'ob', w: r.w, ms, pay, best: best ? 1 : 0, bestMs: s.b[r.w], rank: xwRank(r.w, c.user.name), capped: first && pay < 30 + o.tier * 30 ? 1 : 0 }); sendMe(c);
+  xwSendAll(r, { t: 'xwev', k: 'fin', i: a.i, ms }, c);
+};
+/* ---------- the list of worlds with people in them (only sent to people who have the WORLDS page open) ---------- */
+function xwInfoMsg() { const cnt = {}; for (const r of xwRooms.values()) { if (r.priv && r.solo) continue; const n = xwHumans(r).length; if (n) cnt[r.w] = (cnt[r.w] || 0) + n; } return { t: 'xwinfo', c: cnt, n: [...xwRooms.values()].reduce((s, r) => s + xwHumans(r).length, 0) }; }
+function xwTick() {
+  const now = Date.now();
+  for (const r of [...xwRooms.values()]) {
+    if (!xwHumans(r).length) { xwRooms.delete(r.id); xwInfoSig = ''; continue; }
+    if (xwIsArena(r)) xwArenaTick(r, now); else xwSnapIdle(r, now);
+  }
+  if (now - xwInfoAt >= 2000) {
+    xwInfoAt = now; const m = xwInfoMsg(), sig = JSON.stringify(m);
+    if (sig !== xwInfoSig) { xwInfoSig = sig; const s = JSON.stringify(m); for (const c of online.values()) if (c.xwWatch && now - c.xwWatch < 70000) { try { c.raw(s); } catch (_) { /* gone */ } } }
+  }
+}
+/* ---------- admin commands ---------- */
+def('xw', 'xw', 'Worlds', () => {
+  if (!xwRooms.size) return '🌐 Worlds: no room is open.';
+  return '🌐 Worlds:\n' + [...xwRooms.values()].map(r => `  #${r.id} ${r.w} code ${r.code}${r.priv ? ' (private)' : ''}: ${xwHumans(r).length} player(s), ${xwPlayers(r).length - xwHumans(r).length} bot(s), ${r.ph}`).join('\n');
+});
+def('xwclose', 'xwclose <code|all>', 'Worlds', (c, a) => {
+  const w = String(a[0] || '').toUpperCase(); if (!w) return 'Usage: xwclose <code|all>';
+  const lst = w === 'ALL' ? [...xwRooms.values()] : [...xwRooms.values()].filter(r => r.code === w);
+  if (!lst.length) return 'No such room.';
+  for (const r of lst) xwCloseRoom(r);
+  return `Closed ${lst.length} room(s).`;
+});
+def('xwkick', 'xwkick <user>', 'Worlds', (c, a) => { const x = online.get(key(a[0])); if (!x || !x.xw) return 'That player is not in a world.'; xwLeave(x, true); return `${x.user.name} was removed from the world.`; });
+/* =====================================================================================================
+   v16 — WORLDS (server part 2): the referee of the shooter duels, the survival arenas and the tag games — and the bots that fill the empty seats.
+   Where you stand is told by your own screen (the server only lets you move as fast as a person can); what you hit, what hurts you and who has won is decided here.
+   Shots are rewound a little (120 ms) so that what you saw is what counts.
+   ===================================================================================================== */
+const xwTeamed = r => r.k === 'du' ? r.mode.teams === 2 : r.k === 'tg' ? (r.tgm.kind.id === 'ctf' || r.tgm.kind.id === 'turf') : false;
+const xwTarget = r => r.k === 'du' ? (r.mode.id === 'ffa' ? 6 : r.mode.size) : r.k === 'sv' ? 8 : ({ potato: 6, sumo: 6, koth: 6, coins: 6, turf: 6, ctf: 8, hide: 8 }[r.tgm.kind.id] || 8);
+function xwArenaInit(r) {
+  if (r.k === 'du') { const o = xdOf(r.n); r.mode = o.mode; r.map = xwMap(o.map); }
+  else if (r.k === 'sv') { r.sv = xsOf(r.n); r.map = xsMapOf(r.sv.kind, r.sv.v); }
+  else { r.tgm = xtOf(r.n); r.map = xwMap(r.tgm.kind.map[r.tgm.v]); }
+  r.lastT = Date.now(); r.kit = null; r.tg = null; r.res = null;
+}
+function xwArenaInfo(r) { const m = { map: r.map.i, sc: r.sc, rd: r.round }; if (r.kit) m.kit = r.kit; return m; }
+function xwPickTeam(r) { const n = [0, 0]; for (const p of xwPlayers(r)) if (p.team === 0 || p.team === 1) n[p.team]++; return n[1] < n[0] ? 1 : 0; }
+function xwArenaSeated(r, p) {
+  if (xwTeamed(r) && p.team < 0) p.team = xwPickTeam(r);
+  const now = Date.now();
+  if (r.ph === 'lobby') { xwSpawn(r, p, now); if (!r.fillAt) r.fillAt = now + (r.solo ? 2500 : r.priv ? XWC.FILLP : XWC.FILL); }
+  else if (r.k === 'du' && r.mode.kills) xwSpawn(r, p, now);
+  else { p.wait = true; p.alive = false; }
+}
+function xwArenaBotted(r, p) { p.aim = .06; p.sk = .5; p.reactAt = 0; if (r.ph === 'play' && xwHumans(r).length < 1) p.alive = false; }
+function xwFillBots(r) {
+  const want = xwTarget(r); let n = 0;
+  const per = xwTeamed(r) ? Math.ceil(want / 2) : 0;
+  for (;;) {
+    const cur = xwPlayers(r); if (cur.length >= want || cur.length >= r.mx) break;
+    const p = xwMkPlayer(r, null, true, n++ + cur.length);
+    p.aim = .035 + Math.random() * .045; p.sk = .35 + Math.random() * .5; p.lv = 1;
+    if (xwTeamed(r)) { const cnt = [0, 0]; for (const q of cur) if (q.team === 0 || q.team === 1) cnt[q.team]++; if (cnt[0] >= per && cnt[1] >= per) break; p.team = cnt[1] < cnt[0] ? 1 : 0; }
+    xwSlot(r, p);
+  }
+}
+function xwSpawn(r, p, now, resp) {
+  const M = r.map; let sp;
+  if (xwTeamed(r) && p.team >= 0) { const L = p.team ? M.spB : M.spA; const used = r.ps.filter(q => q && q !== p && q.team === p.team && q.alive).length; sp = L[(resp ? Math.floor(Math.random() * L.length) : used) % L.length]; }
+  else {
+    let best = null, bd = -1;
+    for (let k = 0; k < 6; k++) { const c = M.sp[Math.floor(Math.random() * M.sp.length)]; let d = 1e9; for (const q of r.ps) if (q && q !== p && q.alive) d = Math.min(d, Math.hypot(q.x - c[0], q.z - c[1])); if (d > bd) { bd = d; best = c; } }
+    sp = best;
+  }
+  p.x = sp[0]; p.z = sp[1]; p.y = xwGround(M, p.x, p.z, 3, 0); p.ry = sp[2]; p.pit = 0; p.hist = []; p.hp = XWC.HP; p.alive = true; p.wait = false; p.nfz = 0; p.zt = 0; p.fl &= XF.IT | XF.BOT; p.resp = 0; p.mvT = now; p.out = 0;
+  p.ws = []; p.am = []; p.cur = 0; p.rl = 0; p.rlS = -1; p.nf = now + 250;
+  if (r.k === 'du') {
+    const kit = r.mode.rounds ? (r.kit || XW_KITS[0]) : XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
+    p.ws = [kit[0], kit[1], 'knife']; p.am = [XW_GUNS[kit[0]].mag, XW_GUNS[kit[1]].mag, 0]; p.kit = kit;
+    p.inv = r.mode.kills ? now + 1800 : 0;
+  }
+  p.tpq++;
+  if (p.c) p.c.send({ t: 'xwtp', x: xwR2(p.x), y: xwR2(p.y), z: xwR2(p.z), ry: xwR2(p.ry), q: p.tpq, kit: p.ws, hp: p.hp });
+}
+function xwSpawnAll(r, now) { for (const t of [0, 1]) for (const p of xwPlayers(r)) if (xwTeamed(r) ? p.team === t : t === 0) { p.wait = false; xwSpawn(r, p, now); } }
+/* ---------- where people are ---------- */
+function xwPosArena(c, m) {
+  const a = c.xw, r = a.r, p = r.ps[a.i]; if (!p || p.c !== c || !p.alive || p.wait) return;
+  if (r.ph === 'count' || r.ph === 'rend' || r.ph === 'over') return;
+  if (p.fl & XF.FZ) return;
+  if (r.k === 'tg' && r.tg && r.tg.hold && (p.fl & XF.IT) && r.ph === 'play' && Date.now() - r.tp < r.tg.hold * 1000) return;   // hide and seek: the seekers wait with their eyes shut until the hiding time is over
+  if ((m.q | 0) < p.tpq) return;
+  const now = Date.now(); if (now - p.mvT < 28) return;
+  const dt = Math.max(.03, Math.min(1, (now - p.mvT) / 1000));
+  let x = xwNum(m.x, -90, 90), y = xwNum(m.y, -40, 60), z = xwNum(m.z, -90, 90);
+  const maxd = XWC.SPD * dt + 1.6;
+  if (Math.hypot(x - p.x, z - p.z) > maxd) { p.tpq++; try { c.send({ t: 'xwtp', x: xwR2(p.x), y: xwR2(p.y), z: xwR2(p.z), ry: xwR2(p.ry), q: p.tpq }); } catch (_) { /* gone */ } return; }
+  y = Math.min(y, p.y + 10 * dt + 2.2);
+  if (r.k === 'du' || (r.k === 'tg')) { const q = xwPush(r.map, x, z, y, .4); x = q[0]; z = q[1]; }
+  p.x = x; p.y = y; p.z = z; p.mvT = now; p.ry = xwNum(m.ry, -7, 7); p.pit = xwNum(m.pit, -1.5, 1.5);
+  p.hist.push([now, x, y, z]); if (p.hist.length > 24) p.hist.shift();
+}
+function xwPosAt(q, tms) {   // where somebody was a moment ago
+  const h = q.hist; if (!h || h.length < 2) return [q.x, q.y, q.z];
+  if (tms >= h[h.length - 1][0]) return [q.x, q.y, q.z];
+  if (tms <= h[0][0]) return [h[0][1], h[0][2], h[0][3]];
+  for (let i = h.length - 1; i > 0; i--) if (h[i - 1][0] <= tms) { const a = h[i - 1], b = h[i], k = (tms - a[0]) / Math.max(1, b[0] - a[0]); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k]; }
+  return [q.x, q.y, q.z];
+}
+/* ---------- shooting ---------- */
+const xwEv = (r, o) => xwSendAll(r, Object.assign({ t: 'xwev' }, o));
+function xwReload(p, now) { const g = XW_GUNS[p.ws[p.cur]]; if (!g || g.melee || p.rl > now || p.am[p.cur] >= g.mag) return false; p.rl = now + g.rel * 1000; p.rlS = p.cur; return true; }
+function xwShoot(r, p, now, ry, pit, lag) {
+  const g = XW_GUNS[p.ws[p.cur]]; if (!g || !p.alive) return false;
+  if (now < p.nf || now < p.rl) return false;
+  if (!g.melee) { if (p.am[p.cur] <= 0) { xwReload(p, now); return false; } p.am[p.cur] -= 1; if (p.am[p.cur] <= 0) xwReload(p, now + 80); }
+  p.nf = now + 1000 / g.rate - 35; p.inv = 0;
+  const ex = p.x, ey = p.y + 1.55, ez = p.z, rays = (g.pel || 1) * (g.burst || 1), dmgTo = new Map(), tracers = [];
+  for (let k = 0; k < rays; k++) {
+    const yw = ry + (Math.random() * 2 - 1) * g.spr * (g.melee ? 0 : 1), pt = pit + (Math.random() * 2 - 1) * g.spr * (g.melee ? 0 : 1);
+    const dx = Math.sin(yw) * Math.cos(pt), dy = Math.sin(pt), dz = Math.cos(yw) * Math.cos(pt);
+    let wallD = g.rng;
+    if (dy < -1e-4) { const f = -ey / dy; if (f > 0 && f < wallD) wallD = f; }
+    for (const b of r.map.boxes) { const d = xwRayBox(ex, ey, ez, dx, dy, dz, b, wallD); if (d >= 0 && d < wallD) wallD = d; }
+    let best = null, bd = wallD, head = false;
+    for (const q of r.ps) {
+      if (!q || q === p || !q.alive || q.wait || (xwTeamed(r) && q.team === p.team)) continue;
+      const pos = xwPosAt(q, now - lag), d = xwRayCyl(ex, ey, ez, dx, dy, dz, pos[0], pos[2], .5, pos[1], pos[1] + 1.85, bd);
+      if (d >= 0 && d < bd) { bd = d; best = q; head = ey + dy * d - pos[1] > 1.45; }
+    }
+    if (best) { const fall = g.pel > 1 ? 1 - .55 * Math.min(1, bd / g.rng) : 1, dm = g.dmg * (head ? g.hs : 1) * fall, e = dmgTo.get(best) || { d: 0, h: false }; e.d += dm; e.h = e.h || head; dmgTo.set(best, e); }
+    if (tracers.length < 8) tracers.push([xwR2(ex + dx * bd), xwR2(ey + dy * bd), xwR2(ez + dz * bd), best ? 1 : 0]);
+  }
+  xwEv(r, { k: 'shot', i: p.i, w: p.ws[p.cur], o: [xwR2(ex), xwR2(ey), xwR2(ez)], e: tracers });
+  for (const [q, e] of dmgTo) xwDamage(r, q, e.d, p, p.ws[p.cur], e.h, now);
+  return true;
+}
+function xwDamage(r, q, dmg, by, w, head, now) {
+  if (!q.alive || q.inv > now || r.ph !== 'play') return;
+  dmg = Math.round(dmg); q.hp -= dmg; q.lastHit = now; q.hurtBy = by ? by.i : -1;
+  xwEv(r, { k: 'hit', by: by ? by.i : -1, to: q.i, d: dmg, h: head ? 1 : 0, hp: Math.max(0, q.hp) });
+  if (q.hp <= 0) xwKill(r, q, by, w, head, now);
+}
+function xwKill(r, q, by, w, head, now) {
+  q.alive = false; q.hp = 0; q.deaths++; q.out = now;
+  if (by && by !== q) { by.kills++; if (r.k === 'du') { if (r.mode.id === 'ffa') by.pts++; else if (r.mode.id === 'tdm') r.sc[by.team]++; } }
+  xwEv(r, { k: 'kill', by: by ? by.i : -1, to: q.i, w, h: head ? 1 : 0 });
+  if (r.k === 'du' && r.mode.kills) q.resp = now + 2600;
+}
+H.xwfire = (c, m) => {
+  const a = c.xw; if (!a) return; const r = a.r; if (r.k !== 'du') return; const p = r.ps[a.i];
+  if (!p || p.c !== c || !p.alive || p.wait || r.ph !== 'play') return;
+  xwShoot(r, p, Date.now(), xwNum(m && m.ry, -7, 7), xwNum(m && m.pit, -1.5, 1.5), XWC.LAG);
+};
+H.xwreload = c => { const a = c.xw; if (!a || a.r.k !== 'du') return; const p = a.r.ps[a.i]; if (p && p.alive && a.r.ph === 'play') xwReload(p, Date.now()); };
+H.xwslot = (c, m) => {
+  const a = c.xw; if (!a || a.r.k !== 'du') return; const p = a.r.ps[a.i]; if (!p || !p.alive) return;
+  const s = (Number(m && m.s) | 0); if (s < 0 || s > 2 || !p.ws[s] || s === p.cur) return;
+  p.cur = s; p.rl = 0; p.rlS = -1; p.nf = Math.max(p.nf, Date.now() + 260);
+};
+H.xwstart = c => { const a = c.xw; if (!a || !xwIsArena(a.r)) return; const r = a.r; if (r.ph === 'lobby' && key(r.host) === key(c.user.name)) r.fillAt = Date.now() - 1; };
+/* ---------- the phases of a match ---------- */
+function xwStart(r, now) {
+  xwFillBots(r);
+  if (xwTeamed(r)) for (const p of xwPlayers(r)) if (p.team < 0) p.team = xwPickTeam(r);
+  r.sc = [0, 0]; r.round = 0; r.res = null;
+  for (const p of xwPlayers(r)) { p.kills = 0; p.deaths = 0; p.pts = 0; p.held = 0; p.fl = 0; }
+  xwNextRound(r, now);
+}
+function xwNextRound(r, now) {
+  r.round++; r.seed = Math.floor(Math.random() * 1e9);
+  if (r.k === 'du' && r.mode.rounds) r.kit = XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
+  if (r.k === 'tg') xwTgSetup(r);
+  for (const p of xwPlayers(r)) { p.wait = false; if (r.k !== 'tg' || r.tg.k !== 'potato' || !p.out || r.round === 1) p.out = 0; }
+  xwSpawnAll(r, now);
+  if (r.k === 'tg') xwTgAfterSpawn(r, now);
+  r.ph = 'count'; r.t0 = now; r.pl = r.round === 1 ? 4200 : 3200; r.tp = 0;
+  xwEv(r, { k: 'count', rd: r.round, kit: r.kit, sc: r.sc, seed: r.seed, tl: r.pl / 1000 });
+  xwRoomAll(r);
+}
+function xwArenaTick(r, now) {
+  const dt = Math.min(.12, Math.max(.01, (now - r.lastT) / 1000)); r.lastT = now;
+  for (const p of r.ps) if (p && p.rlS >= 0 && now >= p.rl) { const g = XW_GUNS[p.ws[p.rlS]]; if (g) p.am[p.rlS] = g.mag; p.rlS = -1; }
+  switch (r.ph) {
+    case 'lobby': {
+      if (!r.fillAt) r.fillAt = now + XWC.FILL;
+      if (now >= r.fillAt) xwStart(r, now);
+      break;
+    }
+    case 'count': if (now >= r.t0 + r.pl) { r.ph = 'play'; r.tp = now; r.t0 = now; r.pl = 0; if (r.sv) { r.sv.sdT = 0; r.sv.hz = null; r.sv.hzN = 0; } xwEv(r, { k: 'go', rd: r.round }); r.dirty = true; } break;
+    case 'play': xwBotsThink(r, now, dt); if (r.ph === 'play') { if (r.k === 'du') xwPlayDu(r, now, dt); else if (r.k === 'sv') xwPlaySv(r, now, dt); else xwPlayTg(r, now, dt); } break;
+    case 'rend': if (now >= r.t0 + r.pl) xwNextRound(r, now); break;
+    case 'over': if (now >= r.t0 + r.pl) { r.ph = 'lobby'; r.t0 = now; r.fillAt = now + 6000; r.sc = [0, 0]; r.round = 0; r.res = null; for (const p of xwPlayers(r)) { p.wait = false; p.fl = 0; xwSpawn(r, p, now); } xwRoomAll(r); } break;
+  }
+  const gap = r.ph === 'play' || r.ph === 'count' ? 50 : 250;
+  if (r.dirty || now - r.snT >= gap) xwArenaSnap(r, now);
+}
+function xwArenaSnap(r, now) {
+  r.snT = now; r.dirty = false;
+  const play = r.ph === 'play', t = play ? (now - r.tp) / 1000 : 0;
+  const m = { t: 'xws', ph: r.ph, rd: r.round, tl: r.ph === 'count' || r.ph === 'rend' || r.ph === 'over' ? Math.max(0, Math.round((r.t0 + r.pl - now) / 100) / 10) : r.ph === 'lobby' && r.fillAt ? Math.max(0, Math.round((r.fillAt - now) / 100) / 10) : 0, rt: Math.round(t * 20) / 20, sd: r.seed, sc: r.sc,
+    ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), Math.max(0, Math.round(p.hp)), (p.alive ? XF.A : 0) | (p.fl & (XF.IT | XF.FZ | XF.CR | XF.IM)) | (p.inv > now ? XF.IM : 0) | (p.bot ? XF.BOT : 0) | (p.wait ? XF.W : 0), p.cur, p.am[p.cur] == null ? 0 : p.am[p.cur], p.pts | 0, p.kills | 0, p.deaths | 0, p.team]) };
+  if (r.k === 'tg' && r.tg) m.tg = xwTgSnap(r);
+  if (r.k === 'sv' && play) m.zn = xsZone(r.sv.kind, r.sv.v, t);
+  xwSendAll(r, m);
+}
+/* ---------- the shooter duels ---------- */
+function xwPlayDu(r, now, dt) {
+  const M = r.mode, t = (now - r.tp) / 1000;
+  if (M.kills) for (const p of xwPlayers(r)) if (!p.alive && !p.wait && p.resp && now >= p.resp) xwSpawn(r, p, now, true);
+  if (M.rounds) {   // duel / 2v2: a round is over when a side has nobody left (or after 55 seconds: the side with more health wins)
+    const alive = [0, 0], hp = [0, 0];
+    for (const p of xwPlayers(r)) if (!p.wait && p.team >= 0) { if (p.alive) { alive[p.team]++; hp[p.team] += p.hp; } }
+    if (alive[0] && alive[1] && t < 55) return;
+    const win = alive[0] && !alive[1] ? 0 : alive[1] && !alive[0] ? 1 : alive[0] && alive[1] ? (hp[0] > hp[1] ? 0 : hp[1] > hp[0] ? 1 : -1) : -1;
+    if (win >= 0) r.sc[win]++;
+    xwEv(r, { k: 'round', win, sc: r.sc, rd: r.round });
+    if (r.sc[0] >= M.rounds || r.sc[1] >= M.rounds) xwOver(r, now, r.sc[0] > r.sc[1] ? 0 : 1);
+    else { r.ph = 'rend'; r.t0 = now; r.pl = 3000; r.dirty = true; }
+    return;
+  }
+  if (M.teams) { if (r.sc[0] >= M.kills || r.sc[1] >= M.kills || t >= M.time) xwOver(r, now, r.sc[0] === r.sc[1] ? -1 : r.sc[0] > r.sc[1] ? 0 : 1); }
+  else {
+    let top = null; for (const p of xwPlayers(r)) if (!top || p.pts > top.pts) top = p;
+    if (top && (top.pts >= M.kills || t >= M.time)) xwOver(r, now, top.pts > 0 ? top.i : -1);
+  }
+}
+/* ---------- survival ---------- */
+function xwSvOut(r, p, now, why) {
+  p.alive = false; p.out = now; p.deaths++;
+  let still = 0; for (const q of r.ps) if (q && q.alive && !q.wait && q !== p) still++;
+  p.place = still + 1;
+  xwEv(r, { k: 'out', i: p.i, why, pl: p.place });
+}
+function xwPlaySv(r, now, dt) {
+  const t = (now - r.tp) / 1000, sv = r.sv, K = sv.kind, zone = xsZone(K, sv.v, t);
+  let alive = 0, total = 0, sdv = null;
+  if (zone > 0 && zone < 3.21) {   // the circle cannot get any smaller: every few seconds the one farthest from the middle is out
+    if (!sv.sdT) sv.sdT = now + 2500;
+    if (now >= sv.sdT) { let fd = -1; for (const q of xwPlayers(r)) { if (q.wait || !q.alive) continue; const d = Math.hypot(q.x, q.z); if (d > fd) { fd = d; sdv = q; } } sv.sdT = now + 3500; }
+  }
+  for (const p of xwPlayers(r)) {
+    if (p.wait) continue; total++;
+    if (!p.alive) continue;
+    let dead = '';
+    if (K.id === 'lava') { if (p.bot ? t > p.climb : p.y < xsLava(K, sv.v, t) - .25) dead = 'lava'; }
+    else {
+      if (zone > 0) { if (Math.hypot(p.x, p.z) > zone + .3) p.zt = (p.zt || 0) + dt; else p.zt = Math.max(0, (p.zt || 0) - dt * 2); if (p.zt > 1.2) dead = 'zone'; }
+      if (!dead && sdv === p) dead = 'zone';
+      if (!dead && xsFloor(K, sv.v, r.seed, t, p.x, p.z) < 0 && p.y < .4) { p.nfz += dt; if (p.nfz > .9) dead = 'fell'; } else if (!dead) p.nfz = 0;
+      if (!dead && p.y < -4) dead = 'fell';
+      if (!dead && t > 2.5 && xsHurt(K, sv.v, r.seed, t, p.x, p.y, p.z)) dead = 'hit';
+    }
+    if (dead) { xwSvOut(r, p, now, dead); continue; }
+    alive++;
+  }
+  const limit = K.id === 'lava' ? 115 : K.id === 'shrink' ? 125 : 100;
+  if ((total >= 2 && alive <= 1) || alive === 0 || t >= limit) xwOver(r, now, -2);
+}
+/* ---------- the end of a match: results, rating, play coins ---------- */
+function xwRate(r, winTeam) {
+  for (const p of xwHumans(r)) {
+    const opp = xwPlayers(r).filter(q => q.team !== p.team);
+    if (!opp.length) continue;
+    const s = xwUser(p.c.user), allBots = opp.every(q => q.bot), avg = opp.reduce((a, q) => a + (q.bot ? 1000 : xwUser(online.get(q.key) ? online.get(q.key).user : p.c.user).r), 0) / opp.length;
+    const E = 1 / (1 + Math.pow(10, (avg - s.r) / 400)), S = p.team === winTeam ? 1 : 0, K = 24 * (allBots ? .4 : 1);
+    p.rd = Math.round(K * (S - E) * 10) / 10; s.r = Math.max(100, s.r + p.rd);
+    if (!DB.xl) DB.xl = { b: {}, r: {} }; DB.xl.r[p.name] = Math.round(s.r);
+  }
+}
+function xwOver(r, now, winner) {
+  r.ph = 'over'; r.t0 = now; r.pl = 9500; r.dirty = true;
+  const ps = xwPlayers(r).filter(p => !p.wait || p.kills || p.pts);
+  let winSet = new Set(), rows;
+  if (r.k === 'du' && r.mode.teams) { if (winner >= 0) for (const p of ps) if (p.team === winner) winSet.add(p); }
+  else if (r.k === 'du') { const w = r.ps[winner]; if (w) winSet.add(w); }
+  else if (r.k === 'sv') { for (const p of ps) if (p.alive) winSet.add(p); }
+  else xwTgWinners(r, ps, winSet);
+  if (r.k === 'sv') { const alive = ps.filter(p => p.alive).length; for (const p of ps) { if (p.alive) p.place = 1; if (!p.alive && !p.place) p.place = ps.length; } rows = ps.slice().sort((a, b) => a.place - b.place || b.out - a.out); rows.forEach((p, i) => { p.rank = i + 1; }); r.alive = alive; }
+  else { rows = ps.slice().sort((a, b) => (winSet.has(b) ? 1 : 0) - (winSet.has(a) ? 1 : 0) || b.pts - a.pts || b.kills - a.kills || a.deaths - b.deaths); rows.forEach((p, i) => { p.rank = i + 1; }); }
+  if (r.k === 'du' && r.mode.rounds) xwRate(r, winner);
+  const table = rows.map(p => ({ i: p.i, n: p.name, tm: p.team, k: p.kills, d: p.deaths, p: p.pts, w: winSet.has(p) ? 1 : 0, rk: p.rank, bot: p.bot ? 1 : 0 }));
+  r.res = { table, win: winner };
+  for (const p of ps) {
+    if (!p.c || !p.c.user) continue;
+    const u = p.c.user, s = xwUser(u), won = winSet.has(p);
+    let pay = 0;
+    if (r.k === 'du') pay = r.mode.rounds ? (won ? 100 : 25) : 15 + p.kills * (r.mode.teams ? 3 : 4) + (won ? 60 : 0);
+    else if (r.k === 'sv') pay = 15 + 8 * Math.max(0, ps.length - (p.place || ps.length)) + (won ? 60 : 0);
+    else pay = 20 + Math.min(60, p.pts | 0) + (won ? 50 : 0);
+    const paid = xwPay(u, pay);
+    if (won) { s.w++; s.wn[r.w] = (s.wn[r.w] | 0) + 1; xwBoard(r.w, u.name, s.wn[r.w], false); }
+    s.k += p.kills; saveSoon();
+    p.c.send({ t: 'xwres', k: 'match', w: r.w, win: won ? 1 : 0, pay: paid, capped: paid < pay ? 1 : 0, rank: p.rank, table, rate: r.k === 'du' && r.mode.rounds ? Math.round(s.r) : 0, rd: p.rd || 0, tl: r.pl / 1000 });
+    p.rd = 0; sendMe(p.c);
+  }
+  xwEv(r, { k: 'over', win: winner, tl: r.pl / 1000 });
+}
+/* =====================================================================================================
+   v16 — WORLDS (server part 3): the tag and team games (tag, infection, freeze tag, hide and seek, hot potato, king of the hill, capture the flag,
+   coin grab, paint turf, sumo) and the BOTS that fill the empty seats in every arena.
+   ===================================================================================================== */
+const xwNear = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const xwLive = r => xwPlayers(r).filter(p => p.alive && !p.wait);
+function xwTgSetup(r) {
+  const k = r.tgm.kind.id, v = r.tgm.v, M = r.map;
+  const G = r.tg = { k, v, lim: 110, hold: 0, it: -1, hill: null, hi: 0, hAt: 0, flags: null, coins: [], cn: 0, cAt: 0, tiles: null, tn: 0, tm: 0, fuse: 0, R: M.hw, td: false, seq: 0 };
+  if (k === 'tag') G.lim = v ? 80 : 100;
+  else if (k === 'infect') G.lim = v ? 80 : 100;
+  else if (k === 'freeze') G.lim = 110;
+  else if (k === 'hide') { G.lim = v ? 90 : 105; G.hold = v ? 9 : 15; }
+  else if (k === 'potato') G.lim = 260;
+  else if (k === 'koth') { G.lim = 150; const rr = xwRng(r.seed), n = 5; G.hills = []; for (let i = 0; i < n; i++) { const a = rr() * 6.28, d = rr() * (Math.min(M.hw, M.hd) - 7); G.hills.push([Math.cos(a) * d, Math.sin(a) * d]); } G.hills[0] = [0, 0]; G.hill = [G.hills[0][0], G.hills[0][1], 4.4]; }
+  else if (k === 'ctf') { G.lim = 180; const c = L => [L.reduce((s, q) => s + q[0], 0) / L.length, L.reduce((s, q) => s + q[1], 0) / L.length]; const a = c(M.spA), b = c(M.spB); G.flags = [{ x: a[0], z: a[1], hx: a[0], hz: a[1], by: -1 }, { x: b[0], z: b[1], hx: b[0], hz: b[1], by: -1 }]; }
+  else if (k === 'coins') G.lim = 90;
+  else if (k === 'turf') { G.lim = 90; G.tn = Math.ceil(M.hw * 2 / 4); G.tm = Math.ceil(M.hd * 2 / 4); G.tiles = new Int8Array(G.tn * G.tm); }
+  else if (k === 'sumo') G.lim = 120;
+  return G;
+}
+function xwTgAfterSpawn(r, now) {   // pick the taggers, the infected, the seekers, the holder of the potato
+  const G = r.tg, k = G.k, act = xwLive(r), n = act.length, pick = () => { const c = act.filter(p => !(p.fl & XF.IT)); return c[Math.floor(Math.random() * c.length)]; };
+  const mark = c => { for (let i = 0; i < c && i < n; i++) { const p = pick(); if (p) p.fl |= XF.IT; } };
+  for (const p of act) { p.held = 0; p.pts = 0; p.fl = 0; p.place = 0; }
+  if (k === 'tag' || k === 'potato') { mark(1); G.it = (act.find(p => p.fl & XF.IT) || {}).i; if (k === 'potato') { G.fuse = 9 + Math.random() * 7; } }
+  else if (k === 'infect') mark(n >= 8 ? 2 : 1);
+  else if (k === 'freeze') mark(Math.max(1, Math.floor(n / 4)));
+  else if (k === 'hide') mark(Math.max(1, Math.floor(n / 5)));
+  if (k === 'hide') for (const p of act) if (p.fl & XF.IT) { p.x = 0; p.z = 0; p.y = 0; p.tpq++; if (p.c) p.c.send({ t: 'xwtp', x: 0, y: 0, z: 0, ry: 0, q: p.tpq }); }
+}
+function xwTgSnap(r) {
+  const G = r.tg, t = r.ph === 'play' ? (Date.now() - r.tp) / 1000 : 0, m = { k: G.k, lim: Math.max(0, Math.round((G.lim - t) * 10) / 10), hold: Math.max(0, Math.round((G.hold - t) * 10) / 10), R: xwR2(G.R) };
+  if (G.k === 'koth') m.hill = G.hill;
+  else if (G.k === 'ctf') m.fl = G.flags.map(f => [xwR2(f.x), xwR2(f.z), f.by]);
+  else if (G.k === 'coins') m.co = G.coins.map(c => [c.id, xwR2(c.x), xwR2(c.z), c.v]);
+  else if (G.k === 'turf') { let s = ''; for (let i = 0; i < G.tiles.length; i++) s += G.tiles[i]; m.tiles = s; m.tn = G.tn; m.tmm = G.tm; const cnt = [0, 0]; for (let i = 0; i < G.tiles.length; i++) if (G.tiles[i]) cnt[G.tiles[i] - 1]++; m.cnt = cnt; }
+  return m;
+}
+function xwTgWinners(r, ps, set) {
+  const G = r.tg; if (!G) return;
+  const act = ps, k = G.k;
+  if (k === 'tag') { const hum = act.slice().sort((a, b) => a.held - b.held); if (hum[0]) set.add(hum[0]); for (const p of act) p.pts = Math.round(Math.max(0, G.lim - p.held) / 4); }
+  else if (k === 'infect') { const live = act.filter(p => !(p.fl & XF.IT) && p.alive); if (live.length) live.forEach(p => set.add(p)); else act.filter(p => p.fl & XF.IT).forEach(p => set.add(p)); }
+  else if (k === 'freeze') { const runners = act.filter(p => !(p.fl & XF.IT)), allFrozen = runners.length && runners.every(p => p.fl & XF.FZ); (allFrozen ? act.filter(p => p.fl & XF.IT) : runners).forEach(p => set.add(p)); }
+  else if (k === 'hide') { const hid = act.filter(p => !(p.fl & XF.IT)); (hid.length ? hid : act).forEach(p => set.add(p)); }
+  else if (k === 'potato') { const live = act.filter(p => p.alive); if (live.length) live.forEach(p => set.add(p)); }
+  else if (k === 'ctf' || k === 'turf') { const sc = k === 'ctf' ? r.sc : (() => { const c = [0, 0]; for (let i = 0; i < G.tiles.length; i++) if (G.tiles[i]) c[G.tiles[i] - 1]++; r.sc = c; return c; })(); if (sc[0] !== sc[1]) act.filter(p => p.team === (sc[0] > sc[1] ? 0 : 1)).forEach(p => set.add(p)); }
+  else if (k === 'sumo') { const live = act.filter(p => p.alive); live.forEach(p => set.add(p)); }
+  else { const top = act.reduce((m, p) => Math.max(m, p.pts), 0); if (top > 0) act.filter(p => p.pts === top).forEach(p => set.add(p)); }
+}
+const xwTgEnd = (r, now) => xwOver(r, now, -2);
+function xwPlayTg(r, now, dt) {
+  const G = r.tg, t = (now - r.tp) / 1000, M = r.map, live = xwLive(r), k = G.k;
+  if (t >= G.lim) return xwTgEnd(r, now);
+  if (k === 'tag') {
+    const it = live.find(p => p.fl & XF.IT); if (!it) { const q = live[0]; if (q) q.fl |= XF.IT; return; }
+    it.held += dt;
+    for (const q of live) if (q !== it && !(q.fl & XF.IM) && xwNear(it, q) < 1.35 && (!it.imm || now > it.imm)) { it.fl &= ~XF.IT; q.fl |= XF.IT; q.imm = now + 900; it.imm = now + 900; xwEv(r, { k: 'tag', from: it.i, to: q.i }); break; }
+    for (const q of live) { if (q.imm && now > q.imm) q.imm = 0; q.fl = (q.fl & ~XF.IM) | (q.imm ? XF.IM : 0); }
+  } else if (k === 'infect') {
+    const inf = live.filter(p => p.fl & XF.IT), run = live.filter(p => !(p.fl & XF.IT));
+    for (const q of run) { q.pts += dt; for (const a of inf) if (xwNear(a, q) < 1.3) { q.fl |= XF.IT; xwEv(r, { k: 'tag', from: a.i, to: q.i }); break; } }
+    if (!run.length) return xwTgEnd(r, now);
+  } else if (k === 'freeze') {
+    const tg = live.filter(p => p.fl & XF.IT), run = live.filter(p => !(p.fl & XF.IT));
+    for (const q of run) if (!(q.fl & XF.FZ)) for (const a of tg) if (xwNear(a, q) < 1.3) { q.fl |= XF.FZ; a.pts += 3; xwEv(r, { k: 'freeze', from: a.i, to: q.i }); break; }
+    for (const q of run) if (q.fl & XF.FZ) for (const a of run) if (a !== q && !(a.fl & XF.FZ) && xwNear(a, q) < 1.4) { q.fl &= ~XF.FZ; a.pts += 5; xwEv(r, { k: 'melt', from: a.i, to: q.i }); break; }
+    for (const q of run) if (!(q.fl & XF.FZ)) q.pts += dt * .3;
+    if (run.length && run.every(p => p.fl & XF.FZ)) return xwTgEnd(r, now);
+  } else if (k === 'hide') {
+    if (t < G.hold) return;
+    const sk = live.filter(p => p.fl & XF.IT), hid = live.filter(p => !(p.fl & XF.IT));
+    for (const q of hid) { q.pts += dt; for (const a of sk) if (xwNear(a, q) < 1.6) { q.fl |= XF.IT; a.pts += 12; xwEv(r, { k: 'found', from: a.i, to: q.i }); break; } }
+    if (!hid.length) return xwTgEnd(r, now);
+  } else if (k === 'potato') {
+    const h = live.find(p => p.fl & XF.IT);
+    if (!h) { const q = live[0]; if (q) q.fl |= XF.IT; return; }
+    G.fuse -= dt;
+    for (const q of live) if (q !== h && !(q.imm > now) && xwNear(h, q) < 1.4 && !(h.imm > now)) { h.fl &= ~XF.IT; q.fl |= XF.IT; q.imm = now + 900; h.imm = now + 900; xwEv(r, { k: 'tag', from: h.i, to: q.i }); break; }
+    for (const q of live) q.fl = (q.fl & ~XF.IM) | (q.imm > now ? XF.IM : 0);
+    if (G.fuse <= 0) {
+      h.alive = false; h.out = now; h.fl &= ~XF.IT; let still = 0; for (const q of live) if (q !== h) still++;
+      h.place = still + 1; xwEv(r, { k: 'boom', i: h.i, x: xwR2(h.x), z: xwR2(h.z), pl: h.place });
+      for (const q of live) if (q !== h) q.pts += 5;
+      const rest = live.filter(q => q !== h);
+      if (rest.length <= 1) return xwTgEnd(r, now);
+      const nx = rest[Math.floor(Math.random() * rest.length)]; nx.fl |= XF.IT; nx.imm = now + 1200; G.fuse = Math.max(6, 8 + Math.random() * 5 - (6 - rest.length) * .5);
+    }
+  } else if (k === 'koth') {
+    const hi = Math.floor(t / 20) % G.hills.length;
+    if (hi !== G.hi) { G.hi = hi; G.hill = [G.hills[hi][0], G.hills[hi][1], 4.4]; xwEv(r, { k: 'hill', h: G.hill }); }
+    const inside = live.filter(p => Math.hypot(p.x - G.hill[0], p.z - G.hill[1]) < G.hill[2]);
+    for (const q of inside) q.pts += dt / inside.length;
+  } else if (k === 'ctf') {
+    for (const p of live) {
+      const my = p.team, en = 1 - my, ef = G.flags[en], mf = G.flags[my];
+      if (!(p.fl & XF.CR)) { if (ef.by < 0 && Math.hypot(p.x - ef.x, p.z - ef.z) < 1.8) { p.fl |= XF.CR; ef.by = p.i; xwEv(r, { k: 'flag', i: p.i, st: 'take', t: en }); } }
+      else {
+        ef.x = p.x; ef.z = p.z;
+        if (mf.by < 0 && Math.hypot(p.x - mf.hx, p.z - mf.hz) < 2.4) { p.fl &= ~XF.CR; ef.by = -1; ef.x = ef.hx; ef.z = ef.hz; r.sc[my]++; p.pts += 6; xwEv(r, { k: 'flag', i: p.i, st: 'cap', t: en, sc: r.sc }); if (r.sc[my] >= 3) return xwTgEnd(r, now); }
+      }
+    }
+    for (const q of live) if (q.fl & XF.CR) for (const a of live) if (a.team !== q.team && xwNear(a, q) < 1.35) { const f = G.flags[1 - q.team]; f.by = -1; f.x = f.hx; f.z = f.hz; q.fl &= ~XF.CR; a.pts += 3; xwEv(r, { k: 'flag', i: q.i, st: 'back', t: 1 - q.team }); xwSpawn(r, q, now, true); break; }
+  } else if (k === 'coins') {
+    if (G.coins.length < 12 && now >= G.cAt) {
+      G.cAt = now + 900;
+      for (let tries = 0; tries < 12; tries++) { const x = (Math.random() * 2 - 1) * (M.hw - 2), z = (Math.random() * 2 - 1) * (M.hd - 2); if (xwPush(M, x, z, 0, .6).some((v, i) => Math.abs(v - (i ? z : x)) > .01)) continue; G.coins.push({ id: ++G.seq, x, z, v: Math.random() < .12 ? 3 : 1 }); break; }
+    }
+    for (const q of live) for (let i = G.coins.length - 1; i >= 0; i--) { const c = G.coins[i]; if (Math.hypot(q.x - c.x, q.z - c.z) < 1.5) { q.pts += c.v; G.coins.splice(i, 1); xwEv(r, { k: 'coin', i: q.i, id: c.id, v: c.v }); } }
+  } else if (k === 'turf') {
+    for (const q of live) { const i = Math.floor((q.x + M.hw) / 4), j = Math.floor((q.z + M.hd) / 4); if (i < 0 || j < 0 || i >= G.tn || j >= G.tm) continue; const ix = j * G.tn + i, own = q.team + 1; if (G.tiles[ix] !== own) { G.tiles[ix] = own; q.pts += 1; } }
+  } else if (k === 'sumo') {
+    G.R = Math.max(8.5, M.hw - (G.v ? .15 : .1) * t);
+    for (const q of live) { const d = Math.hypot(q.x, q.z); if (d > G.R + .4) q.zt = (q.zt || 0) + dt; else q.zt = 0; if (q.y < -3.5 || q.zt > .6) { q.alive = false; q.out = now; let still = 0; for (const o of live) if (o !== q && o.alive) still++; q.place = still + 1; xwEv(r, { k: 'out', i: q.i, why: 'ring', pl: q.place }); } }
+    const left = live.filter(p => p.alive);
+    if (live.length >= 2 && left.length <= 1) return xwTgEnd(r, now);
+    for (const q of left) q.pts += dt * .5;
+  }
+}
+H.xwact = c => {   // sumo: dash and shove
+  const a = c.xw; if (!a || a.r.k !== 'tg') return; const r = a.r, p = r.ps[a.i]; if (!p || !p.alive || r.ph !== 'play' || r.tg.k !== 'sumo') return;
+  const now = Date.now(); if (now - p.dashAt < 1700) return; p.dashAt = now; xwSumoDash(r, p, now);
+};
+function xwSumoDash(r, p, now) {
+  const fx = Math.sin(p.ry), fz = Math.cos(p.ry); xwEv(r, { k: 'dash', i: p.i });
+  for (const q of xwLive(r)) {
+    if (q === p) continue; const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 3.4 || d < .01) continue;
+    if ((dx * fx + dz * fz) / d < .15) continue;
+    const vx = dx / d * 15, vz = dz / d * 15;
+    if (q.c) { try { q.c.send({ t: 'xwev', k: 'kb', to: q.i, vx, vz }); } catch (_) { /* gone */ } } else { q.kx = (q.kx || 0) + vx; q.kz = (q.kz || 0) + vz; }
+    xwEv(r, { k: 'shove', from: p.i, to: q.i });
+  }
+}
+/* ---------- the bots ---------- */
+function xwBotsThink(r, now, dt) {
+  const t = (now - r.tp) / 1000;
+  for (const p of r.ps) {
+    if (!p || !p.bot || !p.alive || p.wait) continue;
+    if (p.fl & XF.FZ) continue;
+    if (r.k === 'du') xwBotDuel(r, p, now, dt);
+    else if (r.k === 'sv') xwBotSurvive(r, p, now, dt, t);
+    else xwBotTag(r, p, now, dt, t);
+    p.hist.push([now, p.x, p.y, p.z]); if (p.hist.length > 24) p.hist.shift();
+  }
+}
+function xwBotWalk(r, p, vx, vz, spd, dt) {   // one step in a direction (any length); returns false when something is in the way
+  const L = Math.hypot(vx, vz); if (L < 1e-6) return true;
+  const nx = p.x + vx / L * spd * dt, nz = p.z + vz / L * spd * dt, q = xwPush(r.map, nx, nz, p.y, .42);
+  const moved = Math.hypot(q[0] - p.x, q[1] - p.z); p.x = q[0]; p.z = q[1]; p.y = xwGround(r.map, p.x, p.z, p.y + .1, 0);
+  return moved > spd * dt * .45;
+}
+function xwBotUnstick(r, p, now, moved, wanted) {
+  if (moved || !wanted) { p.stkT = 0; return; }
+  p.stkT = (p.stkT || 0) + .05;
+  if (p.stkT > .55) { p.stkT = 0; const M = r.map; p.wp = [(Math.random() * 2 - 1) * (M.hw - 3), (Math.random() * 2 - 1) * (M.hd - 3)]; p.wpT = now + 1500; }
+}
+function xwTurn(p, want, rate, dt) { let da = want - p.ry; while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832; p.ry += Math.max(-rate * dt, Math.min(rate * dt, da)); }
+const xwGauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / .75;
+function xwBotDuel(r, p, now, dt) {
+  const M = r.map; let tg = null, bd = 1e9;
+  for (const q of r.ps) { if (!q || q === p || !q.alive || q.wait || (xwTeamed(r) && q.team === p.team)) continue; const d = xwNear(p, q); if (d < bd) { bd = d; tg = q; } }
+  if (!tg) { if (r.ph === 'play') return; return; }
+  const los = xwLos(M, p.x, p.y + 1.55, p.z, tg.x, tg.y + 1.1, tg.z), want = Math.atan2(tg.x - p.x, tg.z - p.z);
+  xwTurn(p, want, 9, dt);
+  const prim = p.am[0] > 0 ? 0 : p.am[1] > 0 ? 1 : 2, wantSlot = bd < 3.4 ? 2 : (p.cur === 2 ? prim : (p.am[p.cur] > 0 ? p.cur : prim));
+  if (wantSlot !== p.cur && now >= p.nf - 60) { p.cur = wantSlot; p.nf = Math.max(p.nf, now + 260); p.rl = 0; p.rlS = -1; }
+  const gw = XW_GUNS[p.ws[p.cur]] || XW_GUNS.blaster, pref = gw.melee ? 1.2 : gw.rng > 100 ? 26 : gw.rng < 30 ? 8 : 15;
+  if (now > (p.strT || 0)) { p.str = (p.str || 1) * -1; p.strT = now + 600 + Math.random() * 900; }
+  let mx = 0, mz = 0; const fx = Math.sin(want), fz = Math.cos(want);
+  if (!los || bd > pref + 3) { mx += fx; mz += fz; } else if (bd < pref - 3) { mx -= fx; mz -= fz; }
+  if (los && !gw.melee) { mx += -fz * (p.str || 1) * .9; mz += fx * (p.str || 1) * .9; }
+  if (p.wpT > now && p.wp) { mx = p.wp[0] - p.x; mz = p.wp[1] - p.z; }
+  const moved = xwBotWalk(r, p, mx, mz, 5 + 1.2 * p.sk, dt);
+  xwBotUnstick(r, p, now, moved, Math.abs(mx) + Math.abs(mz) > .1);
+  if (los && !p.seeing) p.reactAt = now + 260 + Math.random() * 380; p.seeing = los;
+  if (!gw.melee && p.am[p.cur] < XW_GUNS[p.ws[p.cur]].mag * .4 && !los && p.rl < now) xwReload(p, now);
+  if (!los || now < p.reactAt || bd > gw.rng * .85 || now < p.nf || now < p.rl) return;
+  if (gw.auto) { if ((p.bl | 0) <= 0) { if (now < (p.restT || 0)) return; p.bl = 5 + Math.floor(Math.random() * 8); } p.bl--; if (p.bl <= 0) p.restT = now + 350 + Math.random() * 450; }
+  else { if (now < p.nf + (p.pauseT || 0)) return; p.pauseT = 60 + Math.random() * 200; }
+  const dx = tg.x - p.x, dy = (tg.y + 1.15) - (p.y + 1.55), dz = tg.z - p.z, hd = Math.hypot(dx, dz), err = p.aim * (1 + bd / 40);
+  xwShoot(r, p, now, Math.atan2(dx, dz) + xwGauss() * err, Math.atan2(dy, hd) + xwGauss() * err * .6, 0);
+}
+function xwBotSurvive(r, p, now, dt, t) {   // lasers and cannonballs are low: the bots jump over them like a person does (they see them coming a quarter of a second ahead)
+  const sv = r.sv, K = sv.kind;
+  if (K.id !== 'laser' && K.id !== 'cannon') return xwBotSurvive0(r, p, now, dt, t);
+  if (!(p.jT > 0) && t > 2.3 && !(K.id === 'laser' && Math.hypot(p.x, p.z) < 9)) {
+    const hit = tt => xsHurt(K, sv.v, r.seed, tt, p.x, 0, p.z) && !xsHurt(K, sv.v, r.seed, tt, p.x, 1.1, p.z);
+    if ((hit(t + .2) || hit(t + .3)) && Math.random() < .55 + p.sk * .45) p.jT = .73;
+  }
+  xwBotSurvive0(r, p, now, dt, t);
+  if (p.jT > 0) { p.jT -= dt; const tau = .73 - p.jT; p.y = p.jT > 0 ? Math.max(0, 10.2 * tau - 14 * tau * tau) : 0; if (p.jT <= 0) p.jT = 0; }
+}
+function xwBotSurvive0(r, p, now, dt, t) {
+  const sv = r.sv, K = sv.kind, M = r.map;
+  if (K.id === 'lava') {
+    if (p.cR !== r.round) { p.cR = r.round; p.climb = 22 + Math.random() * 80 * (.5 + p.sk * .6); }
+    const L = xsLava(K, sv.v, t), k = Math.max(0, Math.min(25, Math.floor((L + .4 - 1) / .66))), a = k * .43 + .2, b = M.boxes[1 + k];
+    if (b && t > 6) { p.x += (b[0] - p.x) * Math.min(1, dt * 1.6); p.z += (b[1] - p.z) * Math.min(1, dt * 1.6); p.y = (b[5] || 0) + b[4]; }
+    return;
+  }
+  const low = K.id === 'laser' || K.id === 'cannon';
+  if (now < (p.freezeT || 0)) return;
+  if (Math.random() < (1 - p.sk) * .008) { p.freezeT = now + 500 + Math.random() * 700; return; }
+  const spd = 5.2 + p.sk * 1.2, zone = xsZone(K, sv.v, t);
+  // what is going to hurt, now and in the next few seconds: worked out once per tick for the whole room, shared by all the bots
+  if (sv.hzN !== now) { sv.hzN = now; sv.hz = []; }
+  const at = k => sv.hz[k] || (sv.hz[k] = xsList(K, sv.v, r.seed, t + k * .15)), win = K.id === 'wave' ? 2.5 : 1.35;
+  const danger = (x, z, tt) => { const y0 = low && !(K.id === 'laser' && x * x + z * z < 81) ? 1.1 : 0, k0 = Math.max(0, Math.round((tt - t - .1) / .15)), k1 = Math.min(24, Math.round((tt - t + win) / .15)); for (let k = k0; k <= k1; k++) if (xsHurtIn(at(k), x, y0, z)) return true; return false; };
+  let gz = null;   // wall waves: where the gap in the next wall that will cross me is
+  if (K.id === 'wave') {
+    const gapT = sv.v ? 4.2 : 5.6, spW = sv.v ? 9 : 7;
+    for (let k = Math.max(0, Math.floor((t - 6.5 - (2 * M.hw + 6) / spW) / gapT)); k < 40; k++) {
+      const dir = k % 2 ? -1 : 1, tp = 5 + k * gapT + (p.x * dir + M.hw + 3) / spW;
+      if (tp > t - .5) { if (tp - t < 7) gz = xsGap(M, r.seed, k); break; }
+    }
+  }
+  const cost = (x, z, tt) => {
+    let c = 0;
+    if (xsFloor(K, sv.v, r.seed, tt, x, z) < 0) c += 120;
+    if (t > 1 && danger(x, z, tt)) c += 140;
+    if (gz != null) c += Math.abs(z - gz) * .9;
+    if (zone > 0) { const d = Math.hypot(x, z); if (d > zone - 1.2) c += 40 + (d - zone) * 14; }
+    return c;
+  };
+  if (!p.bv || (p.pn = (p.pn | 0) + 1) % 2 === 0) {   // think every other tick
+    let best = [0, 0], bc = cost(p.x, p.z, t + .3) + cost(p.x, p.z, t + .9) * .7 + 2;
+    for (const dist of K.id === 'wave' ? [3.4, 7.5, 12.5] : [3.4, 7.5]) for (let j = 0; j < 12; j++) {
+      const a = j / 12 * 6.2832 + (p.i * .3), vx = Math.cos(a), vz = Math.sin(a), q = xwPush(M, p.x + vx * dist, p.z + vz * dist, 0, .4);
+      if (Math.hypot(q[0] - (p.x + vx * dist), q[1] - (p.z + vz * dist)) > .5) continue;
+      const tt = t + dist / spd;
+      const c = cost(q[0], q[1], tt - .1) + cost(q[0], q[1], tt + .5) * .7 + Math.random() * (7 - p.sk * 5) + dist * .12 + Math.hypot(q[0], q[1]) * .02;
+      if (c < bc) { bc = c; best = [vx, vz]; }
+    }
+    p.bv = best;
+  }
+  if (p.bv[0] || p.bv[1]) xwBotWalk(r, p, p.bv[0], p.bv[1], spd, dt);
+}
+function xwBotGoal(r, p, now, t) {
+  const G = r.tg, k = G.k, M = r.map, live = xwLive(r), me = p;
+  const nearest = (list, f) => { let b = null, bd = 1e9; for (const q of list) { if (q === me || (f && !f(q))) continue; const d = xwNear(me, q); if (d < bd) { bd = d; b = q; } } return b ? { q: b, d: bd } : null; };
+  const wander = () => { if (!p.wp || now > (p.wpT || 0) || Math.hypot(p.wp[0] - p.x, p.wp[1] - p.z) < 1.6) { p.wp = [(Math.random() * 2 - 1) * (M.hw - 3), (Math.random() * 2 - 1) * (M.hd - 3)]; p.wpT = now + 4000 + Math.random() * 3000; } return { x: p.wp[0], z: p.wp[1] }; };
+  const to = q => ({ x: q.x, z: q.z }), away = q => ({ x: p.x + (p.x - q.x), z: p.z + (p.z - q.z), flee: true });
+  const chaser = Boolean(p.fl & XF.IT);
+  if (k === 'tag' || k === 'infect' || k === 'potato') {
+    if (chaser) { const n = nearest(live, q => !(q.fl & XF.IT) && !(q.imm > now)); return n ? to(n.q) : wander(); }
+    const n = nearest(live, q => q.fl & XF.IT); return n && n.d < 13 ? away(n.q) : wander();
+  }
+  if (k === 'freeze') {
+    if (chaser) { const n = nearest(live, q => !(q.fl & XF.IT) && !(q.fl & XF.FZ)); return n ? to(n.q) : wander(); }
+    if (p.fl & XF.FZ) return null;
+    const ch = nearest(live, q => q.fl & XF.IT); if (ch && ch.d < 9) return away(ch.q);
+    const fr = nearest(live, q => !(q.fl & XF.IT) && (q.fl & XF.FZ)); return fr ? to(fr.q) : wander();
+  }
+  if (k === 'hide') {
+    if (chaser) { if (t < G.hold) return null; const n = nearest(live, q => !(q.fl & XF.IT) && xwLos(M, p.x, 1.5, p.z, q.x, 1.2, q.z) && xwNear(p, q) < 14); return n ? to(n.q) : wander(); }
+    if (!p.spot || p.spotR !== r.round) { p.spotR = r.round; let b = null, bd = -1; for (const bx of M.boxes) { const d = Math.hypot(bx[0], bx[1]) + Math.random() * 6; if (d > bd) { bd = d; b = bx; } } p.spot = b ? [b[0] + (b[0] > 0 ? 1 : -1) * (b[2] / 2 + .9), b[1] + (b[1] > 0 ? 1 : -1) * (b[3] / 2 + .3)] : [0, 0]; }
+    const sk = nearest(live, q => q.fl & XF.IT); if (sk && sk.d < 5 && t >= G.hold) return away(sk.q);
+    return Math.hypot(p.spot[0] - p.x, p.spot[1] - p.z) > 1.2 ? { x: p.spot[0], z: p.spot[1] } : null;
+  }
+  if (k === 'koth') return { x: G.hill[0] + Math.cos(p.i * 1.9) * 2, z: G.hill[1] + Math.sin(p.i * 1.9) * 2 };
+  if (k === 'ctf') {
+    const my = p.team, ef = G.flags[1 - my], mf = G.flags[my];
+    if (p.fl & XF.CR) return { x: mf.hx, z: mf.hz };
+    if (p.i % 2 === 0) return ef.by >= 0 && r.ps[ef.by] && r.ps[ef.by].team === my ? { x: mf.hx + 3, z: mf.hz } : { x: ef.x, z: ef.z };
+    if (mf.by >= 0 && r.ps[mf.by]) return to(r.ps[mf.by]);
+    const n = nearest(live, q => q.team !== my && Math.hypot(q.x - mf.hx, q.z - mf.hz) < 16); return n ? to(n.q) : { x: mf.hx + Math.cos(p.i) * 4, z: mf.hz + Math.sin(p.i) * 4 };
+  }
+  if (k === 'coins') { let b = null, bd = 1e9; for (const c of G.coins) { const d = Math.hypot(c.x - p.x, c.z - p.z) - c.v * 2; if (d < bd) { bd = d; b = c; } } return b ? { x: b.x, z: b.z } : wander(); }
+  if (k === 'turf') { if (!p.wp || now > (p.wpT || 0) || Math.hypot(p.wp[0] - p.x, p.wp[1] - p.z) < 1.8) { let bx = null, tries = 0; while (tries++ < 6) { const x = (Math.random() * 2 - 1) * (M.hw - 2), z = (Math.random() * 2 - 1) * (M.hd - 2), i = Math.floor((x + M.hw) / 4), j = Math.floor((z + M.hd) / 4); if (G.tiles[j * G.tn + i] !== p.team + 1) { bx = [x, z]; break; } } p.wp = bx || [(Math.random() * 2 - 1) * (M.hw - 2), (Math.random() * 2 - 1) * (M.hd - 2)]; p.wpT = now + 4000; } return { x: p.wp[0], z: p.wp[1] }; }
+  if (k === 'sumo') {
+    const d = Math.hypot(p.x, p.z); if (d > G.R - 3.5) return { x: 0, z: 0 };
+    const n = nearest(live); return n ? to(n.q) : null;
+  }
+  return wander();
+}
+function xwBotTag(r, p, now, dt, t) {
+  const G = r.tg; if (!G) return;
+  if (p.kx || p.kz) { const q = xwPush(r.map, p.x + p.kx * dt, p.z + p.kz * dt, 0, .4); if (r.tg.k !== 'sumo' || Math.hypot(q[0], q[1]) < 99) { p.x = q[0]; p.z = q[1]; } p.kx *= .88; p.kz *= .88; if (Math.abs(p.kx) < .3) p.kx = 0; if (Math.abs(p.kz) < .3) p.kz = 0; if (G.k === 'sumo') { p.x += 0; } }
+  if (G.k === 'hide' && t < G.hold && (p.fl & XF.IT)) return;
+  const goal = xwBotGoal(r, p, now, t); if (!goal) return;
+  let mx = goal.x - p.x, mz = goal.z - p.z; if (p.wpT > now && p.wp && p.stkT === 0 && false) { mx = p.wp[0] - p.x; mz = p.wp[1] - p.z; }
+  const L = Math.hypot(mx, mz); if (L < .6 && !goal.flee) return;
+  xwTurn(p, Math.atan2(mx, mz), 10, dt);
+  const chase = Boolean(p.fl & XF.IT) && G.k !== 'hide' ? 1 : 0, spd = 5 + p.sk * 1.5 + (chase ? .5 : 0) - (G.k === 'koth' || G.k === 'coins' ? 0 : 0);
+  let moved;
+  if (G.k === 'sumo') {
+    if (Math.hypot(p.x, p.z) > G.R + .4) { p.x += (p.x > 0 ? 1 : -1) * 0; }
+    const q0 = [p.x, p.z]; const L2 = Math.hypot(mx, mz) || 1; p.x += mx / L2 * spd * dt; p.z += mz / L2 * spd * dt; moved = true;
+    if (xwNear(p, { x: goal.x, z: goal.z }) < 2.8 && now - p.dashAt > 1800 && Math.random() < .08) { p.dashAt = now; xwSumoDash(r, p, now); }
+  } else moved = xwBotWalk(r, p, mx, mz, spd, dt);
+  xwBotUnstick(r, p, now, moved, true);
+}
+/*XW:END*/
+
 function reqIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim(); }
 function sameOrigin(req) { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch (_) { return false; } }
 function sendJson(res, code, o, extra) { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, extra || {})); res.end(JSON.stringify(o)); }
@@ -10421,7 +11823,7 @@ server.on('upgrade', (req, socket) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v14 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v16 listening on port ${PORT}`);
   console.log(`Accounts: ${r.accounts} · saved in ${DATA_FILE}${saveOK ? '' : '   (⚠️ CANNOT WRITE THERE — see the warning above)'}`);
   console.log(`Copies: .bak next to the file · a dated copy a day in ${BK_DIR}${MIRROR_FILE ? ' · a mirror in ' + MIRROR_FILE : ''}`);
   if (recoveredFrom) console.log(`🛟 This run started from a copy (${recoveredFrom}), because ${DATA_FILE} was missing or unreadable.`);
