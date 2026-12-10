@@ -84,8 +84,6 @@ details.pwchg{margin:8px 0}details.pwchg summary{cursor:pointer;font-weight:800;
 .pwrap{position:relative}.pwrap .eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:18px;cursor:pointer;opacity:.7}
 .err{color:var(--coral);font-weight:600;font-size:13px;min-height:18px;margin-top:8px}
 .authfix{margin-top:8px;display:grid;gap:8px}.authfix.hidden{display:none}.authfix .btn{width:100%;white-space:normal;line-height:1.25;font-size:15px;padding:12px 14px}.authfix .mut{font-size:12px;margin-top:-2px;line-height:1.35}
-.fixnote{background:rgba(120,180,255,.12);border:2px solid rgba(120,180,255,.35);border-radius:12px;padding:8px 12px;font-size:13px;line-height:1.4}.fixlink{text-align:center;font-size:13px;color:var(--cyan);cursor:pointer;text-decoration:none;padding:2px 0 6px}.fixlink:hover{text-decoration:underline}
-.recfold{padding:0}.recfold>summary{cursor:pointer;list-style:none;padding:10px 12px;font-size:13px;font-weight:700;letter-spacing:.05em}.recfold>summary::-webkit-details-marker{display:none}.recfold>summary::after{content:" ▾";opacity:.6}.recfold[open]>summary::after{content:" ▴"}.recfold>.recin{padding:0 12px 10px}
 .lostrow{text-align:center;margin-top:12px;font-size:13px}.lostrow a{color:var(--cyan);cursor:pointer}
 .recmodal{max-width:560px}.recsec{border:2px solid var(--line2);border-radius:12px;padding:10px 12px;margin:10px 0;background:rgba(255,255,255,.03)}.recsec h4{margin:0 0 6px;font-size:13px;letter-spacing:.05em}
 .recsec input[type=file]{width:100%;font-size:13px}.recmsg{font-size:13px;min-height:18px;margin-top:6px;line-height:1.35}.recmsg.bad{color:var(--coral)}.recmsg.good{color:var(--lime)}
@@ -2290,81 +2288,6 @@ body.inxw #voice .vtog{width:40px;height:40px;font-size:18px}
 .xi-chip small{font-size:11px;opacity:.7;margin-left:3px;font-weight:700}
 @media (max-width:900px) and (orientation:portrait){.xq-act .btn{padding:7px 9px;font-size:14px}.xq-act .xl{font-size:15px}}
 @media (max-height:480px) and (orientation:landscape){.xq-act .btn{padding:5px 9px;font-size:13px}.xq-act .xl{font-size:14px}}
-/* v17 — SPORTS: the SPORTS page and the table tennis screen */
-.xs .sp-code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px;padding:10px 14px;background:rgba(255,255,255,.05);border:2px solid var(--line);border-radius:16px;font-size:14px;color:#d9d5ff}
-.xs .sp-code input,.xsopt input{width:92px;text-align:center;letter-spacing:.2em;font-family:var(--disp);font-size:18px;text-transform:uppercase;padding:6px 8px;border-radius:12px;border:3px solid #000;background:#fff;color:#111}
-.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px;margin:14px 0}
-.sp-card{background:linear-gradient(180deg,#1d1a4a,#13113a);border:3px solid #000;border-radius:22px;overflow:hidden;box-shadow:0 7px 0 #05040f,0 0 0 2px var(--line);display:flex;flex-direction:column}
-.sp-card .art{position:relative;height:128px;display:grid;place-items:center;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h1),72%,40%),hsl(var(--h2),72%,30%))}
-.sp-card .art::before{content:"";position:absolute;inset:-30%;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.28),transparent 45%),repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 14px,transparent 14px 28px)}
-.sp-card .art .em{position:relative;font-size:78px;filter:drop-shadow(0 6px 0 rgba(0,0,0,.35));animation:hmFloat 5s ease-in-out infinite}
-.sp-card .art .nw{position:absolute;right:10px;top:10px;background:var(--yellow);color:#1b1300;font-family:var(--disp);font-size:12px;padding:3px 9px;border-radius:99px;border:2px solid #000;box-shadow:0 2px 0 #000}
-.sp-card .bd{padding:12px 14px 14px;display:flex;flex-direction:column;gap:7px;flex:1}
-.sp-card h3{margin:0;font-family:var(--disp);font-weight:400;font-size:21px;letter-spacing:.03em;text-shadow:0 2px 0 #000}
-.sp-card p{margin:0;font-size:13.5px;line-height:1.4;color:#cfcaff}
-.sp-card .mt{font-size:12.5px;color:var(--mut);display:flex;gap:12px;flex-wrap:wrap}
-.sp-card .mt b{color:#fff}
-.sp-card .mt.ch{gap:6px}
-.sp-card .mt.ch i{font-style:normal;font-weight:700;font-size:12px;color:#e9e6ff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:2px 10px}
-.sp-card .bt{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
-.sp-card .bt .btn{flex:1 1 120px;min-width:0;padding-left:10px;padding-right:10px;font-size:13px}
-.sp-card .bt .btn.ic{flex:0 0 52px;padding-left:0;padding-right:0}
-.xsopt .sp-opt{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;margin:10px 0 6px;text-align:left}
-.xsopt .sp-opt label{font-family:var(--disp);font-size:12px;letter-spacing:.06em;color:var(--cyan)}
-.sp-seg{display:flex;gap:6px;flex-wrap:wrap}
-.sp-seg button{font:700 13px var(--body);padding:8px 12px;border-radius:12px;border:3px solid #000;background:#2a2766;color:#fff;cursor:pointer;box-shadow:0 3px 0 #000}
-.sp-seg button.on{background:var(--yellow);color:#1b1300}
-#spBoard .xb-r{display:flex;gap:10px;align-items:center;padding:6px 8px;border-top:1px solid rgba(255,255,255,.08)}
-#spBoard .xb-r .rk{width:34px;font-family:var(--disp)}
-#spBoard .xb-r .n{flex:1;text-align:left}
-#spBoard .xb-r.me{background:rgba(255,210,63,.14);border-radius:10px}
-#spBoard .xb-you{margin-top:8px;color:var(--yellow)}
-/* ----- the table tennis screen ----- */
-.tt-hud{position:absolute;inset:0;pointer-events:none;z-index:6}
-.tt-bd{position:absolute;left:50%;top:calc(var(--xwtop,52px) + 6px);transform:translateX(-50%);display:flex;align-items:stretch;gap:0;background:rgba(10,9,32,.82);border:3px solid #000;border-radius:18px;box-shadow:0 5px 0 #000,0 0 0 2px var(--line);overflow:hidden;font-family:var(--disp);color:#fff;max-width:96vw}
-.tt-bd.hide{display:none}
-.tt-t{padding:6px 12px;min-width:92px;display:flex;flex-direction:column;justify-content:center;gap:2px}
-.tt-t.t0{background:linear-gradient(180deg,#1f5fb4,#164483)}
-.tt-t.t1{background:linear-gradient(180deg,#c43a52,#8f2639)}
-.tt-t .n{font-size:13px;letter-spacing:.03em;white-space:nowrap;max-width:20vw;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 0 rgba(0,0,0,.6)}
-.tt-t .g{font-size:11px;letter-spacing:.2em;color:var(--yellow);min-height:12px}
-.tt-t.me .n::before{content:"▶ ";color:var(--yellow)}
-.tt-bd .s{font-size:clamp(30px,6vw,46px);line-height:1;padding:4px 12px;min-width:58px;text-align:center;display:flex;align-items:center;justify-content:center;gap:4px;text-shadow:0 3px 0 #000;-webkit-text-stroke:1.5px #000;paint-order:stroke fill;background:#0b0a22}
-.tt-bd .s i{font-style:normal;font-size:.42em;-webkit-text-stroke:0}
-.tt-m{padding:6px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:#14123a}
-.tt-m small{font-size:11px;color:#bdb8ff;letter-spacing:.06em}
-.tt-m span{font-size:11px;color:var(--cyan);letter-spacing:.05em}
-.tt-flash{position:absolute;left:0;right:0;top:36%;text-align:center;font-family:var(--disp);font-size:clamp(44px,14vw,130px);color:#ffd23f;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 6px 0 #000;opacity:0}
-.tt-flash.go{animation:ttFl .9s ease-out both}
-@keyframes ttFl{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.15)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.2)}}
-.tt-cue{position:absolute;left:50%;bottom:calc(26% + var(--sab,0px));transform:translateX(-50%) scale(.7);font-family:var(--disp);font-size:clamp(22px,5vw,36px);color:#1b1300;background:var(--yellow);border:3px solid #000;border-radius:16px;padding:4px 18px;box-shadow:0 4px 0 #000;opacity:0;transition:opacity .08s,transform .08s}
-.tt-cue.on{opacity:1;transform:translateX(-50%) scale(1)}
-.tt-tip{position:absolute;left:50%;bottom:calc(14px + var(--sab,0px));transform:translateX(-50%);max-width:min(560px,92vw);text-align:center;font:700 14px/1.35 var(--body);color:#fff;background:rgba(10,9,32,.78);border:2px solid var(--line2);border-radius:14px;padding:7px 14px;opacity:0;transition:opacity .25s}
-.tt-tip.on{opacity:1}
-.tt-tip.tch{bottom:calc(168px + var(--sab,0px));max-width:min(86vw,340px)}
-.tt-seats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-.tt-seat{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;border:3px solid #000;text-align:left;font-size:14px}
-.tt-seat.t0{background:linear-gradient(180deg,#1f5fb4,#164483)}
-.tt-seat.t1{background:linear-gradient(180deg,#c43a52,#8f2639)}
-.tt-seat.empty{background:#1b1946;color:var(--mut);border-style:dashed}
-.tt-seat .e{font-size:22px}
-.tt-seat b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tt-seat small{color:var(--yellow);font-weight:700}
-.tt-code{display:flex;align-items:center;justify-content:center;gap:12px;margin:8px 0 2px;font-size:14px;color:#d9d5ff}
-.tt-code b{font-family:var(--disp);font-size:34px;letter-spacing:.2em;color:var(--yellow);text-shadow:0 3px 0 #000}
-.tt-small{font-size:12.5px!important;color:var(--mut)!important}
-.tt-wait{margin:8px 0 2px;font-size:13px;color:var(--cyan);min-height:18px}
-.tt-fin{text-align:center}
-.tt-fin .big{font-size:64px;line-height:1}
-.tt-fin .tm{font-family:var(--disp);font-size:44px;color:var(--yellow);text-shadow:0 4px 0 #000;margin:2px 0 8px}
-.tt-fin .rows{display:grid;gap:4px;margin:8px 0;text-align:left}
-.tt-fin .rows>div{display:flex;justify-content:space-between;gap:12px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.06);font-size:14px}
-.tt-fin .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
-@media (max-width:640px){.tt-t{min-width:64px;padding:5px 8px}.tt-t .n{font-size:11px;max-width:22vw}.tt-bd .s{min-width:44px;padding:4px 8px}.tt-m{padding:4px 6px}.tt-seats{grid-template-columns:1fr}}
-
-/* the penalty duel (v17): the waiting card with the code */
-.sx-endcard.spwait h2{color:var(--cyan)}
-.sp-codebig{margin:8px auto 6px;display:inline-block;padding:6px 22px;border-radius:16px;border:4px solid #000;background:#0b0a20;box-shadow:0 5px 0 #000,0 0 0 3px var(--yellow);font:400 clamp(34px,9vw,56px)/1.1 var(--disp);letter-spacing:.22em;padding-left:calc(22px + .22em);color:var(--yellow);text-shadow:0 3px 0 #000;user-select:all}
 </style>
 </head>
 <body>
@@ -2774,14 +2697,7 @@ const Snd = (() => {
     xtick: t => tone(sfxG, 800, t, 0.05, { type: 'square', vol: 0.08 }),
     xdash: t => noise(sfxG, t, 0.2, { type: 'bandpass', f: 500, to: 2600, q: 1.5, vol: 0.2, a: 0.03 }),
     xbuild: t => { tone(sfxG, 220, t, 0.07, { type: 'square', vol: 0.1, to: 330 }); noise(sfxG, t, 0.06, { type: 'highpass', f: 3000, vol: 0.15 }); tone(sfxG, 880, t + 0.08, 0.12, { type: 'triangle', vol: 0.09 }); },
-    xcollect: (t, a) => tone(sfxG, 700 + 120 * ((a | 0) % 6), t, 0.07, { type: 'triangle', vol: 0.07, to: 1100 + 120 * ((a | 0) % 6) }),
-    ttbounce: (t, a) => { tone(sfxG, 1250 + 90 * ((a | 0) % 3), t, 0.04, { type: 'sine', vol: 0.17, to: 880 }); noise(sfxG, t, 0.02, { type: 'highpass', f: 5200, vol: 0.06 }); },
-    tthit: (t, a) => { tone(sfxG, 520 + 130 * ((a | 0) % 3), t, 0.055, { type: 'triangle', vol: 0.2, to: 300 }); noise(sfxG, t, 0.03, { type: 'bandpass', f: 2600, q: 1.2, vol: 0.12 }); },
-    ttsmash: t => { tone(sfxG, 340, t, 0.1, { type: 'square', vol: 0.13, to: 110 }); noise(sfxG, t, 0.08, { type: 'bandpass', f: 1800, q: 1, vol: 0.22 }); },
-    ttnet: t => { noise(sfxG, t, 0.14, { type: 'lowpass', f: 800, vol: 0.15 }); tone(sfxG, 190, t, 0.09, { type: 'sine', vol: 0.14, to: 110 }); },
-    ttpt: t => { [660, 880, 1175].forEach((f, i) => tone(sfxG, f, t + i * 0.07, 0.14, { type: 'triangle', vol: 0.11 })); },
-    ttlose: t => { [440, 330].forEach((f, i) => tone(sfxG, f, t + i * 0.1, 0.2, { type: 'triangle', vol: 0.1, to: f * 0.8 })); },
-    ttwhistle: t => { tone(sfxG, 2300, t, 0.2, { type: 'sine', vol: 0.08, to: 2650 }); }
+    xcollect: (t, a) => tone(sfxG, 700 + 120 * ((a | 0) % 6), t, 0.07, { type: 'triangle', vol: 0.07, to: 1100 + 120 * ((a | 0) % 6) })
   };
   function sfx(name, arg) {
     if (!ctx || vol.muted || ctx.state !== 'running') return;
@@ -7726,13 +7642,7 @@ const Login = (() => {
   // the saved guest account is gone (the server lost its save): make it again, or a new one
   function guestErr(m) {
     const g = guestTry; if (!g) return false;
-    if (m.code === 'nouser' && !g.re) {
-      g.re = true;
-      const have = Recover.find(g.n);   // this device kept a copy of the guest: bring the same hero back; only when there is none, make a new one
-      if (have) Recover.bring(have, g.p).then(ok => Net.send({ t: ok ? 'login' : 'register', name: g.n, pass: g.p }));
-      else Net.send({ t: 'register', name: g.n, pass: g.p });
-      return true;
-    }
+    if (m.code === 'nouser' && !g.re) { g.re = true; Net.send({ t: 'register', name: g.n, pass: g.p }); return true; }
     guestTry = null; lsSet('eu_guest', ''); guest(); return true;
   }
   // after a wrong name / wrong password the cursor goes where the fix is
@@ -8508,7 +8418,7 @@ Net.on('err', m => {
     if (!S.me) { UI.showLogin(!m.keep && !m.text); Login.err(m.text || ''); Recover.afterSilent(m); }
     return;
   }
-  if (!S.me) { if (Login.guestErr(m)) return; if (m.code === 'nouser' && Recover.silent()) return; Login.err(m.text); Login.focusFor(m.code); Recover.afterErr(m); Snd.sfx('err'); $('#goBtn').disabled = false; } else UI.toast(m.text, 'bad');
+  if (!S.me) { if (Login.guestErr(m)) return; Login.err(m.text); Login.focusFor(m.code); Recover.afterErr(m); Snd.sfx('err'); $('#goBtn').disabled = false; } else UI.toast(m.text, 'bad');
 });
 Net.on('me', m => { S.me = m.me; UI.refresh(); });
 Net.on('toast', m => {
@@ -10821,12 +10731,11 @@ Net.on('clog', m => {
   S.clog += '\n' + m.text; if (S.tab === 'admin' && $('#con')) { $('#con').textContent = S.clog; $('#con').scrollTop = 1e9; }
   if (STL.cmdAt && Date.now() - STL.cmdAt < 4000) { STL.cmdAt = 0; UI.toast(String(m.text).split('\n')[0].slice(0, 180), 'good'); }
 });
-/* ============ ACCOUNT RECOVERY (v10, no-file login v17) ============
-   Logging in is just a name and a password, like any website. The server keeps the accounts in its save file, and that is all most
-   players ever need. As a safety net the server also sends every player a signed copy of their own account now and then, and this
-   browser keeps it. If the server ever forgets its save file (a host that does not keep data.json), logging in with the same name and
-   password brings the account back from that copy by itself - no button, no file. Files stay as the last resort: an old data.json can
-   be put back (it needs the admin code), an account can be saved as a file, and the admin tab shows where everything is saved. */
+/* ============ ACCOUNT RECOVERY (v10) ============
+   The server sends every player a signed copy of their own account now and then, and this browser keeps it.
+   If the server ever forgets its save file (a host that does not keep data.json), the login screen offers RESTORE:
+   same password, account back. An old data.json can be put back too (it needs the admin code), an account can be
+   saved as a file, and the admin tab shows where everything is saved and has a one-tap backup. No console command needed. */
 const Recover = (() => {
   const KEY = 'eu_pp1';
   const all = () => { try { const o = JSON.parse(lsGet(KEY, '{}')); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } };
@@ -10883,59 +10792,29 @@ const Recover = (() => {
     return { kind: 'unknown' };
   }
 
-  /* ---- the friendly box under the login message ---- */
-  // kind 'device': this device kept a copy and only the password is missing; otherwise the typed name is simply not on this server
-  function showBox(typed, why, kind) {
+  /* ---- the buttons under the login error ---- */
+  function showBox(typed, why) {
     const box = $('#authFix'); if (!box) return;
-    const nm = String(typed || '').trim(), have = find(nm), good = /^[A-Za-z0-9_]{3,16}$/.test(nm);
-    let h = '';
-    if (kind === 'device' && have) h = `<div class="fixnote">🛟 ${why ? esc(why) + '. ' : ''}This device kept a copy of <b>${esc(have.name)}</b> (saved ${when(have.at)}). Type your password above and tap <b>PLAY</b>: your hero comes back. No file needed.</div>`;
-    else {
-      if (good) h = `<div class="fixnote">New here, or a typo? Check the spelling of <b>${esc(nm)}</b>, or make it now with the password you typed.</div><button type="button" class="btn lime" data-rec="make">✨ CREATE “${esc(nm)}” WITH THIS PASSWORD</button>`;
-      else if (nm) h = `<div class="fixnote">Check the spelling. Names have 3-16 letters, numbers or _ (no spaces). New here? Tap <b>NEW PLAYER</b> above.</div>`;
-      h += '<a href="#" class="fixlink" data-rec="open">🛟 Had this hero before? Get it back…</a>';
-    }
-    box.innerHTML = h;
+    const have = find(typed);
+    box.innerHTML = (have ? `<button type="button" class="btn lime" data-rec="local">🛟 RESTORE ${esc(have.name.toUpperCase())} FROM THIS DEVICE</button><div class="mut">${esc(why || 'This device kept a copy of the account')} (saved ${when(have.at)}). Type the same password above, then tap it.</div>` : '')
+      + '<button type="button" class="btn ghost" data-rec="open">📂 I HAVE A SAVE FILE (data.json)</button>'
+      + (typed ? `<button type="button" class="btn ghost" data-rec="new">🆕 MAKE “${esc(typed)}” AS A NEW PLAYER</button>` : '');
     box.classList.remove('hidden');
   }
   const hideBox = () => { const b = $('#authFix'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } };
-
-  /* ---- the server does not know this name, but this device kept a copy: bring it back with the password that was just typed ---- */
-  let restoring = false;
-  function silent() {
-    const typed = $('#u').value.trim(), pass = $('#p').value, have = find(typed);
-    if (restoring || !have || !pass) return false;
-    restoring = true; hideBox(); Login.err('🔎 Finding ' + have.name + '…'); $('#goBtn').disabled = true;
-    post('/api/restore-account', { name: have.name, pass, pp: have.pp, after: 'nouser' }).then(r => {
-      restoring = false; $('#goBtn').disabled = false;
-      const j = r.json || {};
-      if (j.ok || j.code === 'exists') { Login.err(''); Snd.sfx('coin'); signIn(j.name || have.name, pass); return; }
-      Snd.sfx('err');
-      if (j.code === 'badpw') { Login.err('Wrong password for ' + have.name + '. Try again.'); const p = $('#p'); if (p) { p.focus(); if (p.select) p.select(); } return; }
-      Login.err(j.text || 'That did not work.');
-      showBox(typed);
-    });
-    return true;
-  }
-
-  // bring a hero back from the copy this device kept, with its password: true when the hero is on the server afterwards
-  async function bring(have, pass) {
-    const r = await post('/api/restore-account', { name: have.name, pass, pp: have.pp, after: 'nouser' }); const j = r.json || {};
-    return Boolean(j.ok || j.code === 'exists');
-  }
 
   /* ---- the "get your account back" window ---- */
   function open() {
     const typed = ($('#u') && $('#u').value.trim()) || '';
     const list = Object.values(all()).sort((a, b) => b.at - a.at);
-    const m = modal(`<h3>🛟 GET YOUR HERO BACK</h3>
-      <p class="mut" style="font-size:13px;margin:0 0 4px">Normally you only need your <b>name and password</b> on the login screen. This window is for the rare day a server forgets its save file. Pick what you have.</p>
+    const m = modal(`<h3>🛟 GET YOUR ACCOUNT BACK</h3>
+      <p class="mut" style="font-size:13px;margin:0 0 4px">Some hosts forget their save file when they restart, so a player shows up as “not found”. Pick what you have. You do not need an admin command.</p>
       ${list.length ? `<div class="recsec"><h4>1 · THIS DEVICE KEPT A COPY</h4><div class="recpick">${list.map((e, i) => `<label><input type="radio" name="recpick" value="${esc(e.name)}" ${(typed ? e.name.toLowerCase() === typed.toLowerCase() : i === 0) ? 'checked' : ''}><b>${esc(e.name)}</b><span class="mut">saved ${when(e.at)}</span></label>`).join('')}</div>
         <label class="f">Your password (the one you had before)</label><input type="password" id="recPw" autocomplete="current-password" value="${esc(($('#p') && $('#p').value) || '')}" placeholder="password">
-        <button class="btn lime block" data-rec="dolocal" style="margin-top:8px">🛟 BRING MY HERO BACK</button><div class="recmsg" id="recMsg1"></div></div>` : ''}
-      <details class="recsec recfold" ${list.length ? '' : 'open'}><summary>${list.length ? '2' : '1'} · I HAVE A SAVE FILE (data.json)</summary><div class="recin">
-        <div class="mut" style="font-size:12px;margin-bottom:6px">Only if you kept one: the <b>data.json</b> of your old server, a backup, or an account file saved from SETTINGS.</div>
-        <input type="file" id="recFile" accept=".json,.txt,application/json,text/plain"><div id="recFileBox"></div><div class="recmsg" id="recMsg2"></div></div></details>
+        <button class="btn lime block" data-rec="dolocal" style="margin-top:8px">🛟 RESTORE</button><div class="recmsg" id="recMsg1"></div></div>` : ''}
+      <div class="recsec"><h4>${list.length ? '2' : '1'} · I HAVE A SAVE FILE</h4>
+        <div class="mut" style="font-size:12px;margin-bottom:6px">Pick the <b>data.json</b> of your old server, a backup, or an account file you saved from SETTINGS.</div>
+        <input type="file" id="recFile" accept=".json,.txt,application/json,text/plain"><div id="recFileBox"></div><div class="recmsg" id="recMsg2"></div></div>
       <div class="recsec"><h4>${list.length ? '3' : '2'} · START OVER</h4><button class="btn ghost block" data-rec="new">🆕 MAKE A NEW PLAYER</button></div>
       <div class="row"><button class="btn ghost sp" data-close>CLOSE</button></div>`, 'recmodal');
     let file = null;
@@ -10985,20 +10864,22 @@ const Recover = (() => {
   /* ---- the login screen ---- */
   function init() {
     const box = $('#authFix');
-    if (box) box.addEventListener('click', e => {
+    if (box) box.addEventListener('click', async e => {
       const b = e.target.closest('[data-rec]'); if (!b) return;
-      e.preventDefault();
       const act = b.dataset.rec, typed = $('#u').value.trim();
       if (act === 'open') return open();
       if (act === 'new') return startNew(typed);
-      if (act === 'make') {   // the name is not on this server: make it with the password that was typed
-        const pass = $('#p').value; if (!typed) return;
-        Login.setTab('register'); $('#u').value = typed; $('#p').value = pass; hideBox();
-        const f = $('#authForm'); if (f.requestSubmit) f.requestSubmit(); else $('#goBtn').click();
+      if (act === 'local') {
+        const ent = find(typed || lsGet('eu_user', '')); if (!ent) return;
+        const pass = $('#p').value; if (!pass) { Login.err('Type your password first, then tap RESTORE.'); $('#p').focus(); return; }
+        b.disabled = true; Login.err('Restoring…');
+        const r = await post('/api/restore-account', { name: ent.name, pass, pp: ent.pp }); const j = r.json || {};
+        b.disabled = false;
+        if (j.ok || j.code === 'exists') { Login.err(''); Snd.sfx('coin'); signIn(j.name || ent.name, pass); } else { Login.err(j.text || 'That did not work.'); Snd.sfx('err'); }
       }
     });
     const l = $('#lostLink'); if (l) l.addEventListener('click', e => { e.preventDefault(); Snd.init(); Snd.sfx('ui'); open(); });
-    const lost = lsGet('eu_lost', ''); if (lost && find(lost)) { if (!$('#u').value) $('#u').value = lost; showBox($('#u').value || lost, 'The server forgot its accounts', 'device'); }   // the server forgot us earlier and the page was reloaded since
+    const lost = lsGet('eu_lost', ''); if (lost && find(lost)) { if (!$('#u').value) $('#u').value = lost; showBox(lost, 'The server forgot its accounts'); }   // the server forgot us earlier and the page was reloaded since
   }
 
   /* ---- the server tells us where we stand ---- */
@@ -11014,15 +10895,12 @@ const Recover = (() => {
   function adminCard() {
     const s = stat;
     const chips = s ? `<span class="chip c">${s.accounts} accounts</span><span class="chip ${s.ok ? 'g' : 'r'}">${s.ok ? 'saved ' + when(s.lastSave) : '⚠ CANNOT SAVE'}</span><span class="chip">${s.daily} daily copies</span>${s.mirrorFile ? `<span class="chip ${s.mirror ? 'g' : ''}">home mirror ${s.mirror ? 'ok' : 'not yet'}</span>` : ''}` : '<span class="chip">checking…</span>';
-    const warn = s && s.fresh && !s.recovered ? `<div class="recwarn">⚠️ This server started EMPTY (no save file was found). If players are missing, restore your old data.json below. A player whose device kept a copy gets the hero back by logging in again with the same name and password.${s.host ? '<br>' + esc(s.host) : ''}</div>` : (s && s.recovered ? `<div class="recwarn ok">🛟 This run started from a copy (${esc(s.recovered.split(/[\\/]/).pop())}) because data.json was missing.</div>` : '');
+    const warn = s && s.fresh && !s.recovered ? `<div class="recwarn">⚠️ This server started EMPTY (no save file was found). If players are missing, restore your old data.json below, or tell them to tap <b>Lost your account?</b> on the login screen.${s.host ? '<br>' + esc(s.host) : ''}</div>` : (s && s.recovered ? `<div class="recwarn ok">🛟 This run started from a copy (${esc(s.recovered.split(/[\\/]/).pop())}) because data.json was missing.</div>` : '');
     return `<div class="card" id="recAdm"><div class="row wrap"><h3 style="margin:0">💾 SAVES &amp; BACKUP</h3>${chips}</div>${warn}
       <div class="mut" style="font-size:12px;margin:6px 0">Saved in <code>${s ? esc(s.file) : '…'}</code>. A backup file has every account (passwords stay scrambled). Keep one somewhere safe.</div>
-      <div class="row wrap"><button class="btn sm lime" data-rec="adl">⬇ DOWNLOAD A BACKUP</button><button class="btn sm" data-rec="aup">⬆ RESTORE FROM A FILE</button><label class="row" style="font-size:12px;gap:6px"><input type="checkbox" id="recAOver" style="width:auto"> also replace accounts that exist (offline ones)</label></div>
+      <div class="row wrap"><button class="btn sm lime" data-rec="adl">⬇ DOWNLOAD A BACKUP</button><button class="btn sm" data-rec="aup">⬆ RESTORE FROM A FILE</button><label class="row" style="font-size:12px;gap:6px"><input type="checkbox" id="recAOver" style="width:auto"> also replace accounts that exist (offline ones)</label><input type="file" id="recAFile" hidden accept=".json,.txt,application/json,text/plain"></div>
       <div class="recmsg ${amsgK}" id="recAMsg">${esc(amsgT)}</div></div>`;
   }
-  // the file picker lives outside the card: the card is redrawn now and then, and a redraw while the picker is open would lose the chosen file
-  const aFile = document.createElement('input'); aFile.type = 'file'; aFile.id = 'recAFile'; aFile.hidden = true; aFile.accept = '.json,.txt,application/json,text/plain';
-  (document.body || document.documentElement).appendChild(aFile);
   const _ra = R.admin;
   R.admin = () => adminCard() + _ra();
   const _aa = AFTER.admin;
@@ -11055,7 +10933,7 @@ const Recover = (() => {
     });
   });
 
-  return { init, open, silent, bring, afterErr(m) { if (m && m.code === 'nouser') showBox($('#u').value.trim()); else hideBox(); }, afterSilent(m) { const nm = lsGet('eu_user', ''); if (m && m.fresh && nm && find(nm)) { lsSet('eu_lost', nm); $('#u').value = nm; showBox(nm, 'The server started with an empty save', 'device'); } }, hide: hideBox, find, store, all, adminCard };
+  return { init, open, afterErr(m) { if (m && m.code === 'nouser') showBox($('#u').value.trim(), m.fresh ? 'The server forgot its accounts' : ''); else hideBox(); }, afterSilent(m) { const nm = lsGet('eu_user', ''); if (m && m.fresh && nm && find(nm)) { lsSet('eu_lost', nm); $('#u').value = nm; showBox(nm, 'The server started with an empty save'); } }, hide: hideBox, find, store, all, adminCard };
 })();
 Recover.init();
 /* ============ SIMPLE ADMIN (v10): one box where you just type it ============
@@ -12491,44 +12369,31 @@ Net.on('pen', m => {
 });
 function spOnView(m) {
   const P = SP.P;
-  const fresh = !P || m.fresh || !m.pvp !== !P.pvp || (m.kicks[0] === 0 && m.kicks[1] === 0 && !m.last && (P.over || P.kicks[0] + P.kicks[1] > 0));
+  const fresh = !P || (m.kicks[0] === 0 && m.kicks[1] === 0 && !m.last && (P.over || P.kicks[0] + P.kicks[1] > 0));
   if (fresh) return spStart(m);
-  SP.dlAt = m.pvp && m.tl ? performance.now() + m.tl : 0;
-  if (m.seq === SP.seqSeen) {
-    SP.P = m;
-    if (m.pvp && m.over) {          // a duel that ends without a new kick: the other person left, nobody came, or the rematch window closed
-      if (SP.an && SP.an.last) SP.an.view = m;       // a kick is still playing: the end card comes after it
-      else { SP.an = null; SP.busy = false; if (!SP.over) { SP.over = true; SP.endAt = performance.now() + 500; } else spEndShow(); }
-    } else if (m.pvp && m.phase === 'wait') spWaitShow();
-    spHudAll(); return;
-  }
+  if (m.seq === SP.seqSeen) { SP.P = m; spHudAll(); return; }
   SP.seqSeen = m.seq;
   if (!SP.an) { SP.an = spNewAnim(); SP.busy = true; }            // a kick we did not start ourselves: still play it
   SP.an.view = m; SP.an.last = m.last;
   spPrepShot(SP.an, m.last);
 }
 function spStart(m) {
-  SP.P = m; SP.seqSeen = m.seq; SP.hist = { you: [], opp: [] }; SP.an = null; SP.busy = false; SP.over = false; SP.ready = true; SP.endAt = 0; SP.endFx = 0; SP.fade = 0; SP.flash = 0; SP.started = Date.now();
-  SP.dlAt = m.pvp && m.tl ? performance.now() + m.tl : 0;
-  { const end = $('#spEnd'); if (end) { end.classList.remove('on'); end.innerHTML = ''; } }
+  SP.P = m; SP.seqSeen = m.seq; SP.hist = { you: [], opp: [] }; SP.an = null; SP.busy = false; SP.over = false; SP.ready = true; SP.endAt = 0; SP.fade = 0; SP.flash = 0; SP.started = Date.now();
   SP.ax = 0; SP.ay = .5; SP.cv = 0; SP.meter = 0; SP.mdir = 1; SP.banner = null;
-  const L = SPL[m.i] || SPL[0], nm = S.me.name || 'You', on = String(m.legend.n || 'Opponent');
+  const L = SPL[m.i] || SPL[0], nm = S.me.name || 'You';
   SP.you = { id: 1, n: nm, team: 0, role: 'att', skin: sxHash(nm) % 5, hair: (sxHash(nm) >>> 3) % 6, lk: S.me.look || {}, x: 0, z: 0, f: 0, sp: 0, ph: 0, kick: 0, fl: 0, anim: 0, phase: 0 };
-  SP.opp = m.pvp   // against a person: they look like their own hero (the legends look like themselves)
-    ? { id: 2, n: on, team: 1, role: 'att', skin: sxHash(on) % 5, hair: (sxHash(on) >>> 3) % 6, lk: m.legend.lk || {}, kc: spHex(m.legend.kit), sc: 1.05, x: 0, z: 0, f: 0, sp: 0, ph: 1, kick: 0, fl: 0, anim: 0, phase: 2 }
-    : { id: 2, n: m.legend.n, team: 1, role: 'att', skin: L.skin, hair: L.hair, lk: { hat: L.hat, cape: L.cape }, kc: spHex(m.legend.kit), sc: L.sc, x: 0, z: 0, f: 0, sp: 0, ph: 1, kick: 0, fl: 0, anim: 0, phase: 2 };
+  SP.opp = { id: 2, n: m.legend.n, team: 1, role: 'att', skin: L.skin, hair: L.hair, lk: { hat: L.hat, cape: L.cape }, kc: spHex(m.legend.kit), sc: L.sc, x: 0, z: 0, f: 0, sp: 0, ph: 1, kick: 0, fl: 0, anim: 0, phase: 2 };
   SP.opp.kc2 = sxMix(SP.opp.kc, [0, 0, 0], .5);
-  SX.look = m.pvp ? 'dusk' : L.look; SX.view = 'pen'; SX.ex = .5;
+  SX.look = L.look; SX.view = 'pen'; SX.ex = .5;
   const cv = $('#spCv'); if (cv) cv.value = 0;
   spLayout();
   sxReady();
   spHudAll();
-  if (m.pvp && m.phase === 'wait') spWaitShow();
-  if (window.Cast && m.phase !== 'wait') { Cast.reset(); Cast.start({ pen: m }, false); Cast.event('penaim', { phase: m.phase, round: m.round, sd: m.sd, tell: m.tell, th: m.th, you: m.you, opp: m.opp, streak: m.streak, legend: m.legend.n, pvp: m.pvp ? 1 : 0 }); }
-  if (!m.pvp && lsGet('eu_pen_tut', '') !== '1') { lsSet('eu_pen_tut', '1'); setTimeout(() => { if (S.inSoc && SX.mode === 'pen') spTutorial(); }, 900); }
+  if (window.Cast) { Cast.reset(); Cast.start({ pen: m }, false); Cast.event('penaim', { phase: m.phase, round: m.round, sd: m.sd, tell: m.tell, th: m.th, you: m.you, opp: m.opp, streak: m.streak, legend: m.legend.n }); }
+  if (lsGet('eu_pen_tut', '') !== '1') { lsSet('eu_pen_tut', '1'); setTimeout(() => { if (S.inSoc && SX.mode === 'pen') spTutorial(); }, 900); }
 }
 function spLayout() {   // put both characters where the next kick needs them
-  const P = SP.P, shoot = P.phase !== 'save', sx = spSpot(), L = SK.L;      // (while we wait for a duel opponent we stand at the spot)
+  const P = SP.P, shoot = P.phase === 'shoot', sx = spSpot(), L = SK.L;
   const kick = shoot ? SP.you : SP.opp, keep = shoot ? SP.opp : SP.you;
   kick.role = 'att'; keep.role = 'gk';
   Object.assign(kick, { x: sx - 3.4, z: -1.5, f: 1.15, sp: 0, kick: 0, fl: 0, anim: 0, roll: 0, lift: 0, hy: 0, hx: 0, bz: 0, dv: 0 });
@@ -12545,14 +12410,14 @@ function spLayout() {   // put both characters where the next kick needs them
 function spNewAnim() { return { t: 0, state: 'run', kickAt: .62, last: null, view: null, path: null, tImp: 0, free: 0, impacted: false, kt: 0, dive: null, done: false, banner: false }; }
 function spFire() {
   const P = SP.P;
-  if (!P || SP.busy || P.over || !SP.ready || !SP.kicker || P.phase === 'wait') return;
+  if (!P || SP.busy || P.over || !SP.ready || !SP.kicker) return;
   SP.busy = true; SP.an = spNewAnim();
   if (P.phase === 'shoot') { Net.send({ t: 'pen', a: 'shoot', ax: spR3(SP.ax), ay: spR3(SP.ay), pow: spR3(SP.meter), cv: spR3(SP.cv) }); Snd.sfx('swing'); }
   else { Net.send({ t: 'pen', a: 'dive', dx: spR3(spClamp(SP.ax, -1.2, 1.2)), dy: spR3(spClamp(SP.ay, 0, 1.2)) }); Snd.sfx('dodge'); }
   SP.an.aim = [SP.ax, SP.ay]; SP.an.pw = SP.meter;
   if (window.Cast) Cast.event('penrun', { phase: P.phase, round: P.round, sd: P.sd });
   spHudAll();
-  const an = SP.an; if (!P.pvp) setTimeout(() => { if (SP.an === an && !an.last && S.inSoc && SX.mode === 'pen') { UI.toast('The connection is slow…', 'bad'); } }, 3500);   // (against a person the wait is the other person: the HUD says so)
+  const an = SP.an; setTimeout(() => { if (SP.an === an && !an.last && S.inSoc && SX.mode === 'pen') { UI.toast('The connection is slow…', 'bad'); } }, 3500);
 }
 function spPrepShot(an, last) {   // we know the result: work out the flight of the ball and the dive of the keeper
   const sx = spSpot(), gx = SK.L, GW = SK.GW, GH = SK.GH, you = last.who === 'you';
@@ -12642,7 +12507,7 @@ function spStepAnim(dt) {
     kick.x = nx; kick.z = nz; kick.sp = Math.min(9, mv); kick.ph += dt * (6 + mv * 1.3);
     keep.f = -Math.PI / 2;
     if (k >= 1 && an.last) { an.state = 'fly'; an.kt = 0; kick.sp = 0; kick.kick = .01; kick.f = Math.PI / 2; Snd.sfx('kick', an.path ? 1 - an.path.T / 1 : .7); if (window.Cast) Cast.event('penkick', { who: an.last.who, pw: an.last.pw }); }
-    else if (k >= 1) { kick.sp = 0; if (an.t > 4.5 && !an.stuck && !(SP.P && SP.P.pvp)) { an.stuck = 1; UI.toast('The server is slow… hang on.', 'bad'); } }
+    else if (k >= 1) { kick.sp = 0; if (an.t > 4.5 && !an.stuck) { an.stuck = 1; UI.toast('The server is slow… hang on.', 'bad'); } }
   } else {
     an.kt += dt;
     if (kick.kick > 0) { kick.kick += dt / .36; if (kick.kick >= 1) kick.kick = 0; }
@@ -12685,7 +12550,7 @@ function spCommit(an) {   // the animation is over: the scoreboard moves on, the
   SP.P = m; SP.an = null; SP.busy = false;
   if (m.over) { SP.over = true; SP.endAt = performance.now() + 900; spHudAll(); return; }
   SP.fade = 1;          // a quick fade to black while the characters change places
-  setTimeout(() => { if (!SP.P || SX.mode !== 'pen') return; spLayout(); spHudAll(); if (window.Cast) Cast.event('penaim', { phase: SP.P.phase, round: SP.P.round, sd: SP.P.sd, tell: SP.P.tell, th: SP.P.th, you: SP.P.you, opp: SP.P.opp, streak: SP.P.streak, legend: SP.P.legend.n, pvp: SP.P.pvp ? 1 : 0 }); }, 260);
+  setTimeout(() => { if (!SP.P || SX.mode !== 'pen') return; spLayout(); spHudAll(); if (window.Cast) Cast.event('penaim', { phase: SP.P.phase, round: SP.P.round, sd: SP.P.sd, tell: SP.P.tell, th: SP.P.th, you: SP.P.you, opp: SP.P.opp, streak: SP.P.streak, legend: SP.P.legend.n }); }, 260);
 }
 
 /* ---------- every frame ---------- */
@@ -12814,10 +12679,10 @@ function spHudAll() {
   const P = SP.P, coarse = matchMedia('(pointer:coarse)').matches;
   const pips = (arr, n) => { let h = ''; for (let i = 0; i < Math.max(5, n); i++) { const v = arr[i]; h += `<i class="${v === undefined ? '' : v ? 'g' : 'x'}"></i>`; } return h; };
   sxSet('#spScore', `<div class="sp-side"><b>YOU</b><div class="pips">${pips(SP.hist.you, P.kicks[0])}</div></div><div class="sp-big"><div><span>${P.you}</span><i>–</i><span>${P.opp}</span></div><small>${P.over ? 'FINAL' : P.sd ? 'SUDDEN DEATH' : 'KICK ' + Math.min(5, P.kicks[0] + (P.phase === 'shoot' ? 1 : 0))}</small></div><div class="sp-side r"><b>${esc(P.legend.n.split(' ')[0].toUpperCase())}</b><div class="pips">${pips(SP.hist.opp, P.kicks[1])}</div></div>`);
-  const shoot = P.phase === 'shoot', ready = !SP.busy && !P.over && SP.ready && P.phase !== 'wait';
+  const shoot = P.phase === 'shoot', ready = !SP.busy && !P.over && SP.ready;
   const streak = P.streak >= 2 && shoot ? ` <span class="sp-streak">🔥 ×${P.streak}</span>` : '';
-  const firstOfKind = shoot ? !SP.hist.you.length : !SP.hist.opp.length, who = esc(String(P.legend.n).split(' ')[0]);
-  sxSet('#spMsg', !ready || !firstOfKind ? '' : shoot ? `<div class="sp-m"><b>⚽ YOUR KICK</b> ${coarse ? 'Touch the goal to AIM' : 'Move the mouse to AIM'}, then hit SHOOT when the needle is in the <u>green</u>${streak}${P.pvp ? ` <small class="mut">(${who} picks where to dive at the same time)</small>` : ''}</div>` : P.pvp ? `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${who} is about to shoot, and there is no tell: it is a real person! ${coarse ? 'Tap' : 'Click'} where you want to DIVE.</div>` : `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${esc(P.legend.n.split(' ')[0])} is about to shoot — ${coarse ? 'tap' : 'click'} where you want to DIVE!</div>`);
+  const firstOfKind = shoot ? !SP.hist.you.length : !SP.hist.opp.length;
+  sxSet('#spMsg', !ready || !firstOfKind ? '' : shoot ? `<div class="sp-m"><b>⚽ YOUR KICK</b> ${coarse ? 'Touch the goal to AIM' : 'Move the mouse to AIM'}, then hit SHOOT when the needle is in the <u>green</u>${streak}</div>` : `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${esc(P.legend.n.split(' ')[0])} is about to shoot — ${coarse ? 'tap' : 'click'} where you want to DIVE!</div>`);
   const ctl = $('#spCtl'); if (ctl) { ctl.classList.toggle('shoot', shoot); ctl.classList.toggle('save', !shoot); ctl.classList.toggle('off', !ready); }
   const fb = $('#spFire'); if (fb) fb.innerHTML = shoot ? '<span>⚽</span><b>SHOOT!</b>' : '<span>🧤</span><b>DIVE!</b>';
   spHudTick();
@@ -12826,13 +12691,7 @@ function spHudTick() {
   const P = SP.P; if (!P || SX.mode !== 'pen') return;
   const shoot = P.phase === 'shoot';
   let tell = '';
-  if (P.pvp) {     // against a person there is no tell: a clock and a note about the other side
-    if (!P.over && P.phase !== 'wait' && !(SP.an && SP.an.last)) {
-      const nm = esc(String(P.legend.n).split(' ')[0]);
-      if (SP.busy) tell = `<div class="sp-tell">✅ Locked in — waiting for <b>${nm}</b>…</div>`;
-      else { const left = SP.dlAt ? Math.max(0, Math.ceil((SP.dlAt - performance.now()) / 1000)) : 0; tell = `<div class="sp-tell">⏱ <b>${left}</b> s — ${shoot ? 'aim, then SHOOT' : 'pick where to DIVE'}</div>`; }
-    }
-  } else if (!shoot && !SP.busy && !P.over && P.tell !== undefined) {
+  if (!shoot && !SP.busy && !P.over && P.tell !== undefined) {
     const w = ['LEFT', 'MIDDLE', 'RIGHT'][P.tell + 1], h = P.th > 0 ? ' and HIGH' : P.th < 0 ? ' and LOW' : '';
     tell = `<div class="sp-tell">👀 ${esc(P.legend.n.split(' ')[0])} is looking <b>${w}</b>${h}… <small>(or is he bluffing?)</small></div>`;
   }
@@ -12840,7 +12699,6 @@ function spHudTick() {
 }
 function spEndShow() {
   const P = SP.P, el = $('#spEnd'); if (!el || !P) return;
-  if (P.pvp) return spEndShowPvp(P, el);
   const L = P.legend, win = P.win, rw = P.rew, cos = rw && rw.cos && cosOf(rw.cos), st = P.st || {};
   if (win) { sxConfetti(SK.L - 6, 0, 90); Snd.sfx('win'); SX.ex = 1.6; } else Snd.sfx('hurt');
   if (window.Cast) Cast.event('penend', { win, you: P.you, opp: P.opp, legend: L.n });
@@ -12852,64 +12710,14 @@ function spEndShow() {
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn lime" data-a="penagain">↻ REMATCH</button><button class="btn ghost" data-a="penclose">CLOSE</button></div></div>`;
   el.classList.add('on');
 }
-function spEndShowPvp(P, el) {   // the end of a duel against a person (or: nobody came)
-  const L = P.legend, nm = esc(String(L.n || 'Opponent')), first = esc(String(L.n || 'They').split(' ')[0]), rw = P.rew, st = P.st || {}, nobody = P.gone === 3, win = P.win, gone = P.gone | 0, rq = P.rq || [0, 0];
-  if (!SP.endFx) { SP.endFx = 1; if (!nobody) { if (win) { sxConfetti(SK.L - 6, 0, 90); Snd.sfx('win'); SX.ex = 1.6; } else Snd.sfx('hurt'); } if (window.Cast) Cast.event('penend', { win, you: P.you, opp: P.opp, legend: L.n }); }
-  let title, sub;
-  if (nobody) { title = '😴 NOBODY CAME'; sub = 'No other player wanted a duel just now. Try again, send a friend your code, or play a legend.'; }
-  else if (P.why === 'forfeit') { title = `🏆 YOU WIN — ${nm.toUpperCase()} LEFT`; sub = 'They walked away in the middle of the duel.'; }
-  else if (P.why === 'slow') { title = win ? `🏆 YOU WIN — ${nm.toUpperCase()} STOPPED ANSWERING` : '😴 YOU STOPPED ANSWERING'; sub = win ? 'Two slow kicks in a row end a duel.' : 'Two slow kicks in a row end a duel. Next time pick a bit faster.'; }
-  else { title = win ? `🏆 YOU BEAT ${nm.toUpperCase()}!` : `😤 ${nm.toUpperCase()} WINS`; sub = P.sd ? 'Decided in sudden death.' : 'A penalty duel between two people.'; }
-  const chips = [];
-  if (rw) {
-    if (rw.rated) { chips.push(`<span class="chip y">🪙 +${fmt(rw.coins || 0)}</span>`, `<span class="chip v">⭐ rating ${rw.r1} (${rw.dr >= 0 ? '+' : ''}${rw.dr})</span>`); }
-    else chips.push('<span class="chip">Too few kicks: no coins, no rating change</span>');
-    if (rw.capped) chips.push('<span class="chip">🪙 daily sports limit reached</span>');
-  }
-  if (st.goals !== undefined && !nobody) chips.push(`<span class="chip g">⚽ ${st.goals} goals</span>`, `<span class="chip">🧤 ${st.saves || 0} saves</span>`);
-  if (st.tops) chips.push(`<span class="chip y">🎯 ${st.tops} top bins</span>`);
-  let rb;
-  if (nobody) rb = '<button class="btn lime" data-a="penagain">↻ TRY AGAIN</button><button class="btn violet" data-a="penlegend">🤖 PLAY A LEGEND</button>';
-  else if (gone) rb = `<span class="mut" style="align-self:center">${gone === 1 ? first + ' has left, so there is no rematch.' : 'The rematch time is over.'}</span>`;
-  else if (rq[0]) rb = `<button class="btn off" disabled>⏳ WAITING FOR ${first.toUpperCase()}…</button>`;
-  else if (rq[1]) rb = `<button class="btn lime" data-a="penagain">↻ ACCEPT ${first.toUpperCase()}'S REMATCH</button>`;
-  else rb = '<button class="btn lime" data-a="penagain">↻ REMATCH</button>';
-  el.innerHTML = `<div class="sx-endcard ${nobody ? '' : win ? 'win' : 'lose'}"><h2>${title}</h2>
-    ${nobody ? '' : `<div class="sx-bigscore"><span class="blue">${P.you}</span><i>–</i><span class="red">${P.opp}</span></div>`}
-    <div class="mut">${sub}</div>
-    ${chips.length ? `<div class="row wrap" style="justify-content:center;margin:10px 0">${chips.join('')}</div>` : ''}
-    <div class="row wrap" style="justify-content:center;margin-top:12px">${rb}${nobody ? '' : '<button class="btn" data-a="ttboard" data-w="pen">🏆 BOARD</button>'}<button class="btn ghost" data-a="penclose">CLOSE</button></div></div>`;
-  el.classList.add('on');
-}
-function spWaitShow() {   // a duel that waits for the other person: the code to give to a friend
-  const P = SP.P, el = $('#spEnd'); if (!el || !P || P.over || P.phase !== 'wait') return;
-  el.innerHTML = `<div class="sx-endcard spwait"><h2>⏳ WAITING FOR A PLAYER</h2>
-    <div class="mut">${P.priv ? 'Give this code to your friend:' : 'Looking for another player. Friends can also join with this code:'}</div>
-    <div class="sp-codebig" id="spCode">${esc(P.code || '')}</div>
-    <div class="mut">They open <b>SPORTS</b>, type the code in the box and press JOIN. If nobody comes in a couple of minutes the duel closes.</div>
-    <div class="row wrap" style="justify-content:center;margin-top:12px"><button class="btn" data-a="pencopy">📋 COPY CODE</button><button class="btn violet" data-a="penlegend">🤖 PLAY A LEGEND INSTEAD</button><button class="btn ghost" data-a="penclose">LEAVE</button></div></div>`;
-  el.classList.add('on');
-}
-ACT.pencopy = () => { const c = SP.P && SP.P.code; if (!c) return; try { navigator.clipboard.writeText(c).then(() => UI.toast('Code copied: ' + c, 'good'), () => UI.toast('Your code is ' + c, 'good')); } catch (_) { UI.toast('Your code is ' + c, 'good'); } };
-ACT.penlegend = () => { const el = $('#spEnd'); if (el) { el.classList.remove('on'); el.innerHTML = ''; } Net.send({ t: 'queue', k: 'pen', i: 0 }); };
-ACT.penagain = () => {
-  const P = SP.P; if (!P) return;
-  if (P.pvp) {
-    if (P.gone === 3) { Net.send({ t: 'pen', a: 'duel', mode: P.priv ? 'new' : 'quick' }); return; }
-    if (P.over && !P.gone && !(P.rq && P.rq[0])) { P.rq = [1, (P.rq || [0, 0])[1]]; Net.send({ t: 'pen', a: 'again' }); spEndShow(); }
-    return;
-  }
-  const i = P.i; const el = $('#spEnd'); if (el) { el.classList.remove('on'); el.innerHTML = ''; } Net.send({ t: 'queue', k: 'pen', i }); };
+ACT.penagain = () => { const P = SP.P; if (!P) return; const i = P.i; const el = $('#spEnd'); if (el) { el.classList.remove('on'); el.innerHTML = ''; } Net.send({ t: 'queue', k: 'pen', i }); };
 ACT.penclose = () => Soccer.leave();
 function spTutorial() {
-  const pv = SP.P && SP.P.pvp;
-  const m = modal(`<h3>${pv ? '⚔️ PENALTY DUEL' : '🥅 PENALTY SHOOTOUT'}</h3><div class="stl-how">
+  const m = modal(`<h3>🥅 PENALTY SHOOTOUT</h3><div class="stl-how">
     <div><b>⚽ WHEN YOU SHOOT</b><span>Touch (or move the mouse over) the goal to <b>aim anywhere</b> — corners are hardest for the keeper. The needle swings: press <b>SHOOT</b> when it is in the <b>green</b> for a perfect strike. Too weak is easy to save, too wild can sail over the bar.</span></div>
     <div><b>↰ ↱ CURVE</b><span>Slide the curve bar to bend the shot. A little bend looks great; a lot makes your aim shaky.</span></div>
-    ${pv ? `<div><b>🧤 WHEN YOU ARE IN GOAL</b><span>There is no tell against a person: you cannot read a face on a screen. Guess where they will shoot and tap where you want to dive. You both choose at the same time, and the kick plays out when you are both in.</span></div>
-    <div><b>⏱ THE CLOCK</b><span>You have a few seconds for each choice. If you run out of time, a quiet default is chosen for you, and two slow kicks in a row end the duel.</span></div>
-    <div><b>🏆 WINNING</b><span>Five kicks each, then sudden death. Winning pays a few play coins (up to your daily sports limit) and moves your duel rating. Leaving in the middle counts as a loss.</span></div></div>` : `<div><b>🧤 WHEN YOU ARE IN GOAL</b><span>Watch the legend's eyes and body: they usually lean toward the corner they will pick — but the better they are, the more they bluff. Then tap where you want to dive.</span></div>
-    <div><b>🏆 WINNING</b><span>Five kicks each, then sudden death. The stronger your hero, the sharper the legend plays. Win to unlock their cosmetic reward!</span></div></div>`}
+    <div><b>🧤 WHEN YOU ARE IN GOAL</b><span>Watch the legend's eyes and body: they usually lean toward the corner they will pick — but the better they are, the more they bluff. Then tap where you want to dive.</span></div>
+    <div><b>🏆 WINNING</b><span>Five kicks each, then sudden death. The stronger your hero, the sharper the legend plays. Win to unlock their cosmetic reward!</span></div></div>
     <button class="btn lime block" data-close>LET'S GO!</button>`, 'sxmodal');
   m.classList.add('sxmodal');
 }
@@ -12987,7 +12795,7 @@ const Cast = (() => {
   function chatter() {
     if (SX.mode === 'pen') {
       const P = SP.P; if (!P || P.over || SP.busy) return;
-      return say(R('penidle', P.phase === 'shoot' ? ['Take your time — the whole stadium is holding its breath.', 'Pick a corner and trust it!', 'Watch the needle… green is where the magic happens.', 'Every great shootout comes down to nerve.'] : P.pvp ? [`${P.legend.n.split(' ')[0]} is just standing over the ball… waiting.`, 'No tells against a real player. Trust your gut!', 'Pick a side and fly!'] : [`${P.legend.n.split(' ')[0]} is just standing over the ball… waiting.`, 'Read the eyes! Read the body!', 'Pick a side and fly!']), '', 1, 0);
+      return say(R('penidle', P.phase === 'shoot' ? ['Take your time — the whole stadium is holding its breath.', 'Pick a corner and trust it!', 'Watch the needle… green is where the magic happens.', 'Every great shootout comes down to nerve.'] : [`${P.legend.n.split(' ')[0]} is just standing over the ball… waiting.`, 'Read the eyes! Read the body!', 'Pick a side and fly!']), '', 1, 0);
     }
     if (SX.mode !== 'match' || !SM.inited || SM.st !== 'play') return;
     const tm = SM.tm - (performance.now() - SM.tmAt) / 1000, a = SM.sc[0], b = SM.sc[1];
@@ -13095,7 +12903,6 @@ const Cast = (() => {
           say(l, '', 2, 0);
           if (Math.random() < .5) follow(R('penshoot', ['Hit the green on the meter for a perfect strike.', 'A little curve can beat any keeper.', 'The better the keeper, the more precise you need to be.']), '', 1, 2600);
         } else {
-          if (d.pvp) { say(R('pensavep', [`${L} steps up to the spot… your turn in goal!`, `${L} is going to shoot. Guess a side!`, 'Now YOU are the last line of defence!']), '', 2, 0); follow(R('penpvp', ['Nothing to read here: it is a real person, so it is a guess!', 'Left, middle or right? Pick one and fly!']), '', 1, 2500); break; }
           say(R('pensave', [`${L} steps up to the spot… your turn in goal!`, `${L} is going to shoot. Read the body!`, 'Now YOU are the last line of defence!']), '', 2, 0);
           const w = ['LEFT', 'MIDDLE', 'RIGHT'][(d.tell || 0) + 1].toLowerCase(), h = d.th > 0 ? ' and he looks HIGH' : d.th < 0 ? ' and he looks LOW' : '';
           follow(`${L} is eyeing the ${w} side${h}… ${R('bluff', ['but never trust a legend.', "could be a bluff though.", 'if he is honest!'])}`, '', 1, 2500);
@@ -14483,7 +14290,6 @@ function ahSlides() {
   const sl = [];
   sl.push({ id: 'main', h1: 268, h2: 332, fl: [['🐉', 8, 12, 150], ['⚔️', 58, 52, 70], ['🌌', 68, 6, 90]], tag: 'THE ORIGINAL GAME', title: 'EXPLODED UNIVERSE', sub: 'Smash bosses, hatch 200+ pets, climb the Endless Tower and warp across the galaxy.', a: [['▶ PLAY', 'tab', 'play', ''], ['🐾 MY PETS', 'tab', 'pets', 'ghost']] });
   sl.push({ id: 'xw', h1: 190, h2: 300, fl: [['🎯', 6, 12, 140], ['🧗', 60, 52, 90], ['🏭', 72, 6, 100]], tag: 'NEW · ' + (typeof XWCAT !== 'undefined' ? XWCAT.list.length : 200) + ' WORLDS', title: 'WORLDS', sub: 'Shooter duels, obbies, survival, tag, simulators, tycoons and tower defense — with friends, or with bots.', a: [['🎯 SHOOTER DUELS', 'xwgen', 'du', ''], ['🌐 ALL WORLDS', 'tab', 'worlds', 'lime']] });
-  sl.push({ id: 'sp', h1: 205, h2: 20, fl: [['🏓', 6, 12, 140], ['⚽', 60, 52, 90], ['🎳', 72, 6, 100]], tag: 'NEW · TABLE TENNIS · 5 SPORTS', title: 'SPORTS', sub: 'Table tennis, soccer, penalty shootouts, bowling and darts — against bots, your friends or whoever is online.', a: [['🏓 TABLE TENNIS', 'xspgo', 'sp0', ''], ['🏅 ALL SPORTS', 'tab', 'sports', 'lime']] });
   if (M) sl.push({ id: 'arc', h1: 196, h2: 290, fl: [['♟️', 6, 10, 140], ['🎲', 60, 54, 90], ['🃏', 70, 6, 100]], tag: fmt(M.total) + ' MINI GAMES', title: 'THE ARCADE', sub: `${M.list.length} game types and ${M.rsTotal} rule sets: chess with aliens, card games, co-op puzzles, knockout races. Play your friends — or bots!`, a: [['🎮 BROWSE GAMES', 'tab', 'arcade', ''], ['🎲 SURPRISE ME', 'arsurprise', '', 'cyan']] });
   if (M) sl.push({ id: 'cas', h1: 44, h2: 345, fl: [['🎰', 6, 14, 150], ['🃏', 58, 50, 90], ['🎲', 70, 8, 100]], tag: 'PLAY COINS ONLY', title: 'THE CASINO', sub: 'Poker, blackjack, roulette, dice and more against your friends. Play coins only — never real money — with a stake limit and a daily loss limit.', a: [['🎰 OPEN THE CASINO', 'argen', 'casino', ''], ['FREE PLAY', 'argen', 'casino', 'ghost']] });
   sl.push({ id: 'soc', h1: 140, h2: 205, fl: [['🏟️', 6, 14, 150], ['⚽', 62, 52, 90], ['🥅', 72, 6, 90]], tag: '3D · UP TO 4 v 4', title: 'STADIUM', sub: 'Real-time 3D soccer with power-ups, slide tackles, a roaring crowd and a live commentator. Bots fill in.', a: [['▶ PLAY 3 v 3', 'sxquick', '3', 'lime'], ['CHOOSE…', 'sxlobby', '', 'ghost']] });
@@ -14510,7 +14316,7 @@ function ahHero() {
 }
 function ahMainTiles() {   // the original game and the other big modes as tiles
   const me = S.me, D = S.D, st = (typeof STL !== 'undefined' && STL.info) || {};
-  const T = [['main', '⚔️', 'Boss Adventure', 'The original story mode', 268, 332, 'tab', 'play'], ['xw', '🌐', 'Worlds', 'Duels · obbies · tycoons · tower defense', 190, 300, 'tab', 'worlds'], ['sp', '🏅', 'Sports', 'Table tennis · soccer · bowling · darts', 205, 20, 'tab', 'sports'], ['tower', '🗼', 'Endless Tower', `Best: floor ${me.tb || 0}`, 190, 240, 'mode', 'tower'], ['rush', '⚡', 'Boss Rush', 'Five bosses in a row', 28, 345, 'mode', 'rush'],
+  const T = [['main', '⚔️', 'Boss Adventure', 'The original story mode', 268, 332, 'tab', 'play'], ['xw', '🌐', 'Worlds', 'Duels · obbies · tycoons · tower defense', 190, 300, 'tab', 'worlds'], ['tower', '🗼', 'Endless Tower', `Best: floor ${me.tb || 0}`, 190, 240, 'mode', 'tower'], ['rush', '⚡', 'Boss Rush', 'Five bosses in a row', 28, 345, 'mode', 'rush'],
     ['horde', '🌊', 'Horde Survival', `Best: wave ${me.hb || 0}`, 120, 170, 'mode', 'horde'], ['pvp', '🥊', 'PvP Duel', `MMR ${me.mmr || 0}`, 50, 10, 'mode', 'pvp1'], ['gal', '🌌', 'Galaxy Conquest', 'Warp through 6 dimensions', 265, 300, 'tab', 'galaxy'],
     ['soc', '⚽', 'Stadium Soccer', 'Real-time 3D 1v1 – 4v4', 140, 205, 'sxquick', '3'], ['stl', '🐾', 'Steal a Pet', st.open ? 'Free for everyone' : 'Not open yet', 8, 320, 'stljoin', ''], ['wd', '⛄', 'Winter Wonderland', 'Snowballs · sleds · wild pets', 200, 222, 'wdjoin', ''], ['sq', '🔺', 'The Shape Games', 'Run on green · carve cookies', 330, 12, 'sqjoin', '']];
   if (typeof Winter !== 'undefined' && Winter.show()) T.push(['win', '❄️', 'Winter Event', 'Limited time', 200, 235, 'tab', 'winter']);
@@ -14545,7 +14351,6 @@ R.home = () => {
     ${ahRail('⭐ Your favourites', '', AHS.favs().map(f => { const [id, rs] = f.split('.'); const ty = M.by[id]; return ty && Number(rs) < ty.rs.length ? ahEntryTile(ArcCat.id(ty, Number(rs), 1, 0)) : ''; }).filter(Boolean))}
     <section class="hm-sec"><h3 class="rh">🎮 Main games <small>the original is the main mode</small></h3><div class="rail">${ahMainTiles()}</div></section>
     ${typeof xhHomeRail === 'function' ? xhHomeRail() : ''}
-    ${typeof xspHomeRail === 'function' ? xspHomeRail() : ''}
     ${ahRail('🔥 Popular right now', S.arcInfo.total ? S.arcInfo.total + ' playing in the arcade' : '', pop.map(ahTypeTile), 'all')}
     ${ahRail('🤝 Play together', 'co-op games: win as a team', co.map(ahTypeTile).concat(M.list.filter(t => t.m === 'r').slice(0, 6).map(ahTypeTile)), 'coop')}
     ${ahRail('♟️ Board & strategy', '', by(['Board', 'Strategy', 'Party']).map(ahTypeTile), 'board')}
@@ -17616,11 +17421,11 @@ function sqDrawFx(c, dt, now, t, mode) {
                              si = simulators (34) · ty = tycoons (28) · td = tower defense (16).
    A world is named "<engine><number>", for instance ob7 or du12. Maps, weapons and hazards are plain functions of their numbers.
    ===================================================================================================== */
-const XW_N = { ob: 50, du: 32, sv: 20, tg: 20, si: 34, ty: 28, td: 16, sp: 1 };   // sp = the sports (v17): sp0 is table tennis; they are NOT part of the 200 worlds
+const XW_N = { ob: 50, du: 32, sv: 20, tg: 20, si: 34, ty: 28, td: 16 };
 const XW_KINDS = ['ob', 'du', 'sv', 'tg', 'si', 'ty', 'td'];
 const XW_TOTAL = 200;
 function xwParse(id) {
-  const m = /^(ob|du|sv|tg|si|ty|td|sp)(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
+  const m = /^(ob|du|sv|tg|si|ty|td)(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
   const n = Number(m[2]); if (n >= XW_N[m[1]] || String(n) !== m[2]) return null;
   return { k: m[1], n, id: m[1] + n };
 }
@@ -17896,116 +17701,6 @@ function xwLos(M, ox, oy, oz, tx, ty, tz) {   // can you see from one point to t
   for (const b of M.boxes) { const t = xwRayBox(ox, oy, oz, dx, dy, dz, b, L); if (t >= 0 && t < L - .05) return false; }
   return true;
 }
-/* =====================================================================================================
-   v17 — SPORTS: table tennis. The ball physics that the server AND the game screen both run (one source, two copies), so that what you see between two
-   messages from the server is the same flight the server is working out. The table top is y = 0 (the screen lifts everything 0.76 m), the net is at x = 0,
-   the two halves of the table are side 0 (x < 0) and side 1 (x > 0). Metres and seconds. The ball can carry spin: s > 0 is top spin (it dips and kicks
-   forward off the table), s < 0 is back spin (it floats and stops short).
-   ===================================================================================================== */
-const TT = { L: 1.37, W: .7625, NH: .1525, R: .04, G: 9.81, E: .87, DRAG: .05, MAG: .9, DT: 1 / 120, FLOOR: -.76 };
-function ttBall(x, y, z) { return { x: x || 0, y: y == null ? .3 : y, z: z || 0, vx: 0, vy: 0, vz: 0, s: 0 }; }
-// the flight itself (gravity, air drag, spin): one small step with no table, net or floor
-function ttAdv(b, dt) {
-  const v = Math.hypot(b.vx, b.vy, b.vz), hs = Math.hypot(b.vx, b.vz), k = TT.DRAG * v * dt;
-  b.vx -= b.vx * k; b.vy -= b.vy * k; b.vz -= b.vz * k;
-  b.vy -= (TT.G + TT.MAG * b.s * hs) * dt;
-  b.s *= 1 - .25 * dt;
-  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-}
-// one small step. Returns '' or what happened: 'b0' / 'b1' = bounced on the table (side 0 / side 1), 'net' = hit the net, 'fl' = reached the floor
-function ttStep(b, dt) {
-  const ox = b.x, oy = b.y;
-  ttAdv(b, dt);
-  if ((ox < 0) !== (b.x < 0) && Math.abs(b.z) < TT.W + .15 && b.y + TT.R > 0 && b.y - TT.R < TT.NH) {   // the middle of the ball goes through the net
-    b.x = ox; b.vx = -b.vx * .22; b.vy *= .45; b.vz *= .75; b.s = 0;
-    return 'net';
-  }
-  if (b.vy < 0 && b.y < TT.R && oy >= TT.R - 1e-6 && Math.abs(b.x) < TT.L + TT.R * .5 && Math.abs(b.z) < TT.W + TT.R * .5) {   // the table
-    const over = TT.R - b.y;
-    b.y = TT.R + over * TT.E; b.vy = -b.vy * TT.E * (1 - .12 * b.s);
-    b.vx *= 1 + .24 * b.s; b.vz *= 1 + .1 * b.s;
-    b.s *= .55;
-    return b.x < 0 ? 'b0' : 'b1';
-  }
-  if (b.y < TT.FLOOR + TT.R || Math.abs(b.x) > 8 || Math.abs(b.z) > 6) return 'fl';
-  return '';
-}
-// fly (a copy of) the ball until the first thing happens: { ev, t, b }
-function ttFly(b0, tmax, dt) {
-  const b = { x: b0.x, y: b0.y, z: b0.z, vx: b0.vx, vy: b0.vy, vz: b0.vz, s: b0.s }, h = dt || TT.DT;
-  let t = 0, ev = '';
-  while (t < tmax) { ev = ttStep(b, h); t += h; if (ev) break; }
-  return { ev, t, b };
-}
-// the flight on a table that never ends: when does it come down to table height, where, and how far above the net did it go? (for the solver)
-function ttPlane(p, vx, vy, vz, s) {
-  const b = { x: p.x, y: p.y, z: p.z, vx, vy, vz, s }; let t = 0, net = null;
-  while (t < 3) {
-    const ox = b.x; ttAdv(b, TT.DT); t += TT.DT;
-    if ((ox < 0) !== (b.x < 0) && Math.abs(b.z) < TT.W + .15 && b.y - TT.R < TT.NH) { if (b.y + TT.R > 0 || b.vy < 0) { net = TT.NH + TT.R - b.y; break; } }
-    if (b.vy < 0 && b.y < TT.R) return { x: b.x, z: b.z, t, net: null };
-  }
-  return { x: b.x, z: b.z, t, net };
-}
-// the velocity that sends a ball from p to first touch the table at (tx, tz) after about T seconds, with spin s (3-9 corrections of an educated guess).
-// Returns { vx, vy, vz, ev, ex, ez, T } — ev is what the real flight ends with ('b0' / 'b1' is a landing on the table; 'net' means it did not clear the net).
-function ttAim(p, tx, tz, T, s) {
-  let vx = (tx - p.x) / T, vz = (tz - p.z) / T, vy = (TT.R - p.y + TT.G * T * T / 2) / T;
-  for (let it = 0; it < 14; it++) {
-    const r = ttPlane(p, vx, vy, vz, s);
-    if (r.net != null) { vy += .25 + r.net * 3; continue; }                       // it would hit the net: lift it
-    const ex = tx - r.x, ez = tz - r.z, et = T - r.t;
-    if (Math.abs(ex) < .01 && Math.abs(ez) < .01 && Math.abs(et) < .09) break;
-    const tt = Math.max(.12, r.t); vx += ex / tt * .95; vz += ez / tt * .95; vy += et * TT.G * .3;
-  }
-  const f = ttFly({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s }, 2.5), ex = tx - f.b.x, ez = tz - f.b.z;
-  return { vx, vy, vz, ev: f.ev, ex: f.ev === 'b0' || f.ev === 'b1' ? ex : 9, ez: f.ev === 'b0' || f.ev === 'b1' ? ez : 9, T };
-}
-// a hit: tries the flight as asked and then slower and higher ones until the ball clears the net and lands near the target
-function ttShot(p, tx, tz, T0, s) {
-  let best = null;
-  for (let i = 0; i < 4; i++) {
-    const a = ttAim(p, tx, tz, T0 * (1 + i * .15), s);
-    if (!best) best = a;
-    if ((a.ev === 'b0' || a.ev === 'b1') && Math.abs(a.ex) < .06 && Math.abs(a.ez) < .06) return a;
-    if ((a.ev === 'b0' || a.ev === 'b1') && (best.ev === 'net' || best.ev === 'fl')) best = a;
-  }
-  return best;
-}
-// a serve: the ball starts in the server's hand at x0 (on side `side`), must touch its own half first and then the other half near (tx, tz).
-// Tries a few tosses (how fast it is thrown up) and, for each, every sideways speed that keeps the pattern "own half, then the other half".
-function ttServe(x0, y0, z0, side, tx, tz) {
-  const mine = side === 0 ? 'b0' : 'b1', other = side === 0 ? 'b1' : 'b0', dirx = side === 0 ? 1 : -1;
-  let best = null;
-  for (const vy0 of [1.5, 1.2, 1.8, 2.1, .9, 2.4, .6, 2.7, .3, 3, 0, 3.3, -.5, 3.6, -1, -1.5, -2, -2.5, -3]) {   // a toss up, or a ball that is hit down onto the table
-    let pick = null;
-    for (let sp = 1; sp <= 7.2; sp += .15) {
-      const vz = (tz - z0) / 1.0, vx = dirx * sp;
-      const f1 = ttFly({ x: x0, y: y0, z: z0, vx, vy: vy0, vz, s: 0 }, 2.5); if (f1.ev !== mine) continue;
-      const f2 = ttFly(f1.b, 2.5); if (f2.ev !== other) continue;
-      const ex = tx - f2.b.x; if (!pick || Math.abs(ex) < Math.abs(pick.ex)) pick = { vx, vy: vy0, vz, ex, ez: tz - f2.b.z, ev: f2.ev, t: f1.t + f2.t };
-    }
-    if (!pick) continue;
-    let cur = { vx: pick.vx, vy: pick.vy, vz: pick.vz }, ok = pick;   // `ok` is always the last one that was really flown and passed
-    for (let it = 0; it < 6; it++) {   // the sideways aim (and little corrections of the speed too)
-      const f1 = ttFly({ x: x0, y: y0, z: z0, vx: cur.vx, vy: cur.vy, vz: cur.vz, s: 0 }, 2.5); if (f1.ev !== mine) break;
-      const f2 = ttFly(f1.b, 2.5); if (f2.ev !== other) break;
-      const ex = tx - f2.b.x, ez = tz - f2.b.z;
-      if (Math.hypot(ex, ez) <= Math.hypot(ok.ex, ok.ez) + 1e-9 || ok.vx !== cur.vx) ok = { vx: cur.vx, vy: cur.vy, vz: cur.vz, ex, ez, ev: f2.ev };
-      if (Math.abs(ex) < .02 && Math.abs(ez) < .02) break;
-      const t = Math.max(.3, f1.t + f2.t); cur = { vx: cur.vx + ex / t * .6, vy: cur.vy, vz: cur.vz + ez / t * .95 };
-    }
-    pick = ok;
-    if (!best || Math.hypot(pick.ex, pick.ez) < Math.hypot(best.ex, best.ez)) best = pick;
-    if (Math.hypot(best.ex, best.ez) < .04) break;
-  }
-  return best;
-}
-// where the ball will first touch the table (for the ring that shows you where to be): [x, z, seconds] or null
-function ttLand(b) {
-  const f = ttFly(b, 2, 1 / 90);
-  return f.ev === 'b0' || f.ev === 'b1' ? [f.b.x, f.b.z, f.t, f.ev === 'b0' ? 0 : 1] : null;
-}
 /* =====================================================================
    v16 — WORLDS part 1: the catalog of 200 worlds, the WORLDS page (search, genres, rows), the world page, joining and leaving, the network handlers
    and the bits every world shares (top bar, banner, kill feed, panels). The engines are in xw2 (simulators & tycoons), xw3 (obstacle courses),
@@ -18085,18 +17780,18 @@ const XW_HELP = {
   td: 'Pick a tower in the BUILD tab, then tap an empty square beside the path. Tap a tower on the map to upgrade or sell it. Press START WAVE when you are ready: ⏩ makes the game faster and AUTO starts every wave for you. Keys: <b>1–6</b> pick a tower, <b>Space</b> starts a wave. Your game is saved after every wave. Do not let the invaders reach the castle!'
 };
 const XWS = { room: null, snap: null, you: -1, w: '', k: '', eng: null, info: { c: {}, n: 0 }, inited: false, wait: 0, q: '', gen: 'all', shown: 36, rs: [], board: null, boardW: '', sound: true, last: 0 };
-const XWST = (() => { const g = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || ''); } catch (_) { return d; } }; const s = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* fine */ } }; return { fav: () => g('eu_xw_fav', []), recent: () => g('eu_xw_recent', []), toggleFav(id) { const a = g('eu_xw_fav', []), i = a.indexOf(id); if (i < 0) a.push(id); else a.splice(i, 1); s('eu_xw_fav', a); return i < 0; }, push(id) { if (!XWCAT.list.some(w => w.id === id)) return; let a = g('eu_xw_recent', []).filter(x => x !== id); a.unshift(id); s('eu_xw_recent', a.slice(0, 16)); } }; })();
+const XWST = (() => { const g = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || ''); } catch (_) { return d; } }; const s = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* fine */ } }; return { fav: () => g('eu_xw_fav', []), recent: () => g('eu_xw_recent', []), toggleFav(id) { const a = g('eu_xw_fav', []), i = a.indexOf(id); if (i < 0) a.push(id); else a.splice(i, 1); s('eu_xw_fav', a); return i < 0; }, push(id) { let a = g('eu_xw_recent', []).filter(x => x !== id); a.unshift(id); s('eu_xw_recent', a.slice(0, 16)); } }; })();
 const XWE = {};   // the engines: { start(room), room(m), snap(m), roster(m), ev(m), tp(m), res(m), stop(), resize() }
 S.inXw = false;
 
 /* ---------- joining and leaving ---------- */
 const XW = {
-  join(w, mode, code, o) {   // o: the options of a sports match (singles or doubles, how many games, how good the bots are)
+  join(w, mode, code) {
     if (!S.me || S.inXw) return;
     if (w && !XWCAT.by[w]) return;
     if (!XW.enter()) return;
     XWS.w = w || ''; XWS.wait = Date.now();
-    Net.send({ t: 'xwjoin', w: w || '', mode: mode || 'quick', code: code ? String(code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) : '', o: o || undefined });
+    Net.send({ t: 'xwjoin', w: w || '', mode: mode || 'quick', code: code ? String(code).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) : '' });
     if (w) XWST.push(w);
     setTimeout(() => { if (S.inXw && !XWS.inited && Date.now() - XWS.wait > 5500) { UI.toast('Could not reach that world right now. Try again in a moment.', 'bad'); XW.exit(true); } }, 6000);
   },
@@ -18127,7 +17822,7 @@ const XW = {
 };
 Net.on('xwdeny', m => {
   if (!S.inXw) return;
-  UI.toast(m.why === 'none' ? 'No room has that code. Ask your friend for the 4 letters.' : m.why === 'full' ? 'That room is full. Try another one!' : m.why === 'started' ? 'That match has already started. Try QUICK MATCH, or make a room of your own.' : 'That world is not available.', 'bad');
+  UI.toast(m.why === 'none' ? 'No room has that code. Ask your friend for the 4 letters.' : m.why === 'full' ? 'That room is full. Try another one!' : 'That world is not available.', 'bad');
   XW.exit(true);
 });
 Net.on('xwleft', m => { if (!S.inXw) return; if (m && m.why) UI.toast(m.why); XW.exit(true); });
@@ -18147,7 +17842,7 @@ Net.on('xwev', m => { if (S.inXw && XWS.eng && XWS.eng.ev) XWS.eng.ev(m); });
 Net.on('xwtp', m => { if (S.inXw && XWS.eng && XWS.eng.tp) XWS.eng.tp(m); });
 Net.on('xwres', m => { if (S.inXw && XWS.eng && XWS.eng.res) XWS.eng.res(m); });
 Net.on('xwinfo', m => { XWS.info = m; if (!S.inXw && (S.tab === 'worlds' || S.tab === 'home')) xhPaintLive(); });
-Net.on('xwboard', m => { if (typeof xspBoard === 'function' && xspBoard(m)) return; XWS.board = m; XWS.boardW = m.w; xhPaintBoard(); });
+Net.on('xwboard', m => { XWS.board = m; XWS.boardW = m.w; xhPaintBoard(); });
 
 /* ---------- the screen every world shares ---------- */
 function xwOpenScreen() {
@@ -18306,7 +18001,7 @@ ahResultsHtml = function () {
   if (!n && !hub) return base;
   const tiles = (n ? found : xhDaily(8)).map(w => xhTile(w));
   const card = `<section class="hm-sec"><h3 class="rh">🌐 Worlds <small>${n ? n + ' found' : XWCAT.list.length + ' worlds to play'}</small><a data-a="xwfind">See all ›</a></h3><div class="rail">${tiles.join('')}</div></section>`;
-  return base.includes('class="hm-empty"') ? card : card + base;   // keep everything else that was found (the arcade games, the Shape Games card); only the empty "nothing found" box is replaced
+  return ahSearch(AH.q, AH.gen).length ? card + base : card;
 };
 AFTER.worlds = () => { Net.send({ t: 'xwlist' }); if (!XWS.timer) XWS.timer = setInterval(() => { if (!document.hidden && !S.inXw && S.me && (S.tab === 'worlds' || S.tab === 'home')) Net.send({ t: 'xwlist' }); }, 25000); };
 document.addEventListener('input', e => { if (e.target && e.target.id === 'xhq') { XWS.q = e.target.value; XWS.shown = 36; xhRender(true); } });
@@ -18658,7 +18353,7 @@ const XC = {
         else { XC.drag = true; XC.lx = e.clientX; XC.ly = e.clientY; try { cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } }
         if (XC.eng && XC.eng.mdown) XC.eng.mdown(e);
       });
-      cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; if (XC.eng && XC.eng.mmove) XC.eng.mmove(e); if (XC.locked) { XC.look(e.movementX * .0022, e.movementY * .0022); XC.lookT = performance.now(); } else if (XC.drag) { XC.look((e.clientX - XC.lx) * .0048, (e.clientY - XC.ly) * .0048); XC.lx = e.clientX; XC.ly = e.clientY; XC.lookT = performance.now(); } });
+      cv.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; if (XC.locked) { XC.look(e.movementX * .0022, e.movementY * .0022); XC.lookT = performance.now(); } else if (XC.drag) { XC.look((e.clientX - XC.lx) * .0048, (e.clientY - XC.ly) * .0048); XC.lx = e.clientX; XC.ly = e.clientY; XC.lookT = performance.now(); } });
       const mup = e => { XC.drag = false; if (XC.eng && XC.eng.mup) XC.eng.mup(e); };
       cv.addEventListener('pointerup', mup); cv.addEventListener('pointercancel', mup);
       cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -20371,532 +20066,4 @@ const XQ = (() => {
 })();
 XWE.td = XQ;
 for (const k of ['xqbuild', 'xqup', 'xqsell', 'xqtg', 'xqgo', 'xqspd', 'xqpause', 'xqauto', 'xqtab']) ACT[k] = (dd, el) => { if (S.inXw && XWS.eng === XQ) XQ.act[k](dd, el); };
-/* =====================================================================
-   v17 — SPORTS part 1: the SPORTS page (a tab, a slide and a row on the front screen), the options of a table tennis match, the code box and the board.
-   Five sports to play against bots, friends or whoever is online. Table tennis is new (its match screen is in sport2.js); soccer, penalty shootouts,
-   bowling and darts already existed: here they are put in one place, each with the ways to play other people.
-   ===================================================================== */
-const XSPCAT = (() => {
-  const L = [
-    { id: 'sp0', go: 'xw', em: '🏓', name: 'Table Tennis', h1: 205, h2: 272, tag: 'NEW · 3D', sh: 'Mouse paddle · spin · smash',
-      d: 'Real-time 3D table tennis with spin and smashes. Your mouse is the paddle: click to hit, Shift+click for top spin, right click to chop, Space to smash. Singles or doubles, one game or best of three.', kw: 'table tennis ping pong pingpong paddle bat racket tennis' },
-    { id: 'soc', go: 'soc', em: '⚽', name: 'Stadium Soccer', h1: 140, h2: 205, tag: '3D · 1v1 TO 4v4', sh: 'Real-time 3D 1v1 – 4v4',
-      d: 'Fast 3D soccer with power-ups, slide tackles, a roaring crowd and a live commentator. People are put on opposite teams, and bots fill every empty place.', kw: 'soccer football stadium goal kick team match' },
-    { id: 'pen', go: 'pen', em: '🥅', name: 'Penalty Shootout', h1: 18, h2: 52, tag: '3D · SHOOT AND DIVE', sh: 'Five kicks each, then sudden death',
-      d: 'Five kicks each, then sudden death. Take on a goalkeeper legend, or face another player: you shoot, they dive, then you swap.', kw: 'penalty penalties shootout keeper goalkeeper football soccer legend duel' },
-    { id: 'bw', go: 'arc', ar: 'bw', em: '🎳', name: 'Bowling', h1: 330, h2: 24, tag: 'ARCADE TABLE', sh: 'Strikes, spares and gutter balls',
-      d: 'Read the lane, pick your hook and speed. Strikes, spares and gutter balls — alone, with friends, or with whoever is at the alley.', kw: 'bowling alley strike spare pins lane' },
-    { id: 'dt', go: 'arc', ar: 'dt', em: '🎯', name: 'Darts', h1: 120, h2: 175, tag: 'ARCADE TABLE', sh: 'Count down and finish on a double',
-      d: 'Count down from 101, 201, 301 or 501 and finish on a double. Take turns against bots or your friends.', kw: 'darts dart bullseye 501 301 checkout board' }
-  ];
-  const by = {}; for (const s of L) by[s.id] = s;
-  return { list: L, by };
-})();
-// the table tennis room is a "world" for the room code, the leaderboard and the title bar, but it is not one of the 200 worlds (it is not in XWCAT.list)
-XWCAT.by.sp0 = { id: 'sp0', k: 'sp', n: 0, name: 'Table Tennis', em: '🏓', h1: 205, h2: 272, d: XSPCAT.by.sp0.d, kw: XSPCAT.by.sp0.kw };
-XW_HELP.sp = 'Move the mouse to move your paddle. <b>Click</b> to hit the ball when the yellow HIT! sign shows. <b>Shift+click</b> = top spin (faster, dips) · <b>right click</b> or <b>C</b> = chop (slow, low) · <b>Space</b> = smash (only on high balls) · <b>A D W S</b> aim your shot. On a phone: your left thumb moves the paddle and the buttons hit. In doubles you and your partner take turns. You win a game with 11 points and a lead of 2.';
-
-/* ---------- what you chose last time ---------- */
-const XSPO = {
-  get() { let o = {}; try { o = JSON.parse(localStorage.getItem('eu_sp_tt') || '{}') || {}; } catch (_) { o = {}; } return { d: o.d ? 1 : 0, g: o.g === 3 ? 3 : 1, l: o.l >= 1 && o.l <= 3 ? o.l | 0 : 2 }; },
-  set(o) { try { localStorage.setItem('eu_sp_tt', JSON.stringify(o)); } catch (_) { /* fine */ } }
-};
-const XSPS = { timer: 0 };
-const xspMe = () => (S.me && S.me.xw && S.me.xw.sp) || {};
-const xspPlaying = () => (XWS.info.c && XWS.info.c.sp0) || 0;
-function xspLive(s) {
-  if (s.id === 'sp0') return xspPlaying();
-  if (s.id === 'soc') return ((S.socInfo && S.socInfo.rooms) || []).reduce((n, r) => n + (r.n || 0), 0);
-  if (s.ar) { const M = ArcCat.build(), ty = M && M.by[s.ar]; return ty ? ArcCat.live(ty) : 0; }
-  return 0;
-}
-function xspSearch(q) {   // "sports" (or the start of it) lists them all; anything else has to match a name or a keyword
-  const t = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!t.length) return XSPCAT.list;
-  if (t.every(x => x.length >= 3 && 'sports'.startsWith(x))) return XSPCAT.list;
-  return XSPCAT.list.filter(s => t.every(x => s.name.toLowerCase().includes(x) || s.kw.includes(x)));
-}
-
-/* ---------- starting a game ---------- */
-function xspStart(id, mode, code) {
-  if (!S.me) return;
-  if (S.inXw && XWS.eng === XTT) return;
-  if (id === 'sp0') XW.join('sp0', mode || 'solo', code || '', mode === 'quick' ? { d: XSPO.get().d } : XSPO.get());
-}
-Object.assign(ACT, {
-  xspgo: d => xspStart(d.n || d.id || 'sp0', d.m || 'solo'),
-  xspcode: () => {
-    const v = (($('#xspCodeIn') || {}).value || '').toUpperCase().replace(/[^A-Z]/g, '');
-    if (v.length !== 4) return UI.toast('A room code has 4 letters.', 'bad');
-    if (!S.me || S.inXw) return;
-    Net.send({ t: 'spcode', code: v });          // the server knows whether it is a table tennis room or a penalty duel
-  },
-  xspopt: () => xspOptions(),
-  xspo: d => { const o = XSPO.get(); if (d.k === 'd') o.d = d.v === '1' ? 1 : 0; else if (d.k === 'g') o.g = d.v === '3' ? 3 : 1; else if (d.k === 'l') o.l = Math.max(1, Math.min(3, Number(d.v) || 2)); XSPO.set(o); xspOptions(true); },
-  xspoplay: () => { closeModals(); xspStart('sp0', 'solo'); },
-  xspofriends: () => { closeModals(); xspStart('sp0', 'new'); },
-  xsppick: () => xspLegends(),
-  xsppen: d => { closeModals(); ACT.pen(d); },
-  penduel: d => { if (!S.me) return; Net.send({ t: 'pen', a: 'duel', mode: d.m === 'new' ? 'new' : 'quick' }); },
-  ttboard: d => {
-    const w = d && d.w === 'pen' ? 'pen' : 'sp0';
-    modal(`<h3 class="disp">${w === 'pen' ? '⚔️ PENALTY DUEL BOARD' : '🏓 TABLE TENNIS BOARD'}</h3><div class="xm-board" id="spBoard"><div class="mut" style="padding:8px">Loading the leaderboard…</div></div><div class="row" style="margin-top:12px"><button class="btn" data-close>CLOSE</button></div>`, 'xsb');
-    Net.send({ t: 'xwtop', w });
-  }
-});
-Net.on('spcode', m => { if (m && m.k === 'sp0' && !S.inXw && !S.inSoc) xspStart('sp0', 'code', m.code); });
-function xspOptions(redraw) {
-  const o = XSPO.get(), seg = (k, items) => `<div class="sp-seg">${items.map(i => `<button class="${o[k] === i[0] ? 'on' : ''}" data-a="xspo" data-k="${k}" data-v="${i[0]}">${i[1]}</button>`).join('')}</div>`;
-  const html = `<h3 class="disp">🏓 TABLE TENNIS OPTIONS</h3><p class="mut" style="margin:0;font-size:13px">These are for matches against bots and for the rooms you make for friends. A quick match is always one game with normal bots, so everybody plays by the same rules.</p>
-    <div class="sp-opt"><label>PLAYERS</label>${seg('d', [[0, '1 against 1'], [1, '2 against 2 (doubles)']])}<label>GAMES</label>${seg('g', [[1, 'One game'], [3, 'Best of three']])}<label>BOTS</label>${seg('l', [[1, 'Easy'], [2, 'Normal'], [3, 'Hard']])}</div>
-    <p class="mut" style="font-size:12.5px;margin:6px 0 0">${o.d ? 'Doubles: you and your partner take turns hitting the ball.' : 'A game goes to 11 points with a lead of 2.'} Ratings only change in matches against other people.</p>
-    <div class="row wrap" style="margin-top:12px"><button class="btn lime" data-a="xspoplay">🤖 PLAY BOTS</button><button class="btn violet" data-a="xspofriends">👥 PLAY A FRIEND</button><button class="btn ghost" data-close>CLOSE</button></div>`;
-  const old = $('.xsopt');
-  if (redraw && old) { old.querySelector('.card').innerHTML = html; return; }
-  const m = modal(html, 'xsopt'); m.classList.add('xsopt');
-}
-function xspLegends() {
-  const D = S.D, me = S.me; if (!D || !D.LEGENDS) return;
-  modal(`<h3 class="disp">🥅 PENALTY SHOOTOUT</h3><p class="mut" style="margin:0 0 8px;font-size:13px">Pick a goalkeeper legend to face. Beat one to open the next.</p>
-    <div class="row wrap">${D.LEGENDS.map((L, i) => { const open = i === 0 || me.lg[D.LEGENDS[i - 1].id] || me.admin; return `<button class="btn sm ${open ? '' : 'off'}" style="--kit:${L.kit}" data-a="xsppen" data-i="${i}">${L.e} ${esc(L.n)}${me.lg[L.id] ? ' ✓' : ''}</button>`; }).join('')}</div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost" data-close>CLOSE</button></div>`, 'xsopt');
-}
-/* the board arrives as a "xwboard" message: sports boards go in the sports window, everything else on a world page */
-function xspBoard(m) {
-  if (!m || !(/^sp\d/.test(m.w || '') || m.w === 'pen')) return false;
-  const el = $('#spBoard'); if (!el) return true;
-  const medal = i => ['🥇', '🥈', '🥉'][i] || (i + 1) + '.', y = m.you || {};
-  const rows = (m.rows || []).map((r, i) => `<div class="xb-r ${S.me && String(r.n).toLowerCase() === S.me.name.toLowerCase() ? 'me' : ''}"><span class="rk">${medal(i)}</span><span class="n">${esc(r.n)}</span><b>⭐ ${r.s}</b></div>`).join('');
-  el.innerHTML = `<div class="xb-h">🏆 Best players <small class="mut">rating · it only changes in matches against people</small></div>${rows || '<div class="mut" style="padding:6px 2px">Nobody is on the board yet. Beat a friend in a match to get on it!</div>'}<div class="xb-you">${y.rank ? `You are <b>#${y.rank}</b> · ` : ''}your rating: ⭐ <b>${y.rating || 1000}</b>${y.wins ? ` · 🏆 ${y.wins} wins` : ''}</div>`;
-  return true;
-}
-
-/* ---------- the SPORTS page ---------- */
-TABS.splice(TABS.findIndex(t => t[0] === 'worlds') + 1, 0, ['sports', '🏅', 'SPORTS']);
-function xspHero() {
-  const q = xspMe(), n = xspPlaying(), rt = q.rt && q.rt.sp0 ? Math.round(q.rt.sp0) : 1000;
-  return `<div class="xh-hero"><div class="art" style="--h1:205;--h2:20"></div><span class="fl" style="left:6%;top:14%;font-size:92px">🏓</span><span class="fl" style="left:62%;top:8%;font-size:64px;animation-delay:-2s">⚽</span><span class="fl" style="left:78%;top:44%;font-size:72px;animation-delay:-4s">🎳</span><span class="fl" style="left:46%;top:52%;font-size:56px;animation-delay:-3s">🎯</span>
-    <div class="xh-txt"><span class="hm-tag">NEW · TABLE TENNIS</span><h2 class="hm-title">SPORTS</h2><p class="hm-sub">${XSPCAT.list.length} sports to play against bots, your friends or whoever is online: table tennis, soccer, penalty shootouts, bowling and darts.${n ? ` <b style="color:#8cff5a">${n} playing table tennis now</b>` : ''}</p>
-    <div class="hm-cta"><button class="btn xl" data-a="xspgo" data-n="sp0" data-m="solo">🏓 TABLE TENNIS</button><button class="btn xl lime" data-a="xspgo" data-n="sp0" data-m="quick">⚡ QUICK MATCH</button><span class="xh-me">⭐ Table tennis rating <b>${rt}</b>${q.c != null ? ` · 🪙 sports today <b>${fmt(q.c)}</b> / ${fmt(q.cap || 3000)}` : ''}</span></div></div></div>`;
-}
-function xspChips(s) {
-  const L = { sp0: ['🤖 vs bots', '👥 friends', '⚡ quick match', '2 v 2'], soc: ['🤖 bots fill in', '👥 friends', '⚡ quick match'], pen: ['🤖 vs legends', '⚡ quick duel', '👥 friends'], bw: ['🤖 vs bots', '👥 friends', '⚡ quick match'], dt: ['🤖 vs bots', '👥 friends', '⚡ quick match'] }[s.id] || [];
-  return `<div class="mt ch">${L.map(x => `<i>${x}</i>`).join('')}</div>`;
-}
-function xspButtons(s) {
-  switch (s.id) {
-    case 'sp0': return `<button class="btn lime" data-a="xspgo" data-n="sp0" data-m="solo">🤖 VS BOTS</button><button class="btn cyan" data-a="xspgo" data-n="sp0" data-m="quick">⚡ QUICK MATCH</button><button class="btn violet" data-a="xspgo" data-n="sp0" data-m="new">👥 FRIENDS</button><button class="btn ghost ic" data-a="xspopt" title="Options: doubles, best of 3, bot level" aria-label="Options">⚙</button><button class="btn ghost ic" data-a="ttboard" title="Leaderboard" aria-label="Leaderboard">🏆</button>`;
-    case 'soc': return `<button class="btn lime" data-a="sxquick" data-n="3">▶ PLAY 3 v 3</button><button class="btn cyan" data-a="sxquick" data-n="1">1 v 1</button><button class="btn violet" data-a="sxlobby">👥 FRIENDS…</button>`;
-    case 'pen': return `<button class="btn lime" data-a="xsppick">🤖 VS A LEGEND</button><button class="btn cyan" data-a="penduel" data-m="quick">⚡ DUEL A PLAYER</button><button class="btn violet" data-a="penduel" data-m="new">👥 FRIENDS</button><button class="btn ghost ic" data-a="ttboard" data-w="pen" title="Duel leaderboard" aria-label="Duel leaderboard">🏆</button>`;
-    default: return `<button class="btn lime" data-a="arpage" data-t="${s.ar}">▶ PLAY…</button>`;
-  }
-}
-function xspStat(s) {
-  const me = S.me || {}, q = xspMe();
-  if (s.id === 'sp0') { const t = (q.st && q.st.sp0) || {}; return t.p ? `<span>🏆 <b>${t.w || 0}</b> wins · <b>${t.l || 0}</b> losses</span><span>🔥 longest rally <b>${t.bs || 0}</b></span>` : '<span>Your first match is waiting.</span>'; }
-  if (s.id === 'soc') { const x = me.soc || {}; return `<span>🏅 <b>${x.mw || 0}</b>W <b>${x.md || 0}</b>D <b>${x.ml || 0}</b>L</span><span>⚽ <b>${x.mg || 0}</b> goals</span>`; }
-  if (s.id === 'pen' && S.D && S.D.LEGENDS && me.lg) { const n = S.D.LEGENDS.filter(L => me.lg[L.id]).length, t = (q.st && q.st.pen) || {}, r = q.rt && q.rt.pen ? Math.round(q.rt.pen) : 1000; return `<span>🧤 legends beaten <b>${n}</b> / ${S.D.LEGENDS.length}</span><span>⚔️ duels <b>${t.w || 0}</b>W <b>${t.l || 0}</b>L · ⭐ <b>${r}</b></span>`; }
-  return '';
-}
-function xspCard(s) {
-  const live = xspLive(s), st = xspStat(s);
-  return `<div class="sp-card" id="spc_${s.id}"><div class="art" style="--h1:${s.h1};--h2:${s.h2}"><span class="em">${s.em}</span>${s.id === 'sp0' ? '<span class="nw">NEW</span>' : ''}</div>
-    <div class="bd"><h3>${s.em} ${esc(s.name)}</h3><p>${esc(s.d)}</p>${xspChips(s)}${live || st ? `<div class="mt">${live ? `<span class="chip g">🟢 ${live} playing</span>` : ''}${st}</div>` : ''}<div class="bt">${xspButtons(s)}</div></div></div>`;
-}
-R.sports = () => `<div class="hm xh xs">${xspHero()}
-  <div class="sp-code">🔑 Got a room code from a friend? <input type="text" id="xspCodeIn" maxlength="4" placeholder="CODE" autocomplete="off"><button class="btn sm" data-a="xspcode">JOIN</button><span class="mut" style="font-size:12px">(table tennis or penalty duel; for soccer, press FRIENDS on the soccer card)</span></div>
-  <div class="sp-grid">${XSPCAT.list.map(xspCard).join('')}</div>
-  <div class="hm-note"><span>🏅 <b>${XSPCAT.list.length} sports</b>: every one can be played against bots, with friends, or against whoever is online.</span><span>🪙 Sports pay <b>play coins only</b>, with a daily limit. Ratings count only in matches against other people.</span></div></div>`;
-AFTER.sports = () => {
-  Net.send({ t: 'xwlist' }); Net.send({ t: 'soclist' }); Net.send({ t: 'arclist' });
-  if (!XSPS.timer) XSPS.timer = setInterval(() => { if (!document.hidden && !S.inXw && S.me && S.tab === 'sports' && Net.open) { Net.send({ t: 'xwlist' }); Net.send({ t: 'soclist' }); } }, 20000);
-};
-document.addEventListener('input', e => { if (e.target && e.target.id === 'xspCodeIn') e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
-document.addEventListener('keydown', e => { if (e.target && e.target.id === 'xspCodeIn' && e.key === 'Enter') ACT.xspcode(); });
-
-/* ---------- on the front screen: a tile row, search words ---------- */
-function xspTile(s) {
-  const live = xspLive(s);
-  return `<div class="tile" data-a="tab" data-tab="sports"><div class="art g-Arcade" style="--h1:${s.h1};--h2:${s.h2}"><span class="em2" style="left:8%;bottom:12%">🏅</span><span class="em">${s.em}</span><span class="tg"><b class="c">${esc(s.tag)}</b></span><span class="live ${live ? '' : 'hidden'}">${live}</span></div><div class="nm">${esc(s.name)}</div><div class="mt">${esc(s.sh)}</div></div>`;
-}
-function xspHomeRail() {
-  return `<section class="hm-sec"><h3 class="rh">🏅 Sports <small>${XSPCAT.list.length} sports · bots, friends or whoever is online</small><a data-a="tab" data-tab="sports">See all ›</a></h3><div class="rail">${XSPCAT.list.map(xspTile).join('')}</div></section>`;
-}
-const _xspRes = ahResultsHtml;
-ahResultsHtml = function () {
-  const base = _xspRes(); if (AH.gen !== 'all') return base;
-  const all = ahTok(AH.q), t = all.filter(w => w.length >= 3); if (!t.length) return base;
-  const found = xspSearch(all.join(' '));
-  if (!found.length) return base;
-  const card = `<section class="hm-sec"><h3 class="rh">🏅 Sports <small>${found.length === XSPCAT.list.length ? found.length + ' sports to play' : found.length + ' found'}</small><a data-a="tab" data-tab="sports">See all ›</a></h3><div class="rail">${found.map(xspTile).join('')}</div></section>`;
-  return base.includes('class="hm-empty"') ? card : card + base;
-};
-/* =====================================================================
-   v17 — SPORTS part 2: table tennis on the WORLDS screen (the 3D shell "XC" of xw3.js).
-   The server referees everything (xw_e_tt.js): the flight of the ball, who may hit it, every call, the score. This screen draws the hall, the table and
-   the people, follows the ball between two messages with the same physics (TT in xw0.js), and tells the server where your paddle is and when you swing.
-   Look: mouse = your paddle, click = hit, Shift+click = top spin, right click or C = chop, Space = smash, A D W S = aim. Phone: left thumb moves, buttons hit.
-   ===================================================================== */
-const XTT_FY = TT.FLOOR;   // the floor is 0.76 m under the table top
-const xttClamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const xttSm = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
-const XTT_TY = { d: 'DRIVE', t: 'TOP SPIN', c: 'CHOP', s: 'SMASH', sv: 'SERVE' };
-const XTT_WHY = { miss: 'the ball got past', out: 'OUT!', net: 'NET!', serve: 'SERVE FAULT', short: 'it bounced on their own side', time: 'too slow' };
-const XTT = {
-  m: null, o: { d: 0, g: 1, l: 2 }, you: -1, tm: 0, side: -1, ph: 'lobby', sc: [0, 0], gm: [0, 0], gn: 1, sv: -1, nx: -1, ct: 0, need: 1, st: null, dbl: false, P: null, list: null,
-  B: null, live: false, rest: false, trail: [], bnc: [0, 0], lat: .06, nextPg: 0, my: { z: 0, d: .4, tz: 0, td: .4, cd: 0 }, mouse: { x: 0, y: 0, on: false }, aimK: { x: 0, y: 0 },
-  CAM: { d: 5.9, pit: 41, tx: .6, ty: -.3, fl: 52, fp: 58, pm: 1.45 }, lastSend: 0, sentZ: 9, sentD: 9, lastJump: 0, cue: false, t: 0, lastRes: null, rmWho: new Set(), zc: 0, lobbyEnd: 0, tipT: 0, hudSig: '', cd: 0, last: null, rally: 0, srvCall: 0,
-  reset() {
-    const T = XTT; T.B = ttBall(0, .3, 0); T.live = false; T.rest = false; T.trail = []; T.bnc = [0, 0]; T.my = { z: 0, d: .4, tz: 0, td: .4, cd: 0 }; T.mouse = { x: 0, y: 0, on: false }; T.aimK = { x: 0, y: 0 };
-    T.lastSend = 0; T.sentZ = 9; T.sentD = 9; T.lastJump = XC.jumpAt || 0; T.cue = false; T.t = 0; T.lastRes = null; T.rmWho = new Set(); T.zc = 0; T.hudSig = ''; T.ph = 'lobby'; T.sc = [0, 0]; T.gm = [0, 0]; T.gn = 1;
-    T.sv = -1; T.nx = -1; T.ct = 0; T._ct = 0; T.last = null; T.rally = 0; T.tipT = 0; T.nextPg = 0; T.lobbyEnd = 0;
-  },
-  /* ----- the screen starts, the room changes, the server speaks ----- */
-  start(m) {
-    const T = XTT; if (!XC.mount(T, {})) return;
-    T.reset(); T.m = m; T.list = T.build();
-    XC.syncRoster(m.ros, m.you); T.P = XC.P;
-    T.hudBuild();
-    XC.btnBuild([['sw', 'HIT'], ['tp', 'TOP', 's'], ['ch', 'CHOP', 's'], ['sm', 'SMASH', 's']]);
-    T.room(m);
-    T.tip(XC.touch ? 'Left thumb moves your paddle. Tap HIT when the ball comes. TOP, CHOP and SMASH change the shot.' : 'Move the mouse to move your paddle. Click to hit. Shift+click = top spin · right click = chop · Space = smash · A D W S = aim.', 12000);
-  },
-  room(m) {
-    const T = XTT; T.m = m; T.o = m.o || T.o; T.need = Math.ceil((T.o.g || 1) / 2); T.st = m.st || T.st; T.dbl = !!T.o.d;
-    XC.syncRoster(m.ros, m.you); T.P = XC.P; T.you = m.you;
-    const me = m.ros.find(r => r.i === m.you); T.tm = me && me.tm >= 0 ? me.tm : 0; T.side = T.tm === 0 ? -1 : 1;
-    for (const p of XC.pl.values()) if (!p.pad) p.pad = { z: 0, d: .4, sz: 0, sd: .4, swT: 9, ty: 'd', hy: .12, cT: 0, cx: 0, cy: 0, cz: 0, bob: Math.random() * 6 };
-    const was = T.ph; T.ph = m.ph || T.ph;
-    if (m.sc) T.sc = m.sc.slice(); if (m.gm) T.gm = m.gm.slice(); if (m.gn) T.gn = m.gn;
-    if (m.ph === 'lobby') { T.lobbyEnd = performance.now() + (m.fu > 0 ? m.fu : m.fl || 0); T.lobbyPanel(m); }
-    else if (m.ph === 'play') { if (was !== 'play') { xwPanelClose(); T.rmWho = new Set(); T.lastRes = null; T.matchStart(); } }
-    else if (m.ph === 'over') T.overPanel();
-    T.hudSig = '';
-  },
-  matchStart() {
-    const T = XTT; T.live = false; T.rest = false; T.trail = []; T.bnc = [0, 0]; T.rally = 0; T.last = null;
-    xwBanner('MATCH START!', T.o.d ? 'doubles: take turns hitting with your partner' : 'first to 11 points wins the game', '#ffd23f', 1800); xwSfx('ttwhistle');
-  },
-  snap(m) {
-    if (m.k !== 'sp') return;
-    const T = XTT; if (!T.P) return;
-    if (m.e) for (const e of m.e) T.onEv(e);
-    T.ph = m.ph; T.sc = m.sc; T.gm = m.gm; T.gn = m.gn; T.sv = m.sv; T.nx = m.nx; T.ct = m.ct || 0;
-    for (let i = 0; i < m.ps.length; i++) {
-      const q = m.ps[i], p = XC.pl.get(i); if (!q || !p || !p.pad) continue; const pd = p.pad; pd.sz = q[0]; pd.sd = q[1];
-      if (i === T.you) { if (Math.abs(q[0] - T.my.z) > 1.3) { T.my.z = q[0]; T.my.tz = q[0]; } }
-      else if (q[2] && pd.swT > .5) { pd.swT = 0; }   // somebody else swings (their type comes with the event)
-    }
-    if (m.b) { if (m.ph === 'serve') { T.ballSet(m.b, 0); T.live = false; T.rest = false; } else T.ballSnap(m.b); }
-  },
-  ev(m) {   // messages that are not snapshots: somebody wants a rematch, the delay check, a forfeit
-    const T = XTT;
-    if (m.k === 'rm') { T.rmWho.add(m.i); if (T.ph === 'over') T.overPanel(); }
-    else if (m.k === 'pg') { const rtt = Math.max(0, Date.now() - (m.c || 0)) / 1000; if (rtt < 3) T.lat = xttClamp(T.lat * .6 + (rtt / 2 + .012) * .4, .015, .3); }
-    else if (m.k === 'ff') { xwFeed(`🏳️ <b>${esc(String(m.n || 'Your opponent').replace(/ 🤖$/, ''))}</b> left the match: you get <b>+${m.dr | 0}</b> rating points`, 'good'); Snd.sfx('win'); }
-  },
-  onEv(e) {
-    const T = XTT, mine = i => { const r = T.m && T.m.ros.find(q => q.i === i); return r ? r.tm === T.tm : false; }, pd = i => { const p = XC.pl.get(i); return p && p.pad; };
-    if (e.k === 'srv') {
-      T.ballSet(e.b, 0); T.live = false; T.rest = false; T.bnc = [0, 0]; T.trail = []; T.rally = 0; T.last = null;
-      if (e.i === T.you) { T.tip(XC.touch ? 'Your serve: tap HIT' : 'Your serve: click to hit the ball (A D W S aim it)', 4500); xwBanner('YOUR SERVE', '', '#7dffb0', 1000); }
-      else if (mine(e.i)) xwBanner('PARTNER SERVES', '', '#9ad8ff', 900);
-      else xwBanner('THEY SERVE', '', '#ffd0a0', 900);
-    } else if (e.k === 'hit') {
-      T.ballSet(e.b, T.lat); T.bnc = [0, 0]; T.trail = []; T.rally++; T.last = e.i;
-      const p = pd(e.i); if (p) { p.cT = .16; p.cx = e.b[0]; p.cy = e.b[1]; p.cz = e.b[2]; if (e.i !== T.you || p.swT > .4) { p.swT = Math.min(p.swT, .1); p.ty = e.ty === 'sv' ? 'd' : e.ty; } }
-      xwSfx(e.ty === 's' ? 'ttsmash' : 'tthit', e.ty === 'c' ? 0 : e.ty === 't' ? 2 : 1);
-      XC.spark(e.b[0], e.b[1], e.b[2], e.ty === 's' ? 12 : 5, e.ty === 's' ? [1, .6, .2] : [1, 1, .9], e.ty === 's' ? 4 : 2, .3);
-      if (e.ty === 's') { XC.shake = .6; xwFeed(`💥 <b>${esc(xwName(e.i).replace(/ 🤖$/, ''))}</b> smashes!`, ''); }
-      if (e.i === T.you && e.q != null && e.q > .93 && e.ty !== 'sv') T.flashTxt('PERFECT!');
-    } else if (e.k === 'sw') {
-      const p = pd(e.i); if (p && e.i !== T.you) { p.swT = 0; p.ty = e.ty; }
-    } else if (e.k === 'bnc') {
-      T.ballSet(e.b, T.lat); T.bnc[e.s]++; xwSfx('ttbounce', e.s + T.bnc[e.s]);
-      XC.ring(e.b[0], .008, e.b[2], .1, [1, 1, 1], .35);
-    } else if (e.k === 'net') {
-      T.ballSet(e.b, T.lat); xwSfx('ttnet'); XC.spark(e.b[0], e.b[1], e.b[2], 6, [.9, .9, 1], 1.5, .3);
-    } else if (e.k === 'pt') {
-      const won = e.w === T.tm; xwSfx(won ? 'ttpt' : 'ttlose');
-      if (T.rally >= 10) xwFeed(`🔥 <b>${T.rally}</b> hits in a row!`, '');
-      xwBanner(won ? 'POINT!' : 'POINT FOR THEM', XTT_WHY[e.why] || '', won ? '#7dffb0' : '#ff9a9a', 1500);
-      if (e.gw < 0) {   // the game goes on: is somebody one point from winning it?
-        const a = e.sc[T.tm], b = e.sc[1 - T.tm];
-        if (Math.max(a, b) >= TTM_TARGET - 1 && a !== b) T.tip(a > b ? 'GAME POINT for you!' : 'GAME POINT for them', 1800);
-      }
-    } else if (e.k === 'gm') {
-      xwSfx('ttwhistle'); const won = e.w === T.tm;
-      xwBanner(won ? 'GAME TO YOU!' : 'GAME TO THEM', `${e.sc[T.tm]} – ${e.sc[1 - T.tm]}` + (T.need > 1 ? `  ·  games ${e.gm[T.tm]}–${e.gm[1 - T.tm]}` : ''), won ? '#ffd23f' : '#ff9a9a', 2400);
-    } else if (e.k === 'end') {
-      const won = e.w === T.tm; if (won) Snd.sfx('cheer'); else xwSfx('ttlose');
-    }
-  },
-  res(m) {
-    if (m.k !== 'sp') return; XTT.lastRes = m; if (XTT.ph === 'over') XTT.overPanel();
-  },
-  stop() { XC.unmount(); xwPanelClose(); const T = XTT; T.P = null; T.m = null; T.list = null; T.reset(); },
-  save() { /* nothing to save: the server keeps the records */ },
-  resize() { XC.resize(); },
-  hideTag() { return false; },
-  /* ----- the ball: follow it with the same physics as the server between two messages ----- */
-  ballSet(b, adv) {
-    const T = XTT, B = T.B; B.x = b[0]; B.y = b[1]; B.z = b[2]; B.vx = b[3]; B.vy = b[4]; B.vz = b[5]; B.s = b[6]; T.live = true; T.rest = false; if (adv > 0) T.advance(adv);
-  },
-  advance(sec) { const B = XTT.B; let r = sec; while (r > 1e-6) { const h = Math.min(TT.DT, r); if (ttStep(B, h) === 'fl') { XTT.floor(); break; } r -= h; } },
-  floor() { const T = XTT, B = T.B; B.vx = B.vy = B.vz = 0; B.s = 0; B.y = TT.FLOOR + TT.R; T.live = false; T.rest = true; },
-  ballSnap(b) {   // the server's ball, a moment later: keep ours if it agrees, otherwise take theirs
-    const T = XTT, B = T.B;
-    if (!T.live) { T.ballSet(b, T.lat); return; }
-    const c = { x: b[0], y: b[1], z: b[2], vx: b[3], vy: b[4], vz: b[5], s: b[6] }; let r = T.lat; while (r > 1e-6) { const h = Math.min(TT.DT, r); if (ttStep(c, h) === 'fl') break; r -= h; }
-    if (Math.hypot(c.x - B.x, c.y - B.y, c.z - B.z) > .3) { T.ballSet(b, T.lat); return; }
-    B.x += (c.x - B.x) * .3; B.y += (c.y - B.y) * .3; B.z += (c.z - B.z) * .3; B.vx = c.vx; B.vy = c.vy; B.vz = c.vz; B.s = c.s;
-  },
-  /* ----- every tick (60 a second) ----- */
-  sim(dt) {
-    const T = XTT, P = T.P; if (!P || !P.pad) return;
-    T.t += dt; T.inputs(dt);
-    const my = T.my, sp = 7.5 * dt;
-    my.z += xttClamp(my.tz - my.z, -sp, sp); my.d += xttClamp(my.td - my.d, -sp * .5, sp * .5); my.cd = Math.max(0, my.cd - dt);
-    if (XC.jumpAt && XC.jumpAt !== T.lastJump) { T.lastJump = XC.jumpAt; T.swing('s'); }
-    const hit = T.ph === 'rally' && T.nx >= 0;
-    for (const p of XC.pl.values()) {
-      const pd = p.pad; if (!pd) continue;
-      if (p.i === T.you) { pd.z = my.z; pd.d = my.d; } else { const k = 1 - Math.exp(-16 * dt); pd.z += (pd.sz - pd.z) * k; pd.d += (pd.sd - pd.d) * k; }
-      pd.swT += dt; pd.cT = Math.max(0, pd.cT - dt);
-      const want = hit && T.nx === p.i && T.live ? xttClamp(T.B.y - .03, -.25, .5) : .12;   // the paddle goes up and down with the ball it is waiting for
-      pd.hy += (want - pd.hy) * Math.min(1, 9 * dt);
-      const side = p.tm === 0 ? -1 : 1, me_ = p.i === T.you, bx = side * (TT.L + (me_ ? 1.3 : .78) + pd.d * .55), bz = xttClamp(pd.z * .75, -.95, .95) + (me_ ? (side < 0 ? 1 : -1) * .5 : 0);
-      if (!pd.init) { pd.init = true; p.x = bx; p.z = bz; }   // (a person who just arrived stands where they belong at once)
-      p.x += (bx - p.x) * Math.min(1, 12 * dt); p.z += (bz - p.z) * Math.min(1, 12 * dt); p.y = XTT_FY;
-    }
-    if (T.live) {
-      const B = T.B; let r = dt;
-      while (r > 1e-6) { const h = Math.min(TT.DT, r); const ev = ttStep(B, h); r -= h; if (ev === 'fl') { T.floor(); break; } }
-      if (T.live) { const tr = T.trail; tr.push([B.x, B.y, B.z]); if (tr.length > 9) tr.shift(); }
-    } else if (T.trail.length) T.trail.shift();
-    // the hit cue: the ball is coming to me and will be at my paddle in a moment
-    let cue = false;
-    if (T.live && hit && T.nx === T.you) {
-      const B = T.B, side = T.side, px = side * (TT.L + .2 + my.d * .9), tt = (px - B.x) / (B.vx || 1e-6);
-      if (B.vx * side > 0 && tt > 0 && tt < .34 && T.bnc[T.tm] >= 1) cue = true;
-    }
-    T.cue = cue && my.cd <= 0;
-  },
-  inputs(dt) {
-    const T = XTT, my = T.my, side = T.side, sd = side < 0 ? 1 : -1, G = XC.G, j = XC.joy;
-    if (j.id >= 0 || Math.abs(j.x) + Math.abs(j.y) > .02) { my.tz = xttClamp(my.tz + j.x * sd * 2.5 * dt, -1.15, 1.15); my.td = xttClamp(my.td + j.y * 1.5 * dt, 0, 1); T.mouse.on = false; }
-    else if (T.mouse.on && G && G.project) {   // the paddle goes where the mouse points: where is "left-right" and "near-far" on the screen?
-      const r = XC.cv.getBoundingClientRect(), mx = T.mouse.x - r.left, my_ = T.mouse.y - r.top, px = side * (TT.L + .2 + my.d * .9);
-      const p0 = G.project(px, .12, 0), p1 = G.project(px, .12, 1);
-      if (p0 && p1 && Math.abs(p1.x - p0.x) > 1) my.tz = xttClamp((mx - p0.x) / (p1.x - p0.x), -1.15, 1.15);
-      const q0 = G.project(side * (TT.L + .2), .12, my.tz), q1 = G.project(side * (TT.L + 1.1), .12, my.tz);
-      if (q0 && q1 && Math.abs(q1.y - q0.y) > 1) my.td = xttClamp((my_ - q0.y) / (q1.y - q0.y), 0, 1);
-    }
-    const k = XC.keys; T.aimK.x = (k.r ? 1 : 0) - (k.l ? 1 : 0); T.aimK.y = (k.f ? 1 : 0) - (k.b ? 1 : 0);
-  },
-  mmove(e) { const T = XTT; T.mouse.x = e.clientX; T.mouse.y = e.clientY; T.mouse.on = true; },
-  mdown(e) { const T = XTT; T.mouse.x = e.clientX; T.mouse.y = e.clientY; if (e.pointerType !== 'touch') T.mouse.on = true; T.swing(e.button === 2 ? 'c' : (XC.keys.s || e.shiftKey) ? 't' : 'd'); },
-  tap() { XTT.swing('d'); },
-  key(e) { if (e.repeat) return; if (e.code === 'KeyC') XTT.swing('c'); else if (e.code === 'KeyT') XTT.swing('t'); else if (e.code === 'KeyE') XTT.swing('s'); },
-  btn(n, down) { if (!down) return; const T = XTT; T.swing(n === 'tp' ? 't' : n === 'ch' ? 'c' : n === 'sm' ? 's' : 'd'); },
-  swing(ty) {
-    const T = XTT, my = T.my, P = T.P; if (!P || !P.pad) return;
-    if ((T.ph !== 'serve' && T.ph !== 'rally') || my.cd > 0 || (T.ph === 'serve' && T.sv !== T.you)) return;
-    const sd = T.side < 0 ? 1 : -1, j = XC.joy; let ax = T.aimK.x * sd, ad = T.aimK.y * .9;
-    if (XC.touch && (j.id >= 0 || Math.abs(j.x) > .25)) ax = xttClamp(j.x * 1.4, -1, 1) * sd;
-    my.cd = .61; P.pad.swT = 0; P.pad.ty = T.ph === 'serve' ? 'd' : ty; T.tipT = 0;
-    Net.send({ t: 'xwsp', a: 'sw', ax: Math.round(ax * 100) / 100, ad: Math.round(ad * 100) / 100, ty });
-  },
-  net(now) {
-    const T = XTT; if (!T.P) return;
-    const my = T.my, moved = Math.abs(my.tz - T.sentZ) > .008 || Math.abs(my.td - T.sentD) > .01;
-    if (now - T.lastSend >= (moved ? 40 : 450)) { T.lastSend = now; T.sentZ = my.tz; T.sentD = my.td; Net.send({ t: 'xwsp', a: 'pos', pz: Math.round(my.tz * 1000) / 1000, d: Math.round(my.td * 1000) / 1000, tc: XC.touch ? 1 : 0 }); }
-    if (now >= T.nextPg) { T.nextPg = now + 2500; Net.send({ t: 'xwsp', a: 'pg', c: Date.now() }); }
-  },
-  /* ----- the camera and the look of the hall ----- */
-  cam(dt) {
-    const T = XTT, side = T.side, asp = XC.W / Math.max(1, XC.H), pd = T.P && T.P.pad;
-    const want = T.live ? xttClamp(T.B.z * .2 + (pd ? pd.z * .25 : 0), -.5, .5) : (pd ? pd.z * .25 : 0);
-    T.zc += (want - T.zc) * Math.min(1, 3 * dt);
-    const C = T.CAM, d = C.d * xttClamp(1.2 / asp, 1, C.pm);
-    return { d, yaw: side < 0 ? -Math.PI / 2 : Math.PI / 2, pit: C.pit, tg: [-side * C.tx, C.ty, T.zc], fov: asp < 1 ? C.fp : C.fl };
-  },
-  look() {
-    const hsl = XC.G.X.hsl;
-    return { top: hsl(236, .5, .08), mid: hsl(228, .42, .15), hor: hsl(222, .38, .27), g0: hsl(222, .3, .16), g1: hsl(222, .28, .12), fogC: hsl(224, .35, .14), fog: .006, soft: 1, skyRealm: 13, sun: 0, sunC: [1, .95, .85],
-      light: [-.35, .9, .25], sky: hsl(224, .4, .55), gnd: hsl(215, .3, .35), key: hsl(215, .25, .98), rim: hsl(190, .9, .6), shadow: false };
-  },
-  /* ----- drawing ----- */
-  build() {   // the hall, the crowd, the table and the net: built once
-    const G = XC.G, X = G.X, hsl = X.hsl, FY = XTT_FY, rnd = xwRng(4711); X.begin(0, 0, 0, 0, 1); X.nosh(true); X.nol(true); const mk = X.mark();
-    X.T(0, FY - .05, 0).part('box', 30, .1, 20, hsl(222, .3, .13));                        // the floor of the hall
-    X.T(0, FY + .004, 0).part('box', 11, .02, 6.9, hsl(206, .62, .34));                      // the playing area
-    X.T(0, FY + .016, 0).part('box', 10.8, .012, 6.7, hsl(206, .6, .38));
-    for (const sz of [-1, 1]) X.T(0, FY + .022, sz * 3.4).part('box', 10.8, .01, .07, [1, 1, 1], null, 0, 8);
-    for (const sx of [-1, 1]) X.T(sx * 5.4, FY + .022, 0).part('box', .07, .01, 6.8, [1, 1, 1], null, 0, 8);
-    X.T(0, FY + .02, 0).part('box', 3.5, .008, 2.3, hsl(210, .5, .22));                      // a soft shadow under the table
-    for (const sx of [-1, 1]) {   // the walls of the hall at both ends, with colourful stripes and lights
-      X.T(sx * 9.4, 2.2, 0).part('box', .4, 6, 20, hsl(228, .38, .13));
-      for (let k = 0; k < 5; k++) X.T(sx * 9.15, .5 + k * .75, 0).part('box', .06, .22, 17 - k * 1.2, hsl((210 + k * 40) % 360, .8, .5), hsl((210 + k * 40) % 360, .8, .3), 0, 8);
-      for (let k = -3; k <= 3; k++) X.T(sx * 9.1, 3.6, k * 2.2).part('box', .1, .5, 1.1, hsl(48, .9, .8), hsl(48, .9, .6), 0, 8);
-    }
-    for (const sz of [-1, 1]) X.T(0, 2.2, sz * 8.6).part('box', 20, 6, .4, hsl(228, .38, .12));
-    for (const sz of [-1, 1]) {   // the low walls round the playing area
-      for (let k = 0; k < 6; k++) X.T(-4.5 + k * 1.8, FY + .36, sz * 3.55).part('box', 1.76, .72, .1, hsl((k * 55 + (sz > 0 ? 20 : 0)) % 360, .72, .42));
-    }
-    for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) X.T(sx * 5.6, FY + .36, -2.55 + k * 1.7).part('box', .1, .72, 1.66, hsl((k * 70 + 30) % 360, .72, .42));
-    for (const sz of [-1, 1]) for (let r = 0; r < 3; r++) {   // the crowd on the stands along both long sides
-      X.T(0, FY + .3 + r * .45, sz * (5.2 + r * .9)).part('box', 17, .6, .85, hsl(222, .25, .2 + r * .02));
-      for (let i = 0; i < 17; i++) {
-        const x = -8 + i * 1 + (rnd() - .5) * .3, h = (rnd() * 360) | 0, up = FY + .6 + r * .45, sk = XC.SKIN[(rnd() * 5) | 0];
-        X.T(x, up + .3, sz * (5.2 + r * .9)).part('cube', .4, .5, .3, hsl(h, .65, .5));
-        X.T(x, up + .7, sz * (5.2 + r * .9)).part('sph', .3, .3, .3, sk);
-        if (rnd() < .3) X.T(x + .25, up + .6, sz * (5.2 + r * .9) - sz * .05).part('cube', .1, .38, .1, sk);
-      }
-    }
-    // the table: top, white lines, legs, net
-    const blue = hsl(214, .75, .3);
-    X.T(0, -.02, 0).part('box', TT.L * 2, .04, TT.W * 2, blue, null, 0, 0);
-    for (const sz of [-1, 1]) X.T(0, .002, sz * (TT.W - .012)).part('box', TT.L * 2 - .02, .004, .022, [1, 1, 1], null, 0, 8);
-    for (const sx of [-1, 1]) X.T(sx * (TT.L - .012), .002, 0).part('box', .022, .004, TT.W * 2 - .02, [1, 1, 1], null, 0, 8);
-    X.T(0, .002, 0).part('box', TT.L * 2 - .02, .004, .008, [1, 1, 1], null, 0, 8);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) X.T(sx * (TT.L - .22), (FY - .04) / 2, sz * (TT.W - .1)).part('box', .07, -.04 - FY, .07, hsl(215, .12, .22));   // the legs go from the floor up to the underside of the top
-    for (const sx of [-1, 1]) X.T(sx * (TT.L - .22), -.1, 0).part('box', .05, .05, TT.W * 2 - .2, hsl(215, .12, .2));
-    X.T(0, -.1, 0).part('box', TT.L * 2 - .44, .05, .05, hsl(215, .12, .2));
-    const NW = (TT.W + .15) * 2;
-    X.T(0, TT.NH / 2, 0).part('box', .012, TT.NH, NW, hsl(210, .12, .86), hsl(210, .12, .2), 0, 8);
-    for (let k = 0; k <= 22; k++) X.T(0, TT.NH / 2, -NW / 2 + (k / 22) * NW).part('box', .016, TT.NH - .004, .006, hsl(215, .2, .3), null, 0, 8);
-    for (let k = 1; k < 4; k++) X.T(0, k * TT.NH / 4, 0).part('box', .016, .005, NW - .02, hsl(215, .2, .35), null, 0, 8);
-    X.T(0, TT.NH - .004, 0).part('box', .02, .018, NW, [1, 1, 1], [.4, .4, .4], 0, 8);
-    for (const sz of [-1, 1]) X.T(0, TT.NH / 2 - .005, sz * (NW / 2 + .012)).part('box', .05, TT.NH + .035, .03, hsl(215, .1, .15));
-    X.nol(false); X.nosh(false);
-    return X.take(mk);
-  },
-  draw(X, t, dt) {
-    const T = XTT; if (!T.list || !T.P) return;
-    X.add(T.list);
-    const hsl = X.hsl;
-    // the ball, its trail and its shadow
-    const B = T.B;
-    if (T.live || T.rest || T.ph === 'serve') {
-      const bs = XC.W < 700 ? 1.35 : 1;
-      for (let i = 0; i < T.trail.length - 1; i++) { const q = T.trail[i], s = .028 + i * .008; X.T(q[0], q[1], q[2]).part('sph', s, s, s, [1, .92, .7], [.8, .55, .25], 0, 12); }
-      X.T(B.x, B.y + .004, B.z).part('sph', .1 * bs, .1 * bs, .1 * bs, [1, .97, .9], [.45, .4, .3], 0, 4);
-      const onT = Math.abs(B.x) < TT.L && Math.abs(B.z) < TT.W, gy = onT ? .006 : XTT_FY + .03;
-      if (B.y > (onT ? -.02 : XTT_FY)) { X.begin(B.x, gy, B.z, 0, 1); X.blob(.05 + Math.max(0, B.y - (onT ? 0 : XTT_FY)) * .02, onT ? .45 : .35); }
-      X.begin(0, 0, 0, 0, 1);
-    }
-    // the landing spot of the ball that is coming at me
-    const me = T.P.pad;
-    if (T.live && T.ph === 'rally' && T.nx === T.you && T.bnc[T.tm] === 0) {
-      const l = ttLand(B);
-      if (l && l[3] === T.tm) { const pulse = .5 + .5 * Math.sin(t * 12); X.T(l[0], .008, l[1]).part('cyl', .2, .004, .2, [1, .9, .2], null, 0, 0); X.T(l[0], .009, l[1]).part('cyl', .13 - pulse * .02, .004, .13 - pulse * .02, hsl(214, .75, .3), null, 0, 0); }
-    }
-    // where my shot will land
-    if ((T.ph === 'serve' && T.sv === T.you) || (T.ph === 'rally' && T.nx === T.you)) {
-      const sd = T.side < 0 ? 1 : -1, ax = T.aimK.x * sd, ad = T.aimK.y * .9, tz = xttClamp(ax * .62, -.7, .7), ta = T.ph === 'serve' ? .55 + .57 * ((ad + 1) / 2) : .45 + .75 * ((ad + 1) / 2);
-      X.T(-T.side * ta, .01, tz).part('cyl', .12, .004, .12, [.3, 1, .6], null, 0, 0);
-    }
-    for (const p of XC.pl.values()) { if (p.pad) T.drawPlayer(X, p, t); }
-  },
-  drawPlayer(X, p, t) {
-    const T = XTT, pd = p.pad, hsl = X.hsl, tm = p.tm < 0 ? 0 : p.tm, side = tm === 0 ? -1 : 1, f = -side, ry = side < 0 ? Math.PI / 2 : -Math.PI / 2, SC = .98;
-    const col = tm === 0 ? hsl(205, .8, .5) : hsl(352, .8, .5), dark = tm === 0 ? hsl(210, .7, .3) : hsl(350, .7, .32), sk = XC.SKIN[p.skin % 5], hair = hsl((p.hue + 140) % 360, .5, .25);
-    // the paddle: where it is, how it swings
-    const u = xttClamp(pd.swT / .27, 0, 1), arc = Math.sin(Math.PI * u), ty = pd.ty;
-    let px = side * (TT.L + .2 + pd.d * .9), py = pd.hy, pz = pd.z, tl = 0;
-    if (u < 1) {
-      const A = ty === 's' ? .5 : ty === 't' ? .4 : ty === 'c' ? .32 : .36;
-      px += f * A * arc; py += ty === 't' ? -.16 + .42 * u : ty === 'c' ? .2 - .4 * u : ty === 's' ? .5 * Math.sin(Math.PI * Math.min(1, u * 1.6)) * (1 - u) * 2 - .1 * u : .06 * arc;
-      tl = (ty === 't' ? -.5 + .5 * u : ty === 'c' ? .55 - .4 * u : ty === 's' ? -.2 : -.15) * arc * 1.2;
-    }
-    if (pd.cT > 0) { const w = xttSm(pd.cT / .16); px += (pd.cx - px) * w * .8; py += (pd.cy - py) * w * .85; pz += (pd.cz - pz) * w * .8; }   // the paddle reaches the ball it hits
-    // the body: stands behind the paddle and follows it sideways
-    const lean = u < 1 ? arc * .1 : 0, bx = p.x + f * lean, bz = p.z, by = XTT_FY + Math.sin(t * 2.4 + pd.bob) * .006;
-    X.begin(bx, by, bz, ry, SC); X.blob(.6, .5);
-    const cue = p.i === T.you && T.cue, rc = (cue && ((t * 10) | 0) % 2) ? hsl(50, 1, .55) : null;
-    X.push(); X.T(-.16, .78, 0); X.RX(.05); X.T(0, -.39, 0).part('cube', .28, .78, .3, dark); X.pop();
-    X.push(); X.T(.16, .78, 0); X.RX(-.05); X.T(0, -.39, 0).part('cube', .28, .78, .3, dark); X.pop();
-    X.T(0, 1.1, 0).part('cube', .78, .66, .44, col);
-    X.T(0, 1.16, .225).part('box', .5, .08, .02, [1, 1, 1], [.2, .2, .2]);
-    X.push(); X.T(.5, 1.36, 0); X.RX(.35 + Math.sin(t * 2 + pd.bob) * .05); X.T(0, -.3, 0).part('cube', .2, .6, .22, col); X.T(0, -.66, 0).part('sph', .22, .22, .22, sk); X.pop();
-    // the right arm reaches the paddle (the hand in the body's own coordinates)
-    const cs = Math.cos(ry), sn = Math.sin(ry), hx = px - bx, hz = pz - bz, hy = py - .1 - by, lx = (cs * hx - sn * hz) / SC, lz = (sn * hx + cs * hz) / SC, ly = hy / SC;
-    const sh = [-.5, 1.36, 0], dx = lx - sh[0], dy = ly - sh[1], dz = lz - sh[2], L = Math.hypot(dx, dy, dz) || .01;
-    X.push(); X.T(sh[0], sh[1], sh[2]); X.RY(Math.atan2(dx, dz)); X.RX(-Math.atan2(dy, Math.hypot(dx, dz)));
-    X.T(0, 0, L / 2).part('cube', .2, .2, L, col); X.T(0, 0, L).part('sph', .22, .22, .22, sk); X.pop();
-    X.T(0, 1.74, 0).part('sph', .58, .58, .58, sk);
-    X.T(-.11, 1.72, .26).part('sph', .09, .12, .07, [.06, .06, .12]); X.T(.11, 1.72, .26).part('sph', .09, .12, .07, [.06, .06, .12]);
-    X.T(0, 1.8, -.03).part('dome', .66, .62, .66, hair);
-    // the paddle itself, in the world
-    X.begin(px, py, pz, 0, 1);
-    X.push(); X.RZ(tl * f);
-    X.T(0, -.17, 0).part('box', .04, .13, .034, hsl(30, .45, .45));
-    X.push(); X.RZ(Math.PI / 2);
-    X.T(0, 0, 0).part('cyl', .27, .03, .27, hsl(34, .5, .6));
-    X.T(0, -f * .017, 0).part('cyl', .262, .008, .262, rc || [.9, .14, .16]);
-    X.T(0, f * .017, 0).part('cyl', .262, .008, .262, [.1, .1, .12]);
-    X.pop(); X.pop();
-    X.begin(0, 0, 0, 0, 1);
-  },
-  /* ----- the little screen on top ----- */
-  hudBuild() {
-    $('#xcHud').innerHTML = `<div class="tt-hud"><div class="tt-bd" id="ttBd"></div><div class="tt-flash" id="ttFlash"></div><div class="tt-cue" id="ttCue">HIT!</div><div class="tt-tip${XC.touch ? ' tch' : ''}" id="ttTip"></div></div>`;
-  },
-  tip(txt, ms) { const T = XTT, el = $('#ttTip'); if (!el) return; T.tipT = ms > 0 ? performance.now() + ms : 0; el.textContent = txt || ''; el.classList.toggle('on', !!txt); },
-  flashTxt(txt) { const el = $('#ttFlash'); if (!el) return; el.textContent = txt; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); },
-  names(tm) { const m = XTT.m; if (!m) return ''; return m.ros.filter(r => r.tm === tm).map(r => esc(r.n.replace(/ 🤖$/, '')) + (r.bot ? ' 🤖' : '')).join(' & '); },
-  hud(dt) {
-    const T = XTT, m = T.m; if (!m) return;
-    const now = performance.now();
-    if (T.tipT && now > T.tipT) T.tip('', 0);
-    const cue = $('#ttCue'); if (cue) cue.classList.toggle('on', !!T.cue);
-    const sig = [T.ph, T.sc.join(), T.gm.join(), T.gn, T.sv, T.tm, T.need, m.ros.map(r => r.i + r.n + r.tm).join()].join('|');
-    if (sig !== T.hudSig) {
-      T.hudSig = sig; const bd = $('#ttBd'); if (!bd) return;
-      const a = T.tm, b = 1 - T.tm, dots = tm => { let s = ''; if (T.need > 1) for (let i = 0; i < T.need; i++) s += i < T.gm[tm] ? '●' : '○'; return s; };
-      const srvTm = (m.ros.find(r => r.i === T.sv) || {}).tm;
-      bd.innerHTML = `<div class="tt-t t${a} me"><div class="n">${T.names(a)}</div><div class="g">${dots(a)}</div></div><div class="s">${srvTm === a && T.sv >= 0 ? '<i>🏓</i>' : ''}${T.sc[a]}</div>
-        <div class="tt-m"><small>GAME ${T.gn}${T.need > 1 ? ' of ' + T.o.g : ''}</small><span>${T.ph === 'count' ? 'GET READY' : T.ph === 'over' ? 'FINISHED' : T.ph === 'lobby' ? 'WAITING' : ''}</span></div>
-        <div class="s">${T.sc[b]}${srvTm === b && T.sv >= 0 ? '<i>🏓</i>' : ''}</div><div class="tt-t t${b}"><div class="n">${T.names(b)}</div><div class="g">${dots(b)}</div></div>`;
-      bd.classList.toggle('hide', T.ph === 'lobby');
-    }
-    const w = $('#ttWait'); if (w && T.lobbyEnd) { const s = Math.max(0, Math.ceil((T.lobbyEnd - now) / 1000)); const full = m.fu > 0; w.textContent = full ? `Starting in ${s}…` : `Bots join the empty seats in ${s} s (or the host can press START NOW)`; }
-    if (T.ph === 'count') { if (T.ct > 0 && T._ct !== T.ct) { T._ct = T.ct; T.flashTxt(String(T.ct)); } } else T._ct = 0;
-  },
-  /* ----- the panels: waiting for the others, and the result ----- */
-  optText(o) { o = o || {}; return `${o.d ? 'Doubles (2 against 2)' : 'Singles (1 against 1)'} · ${o.g === 3 ? 'best of 3 games' : '1 game'} · ${['', 'easy', 'normal', 'hard'][o.l || 2]} bots`; },
-  lobbyPanel(m) {
-    const T = XTT;
-    if (m.solo) { xwPanelClose(); xwBanner('GETTING READY…', T.optText(m.o), '#9ad8ff', 1600); return; }
-    const seats = []; for (let i = 0; i < m.mx; i++) { const r = m.ros.find(q => q.i === i); seats.push(r ? `<div class="tt-seat t${i % 2}"><span class="e">${r.bot ? '🤖' : '🧑'}</span><b>${esc(r.n.replace(/ 🤖$/, ''))}</b>${r.rt ? `<small>⭐ ${r.rt}</small>` : ''}</div>` : `<div class="tt-seat empty"><span class="e">⏳</span><b>waiting…</b></div>`); }
-    const host = m.host && S.me && m.host.toLowerCase() === String(S.me.name || '').toLowerCase();
-    xwPanel(`<h2 class="disp">🏓 TABLE TENNIS</h2><p>${T.optText(m.o)}</p><div class="tt-seats">${seats.join('')}</div>
-      ${m.priv ? `<div class="tt-code">Room code <b>${esc(m.code)}</b><button class="btn" data-a="ttcopy">COPY</button></div><p class="tt-small">Friends join with this code: SPORTS ▸ JOIN WITH A CODE.</p>` : '<p class="tt-small">Looking for another player…</p>'}
-      <div class="tt-wait" id="ttWait"></div>
-      <div class="row">${host || !m.priv ? '<button class="btn lime" data-a="ttgo">▶ START NOW</button>' : ''}<button class="btn" data-a="xwleave">LEAVE</button></div>`, 'top');
-  },
-  overPanel() {
-    const T = XTT, m = T.m, r = T.lastRes; if (!m) return;
-    const won = r ? !!r.win : (T.gm[T.tm] > T.gm[1 - T.tm]), hist = r && r.hist ? r.hist : [], ready = [...T.rmWho];
-    const humans = m.ros.filter(q => !q.bot), iAsked = T.rmWho.has(T.you), waiting = humans.filter(q => !T.rmWho.has(q.i)).map(q => esc(q.n));
-    const rows = [];
-    if (hist.length) rows.push(`<div><span>🏓 Games</span><span>${hist.map(h => `${h[T.tm]}–${h[1 - T.tm]}`).join('  ·  ')}</span></div>`);
-    if (r) {
-      rows.push(`<div><span>🪙 Play coins</span><span>${r.pay ? '+' + fmt(r.pay) : r.capped ? 'daily limit reached' : '—'}</span></div>`);
-      if (r.rated) rows.push(`<div><span>⭐ Rating</span><span>${r.r1} <b style="color:${r.dr >= 0 ? '#7dffb0' : '#ff9a9a'}">${r.dr >= 0 ? '+' : ''}${r.dr}</b></span></div>`);
-      else rows.push(`<div><span>⭐ Rating</span><span>only counts in matches against people</span></div>`);
-      rows.push(`<div><span>🔥 Longest rally</span><span>${r.best} hits</span></div>`);
-    }
-    xwPanel(`<div class="tt-fin"><div class="big">${won ? '🏆' : '🏓'}</div><h2 class="disp">${won ? 'YOU WIN!' : 'GOOD GAME!'}</h2><div class="tm">${T.gm[T.tm]} – ${T.gm[1 - T.tm]}</div><div class="rows">${rows.join('')}</div>
-      <div class="tt-small">${iAsked ? (waiting.length ? 'Waiting for ' + waiting.join(', ') + '…' : 'Starting…') : ready.length ? 'Your opponent wants a rematch!' : ''}</div>
-      <div class="btns"><button class="btn lime" data-a="ttrm"${iAsked ? ' disabled' : ''}>🔁 REMATCH</button><button class="btn cyan" data-a="ttboard">🏆 BOARD</button><button class="btn" data-a="xwleave">LEAVE</button></div></div>`, 'top');
-  }
-};
-const TTM_TARGET = 11;   // the screen only needs this for the "game point" hint; the server decides the real end
-XWE.sp = XTT;
-Object.assign(ACT, {
-  ttrm: () => { if (XTT.ph !== 'over') return; XTT.rmWho.add(XTT.you); Net.send({ t: 'xwsp', a: 'rm' }); Snd.sfx('ui'); XTT.overPanel(); },
-  ttgo: () => { Net.send({ t: 'xwstart' }); Snd.sfx('ui'); },
-  ttcopy: () => { const c = XTT.m && XTT.m.code; if (!c) return; try { navigator.clipboard.writeText(c).then(() => UI.toast('Code copied: ' + c), () => UI.toast('Code: ' + c)); } catch (_) { UI.toast('Code: ' + c); } }
-});
 </script></body></html>
