@@ -1,9 +1,10 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v16 — by Chris and Adam
+  EXPLODED UNIVERSE v18.4 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
-  Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved), PASSPORT_KEY (optional), NO_MIRROR=1
+  Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved) or DATA_DIR (a folder for it), PASSPORT_KEY (optional), NO_MIRROR=1
+  Hosting (Render and similar): put package.json next to this file (npm start = node server.js); the health check path is /health
 */
 const http = require('http');
 const fs = require('fs');
@@ -18,10 +19,13 @@ const ADMIN_CODE = String(process.env.ADMIN_CODE || DEFAULT_CODE);
 const DEFAULT_OWNER_CODE = '095321';   // the OWNER code: everything an admin has + the 120 owner-only pets + owner powers (ban anyone, nobody can take your pets)
 const OWNER_CODE = String(process.env.OWNER_CODE || DEFAULT_OWNER_CODE);
 const WIN_ENV = ['on', 'off', 'auto'].includes(String(process.env.WINTER || '').toLowerCase()) ? String(process.env.WINTER).toLowerCase() : 'auto';   // the winter event: auto = open every Dec 1 - Jan 6; an admin can force it on or off (winter on|off|auto)
-const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
+const XMAS_ENV = ['on', 'off', 'auto'].includes(String(process.env.XMAS || '').toLowerCase()) ? String(process.env.XMAS).toLowerCase() : 'auto';   // the Christmas event: auto = open all of December (the server clock) and over when January starts; an admin can force it on or off (christmas on|off|auto)
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(String(process.env.DATA_DIR)) : '';   // a folder for the save files (a hosting disk); DATA_FILE wins when both are set
+if (DATA_DIR) { try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (_) { /* the save report at start-up says if it cannot be written */ } }
+const DATA_FILE = process.env.DATA_FILE || (DATA_DIR ? path.join(DATA_DIR, 'data.json') : path.join(__dirname, 'data.json'));
 const BK_DIR = DATA_FILE + '.backups';   // one dated copy a day, next to the save file (the last 14 are kept)
 // a second copy in the home folder. Only when DATA_FILE is not set (tests and hosts that set it handle their own disk); NO_MIRROR=1 switches it off
-const MIRROR_FILE = (process.env.DATA_FILE || process.env.NO_MIRROR === '1') ? '' : (() => { try { return path.join(os.homedir(), '.exploded-universe', 'data.json'); } catch (_) { return ''; } })();
+const MIRROR_FILE = (process.env.DATA_FILE || process.env.DATA_DIR || process.env.NO_MIRROR === '1') ? '' : (() => { try { return path.join(os.homedir(), '.exploded-universe', 'data.json'); } catch (_) { return ''; } })();
 const HTML_FILE = fs.existsSync(path.join(__dirname, 'index.html'))
   ? path.join(__dirname, 'index.html')
   : path.join(process.cwd(), 'index.html');
@@ -248,6 +252,34 @@ for (const tier of TIERS) {
 if (WIN_PETS.length !== 64) throw new Error('the winter pet table should hold 64 pets, has ' + WIN_PETS.length);
 const WIN_BY_TIER = {};
 for (const t of TIERS) WIN_BY_TIER[t] = WIN_PETS.filter(p => p.tier === t);
+/* ---------- v18: CHRISTMAS — 40 limited Christmas pets (5 per rarity) ----------
+   Like the winter pets they live in their own table (PETS must stay at exactly 280). They hatch from the Christmas Egg while the Christmas event is open
+   (all of December; it is over when January starts) and an admin can hand them out. Everybody KEEPS their Christmas pets for good. 'Name|body|badge'. */
+const CHR_ROSTER = {
+  Common: ['Jingle Pup|🐶|🔔', 'Stocking Kitten|🐱|🧦', 'Tinsel Mouse|🐭|✨', 'Peppermint Duckling|🐤|🍬', 'Ribbon Hamster|🐹|🎀'],
+  Rare: ['Holly Fox|🦊|🌿', 'Sleigh Pony|🐎|🔔', 'Cocoa Owl|🦉|☕', 'Carol Songbird|🐦|🎺', 'Gingersnap Corgi|🐕|🍪'],
+  Epic: ['Mistletoe Fawn|🦌|🍃', 'Hot Chocolate Bear|🐻|☕', 'Toymaker Beaver|🦫|🔩', 'Treetop Dove|🕊️|⭐', 'Fireside Cat|🐈|🔥'],
+  Legendary: ['Ruby Nose Reindeer|🦌|🔴', 'North Pole Husky|🐺|🎅', 'Candy Cane Lion|🦁|🍭', 'Yule Log Dragon|🐲|🔥', 'Sugarplum Swan|🦢|💫'],
+  Mythic: ['Tinsel Phoenix|🦅|🔥', 'Gingerbread Gryphon|🦅|🍪', 'Evergreen Drake|🐉|🌿', 'Present Guardian Rhino|🦏|🎁', 'Bellmane Unicorn|🦄|🔔'],
+  Divine: ['Angel Lamb|🐑|😇', 'North Star Whale|🐋|⭐', 'Halo Elk|🦌|😇', 'Joyful Peacock|🦚|✨', 'Silent Night Owl|🦉|🌙'],
+  Secret: ['Nutcracker General|🤖|⚔️', 'Plum Pudding Phantom|👻|🍮', 'Wreath Hydra|🐍|🌿', 'Chimney Sweep Raccoon|🦝|💨', 'Present Mimic|🎁|✨'],
+  OG: ['Santa Saber Tiger|🐯|🎅', 'Noel Emperor Stag|🦌|👑', 'Yuletide Leviathan|🐋|👑', 'Christmas Star Dragon|🐉|⭐', 'Golden Present Griffin|🦅|🎁']
+};
+const CHR_PETS = [], CHR_MAP = Object.create(null);
+for (const tier of TIERS) {
+  const list = CHR_ROSTER[tier] || [], lo = WIN_POW[tier][0], hi = WIN_POW[tier][1];
+  list.forEach((sx, i) => {
+    const [n, b, g] = sx.split('|');
+    const id = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id] || CHR_MAP[id]) throw new Error('duplicate Christmas pet id ' + id);
+    const p = { id, n, e: b + g, b, g, tier, p: Math.round(lo * Math.pow(hi / lo, list.length > 1 ? i / (list.length - 1) : 0)), price: 0, cur: 'x', fan: 1, xm: 1, tr: FAN_TRAITS[(i * 3 + tier.length + 2) % 8], tv: 0.0144 * (TIERS.indexOf(tier) + 1) };
+    CHR_PETS.push(p); CHR_MAP[id] = p;
+  });
+}
+if (CHR_PETS.length !== 40) throw new Error('the Christmas pet table should hold 40 pets, has ' + CHR_PETS.length);
+const CHR_BY_TIER = {};
+for (const t of TIERS) CHR_BY_TIER[t] = CHR_PETS.filter(p => p.tier === t);
+
 
 /* ---------- v7 dynamic pets ----------
    Neon / Mega Neon pets and Fusing-Machine hybrids are NOT stored in PETS. They are derived from their id, so nothing has to be
@@ -279,7 +311,7 @@ function mkHybrid(a, b) {
 }
 function petById(id) {
   if (typeof id !== 'string' || id.length > 64) return null;
-  const hit = PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id];
+  const hit = PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id] || CHR_MAP[id];
   if (hit) return hit;
   let d = DYN.get(id);
   if (d) return d;
@@ -1027,7 +1059,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xl: { b: {}, r: {} } };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} } };
 
 /* ============================ v10: STEAL A PET — the numbers (pet values, the account data) ============================
    The world itself (bases, red carpet, stealing, admin abuse events) is further down in this file. This first block only holds what
@@ -1218,6 +1250,7 @@ try {
     DB.stlOpen = raw.stlOpen === true;
     if (raw.xl && typeof raw.xl === 'object') DB.xl = { b: raw.xl.b && typeof raw.xl.b === 'object' ? raw.xl.b : {}, r: raw.xl.r && typeof raw.xl.r === 'object' ? raw.xl.r : {} };   // v16: the WORLDS leaderboards
     if (raw.winter && typeof raw.winter === 'object' && raw.winter.set === true) DB.winter = { mode: ['on', 'off', 'auto'].includes(raw.winter.mode) ? raw.winter.mode : WIN_ENV, day: Math.max(0, Math.min(25, Math.floor(Number(raw.winter.day) || 0))), set: true };   // an admin's choice is kept across restarts; until an admin chooses, the WINTER env var decides
+    if (raw.xmas && typeof raw.xmas === 'object' && raw.xmas.set === true) DB.xmas = { mode: ['on', 'off', 'auto'].includes(raw.xmas.mode) ? raw.xmas.mode : XMAS_ENV, set: true };   // the Christmas switch an admin chose is kept across restarts
   }
 } catch (err) {
   console.warn('Starting with fresh data store:', err.message);
@@ -1438,6 +1471,7 @@ class Conn {
     // true only for a direct loopback connection (no proxy headers) — i.e. the machine running the server
     this.local = !req.headers['x-forwarded-for'] && !req.headers['x-real-ip'] && /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '');
     this.ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
+    this.ua = String(req.headers['user-agent'] || '').slice(0, 300);
     this.where = 'play';
     this.count = 0;
     this.cT = Date.now();
@@ -1528,10 +1562,10 @@ class Conn {
 
     try {
       if (!this.user) {
-        if (m.t === 'register' || m.t === 'login' || m.t === 'resume') H[m.t](this, m);
+        if (m.t === 'register' || m.t === 'login' || m.t === 'resume' || m.t === 'namecheck' || m.t === 'reset' || m.t === 'devlogin') H[m.t](this, m);
         return;
       }
-      if (Object.prototype.hasOwnProperty.call(H, m.t) && !['register', 'login', 'resume'].includes(m.t)) {
+      if (Object.prototype.hasOwnProperty.call(H, m.t) && !['register', 'login', 'resume', 'reset', 'devlogin'].includes(m.t)) {
         H[m.t](this, m);
       }
     } catch (err) {
@@ -1591,19 +1625,50 @@ function banned(k) {
 function eventList() { return activeEvents.map(e => ({ name: e.name, label: EVENTS[e.name].label, until: e.until })); }
 
 const TOK_TTL = 30 * 86400000, TOK_MAX = 10;
-function issueToken(k, reuse) {
-  const now = Date.now();
+function uaLabel(ua) {   // "Chrome on Windows", "Safari on iPhone" ... for the list of signed-in devices
+  ua = String(ua || '');
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox' : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : 'a device';
+  return br + ' on ' + os;
+}
+function issueToken(k, reuse, ua) {
+  const now = Date.now(), lab = uaLabel(ua);
   if (reuse) { // "stay signed in": the same token keeps working (and its 30 days start over), so a lost reply, a second tab or a reconnect can never use it up
     const rec = DB.tokens[sha(reuse)];
-    if (rec && rec.k === k) { if (now - (rec.exp - TOK_TTL) > 3600000) { rec.exp = now + TOK_TTL; saveSoon(); } return reuse; }
+    if (rec && rec.k === k) {
+      let dirty = false;
+      if (now - (rec.exp - TOK_TTL) > 3600000) { rec.exp = now + TOK_TTL; dirty = true; }
+      if (now - (rec.u || 0) > 600000 || rec.l !== lab) { rec.u = now; rec.l = lab; dirty = true; }
+      if (dirty) saveSoon();
+      return reuse;
+    }
   }
   const tok = crypto.randomBytes(24).toString('hex');
-  DB.tokens[sha(tok)] = { k, exp: now + TOK_TTL, t: now };
+  DB.tokens[sha(tok)] = { k, exp: now + TOK_TTL, t: now, u: now, l: lab };
   const mine = Object.keys(DB.tokens).filter(h => DB.tokens[h].k === k).sort((a, b) => (DB.tokens[a].t || 0) - (DB.tokens[b].t || 0));
   while (mine.length > TOK_MAX) delete DB.tokens[mine.shift()]; // at most 10 remembered devices per account
   saveSoon();
   return tok;
 }
+/* ---------- v18 login: a recovery code (forgot the password), a 6-digit sign-in code for another device, and the list of signed-in devices ---------- */
+const RC_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 31 characters: no 0 / O / 1 / I / L to mix up
+const rcNorm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+const rcShow = s => s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12);
+function rcNew(u) {   // makes a new recovery code for an account and keeps only a salted hash of it (like the password); returns the code to show ONCE
+  let code = ''; for (let i = 0; i < 12; i++) code += RC_ABC[crypto.randomInt(RC_ABC.length)];
+  const salt = crypto.randomBytes(16).toString('hex');
+  u.rc = { s: salt, h: hashPw(code, salt), t: Date.now() }; u.rcF = [];
+  return rcShow(code);
+}
+function rcOK(u, typed) {
+  const code = rcNorm(typed); if (code.length !== 12 || !u || !u.rc || !u.rc.h) return false;
+  const a = Buffer.from(hashPw(code, u.rc.s), 'hex'), b = Buffer.from(u.rc.h, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const devCodes = new Map();   // 6-digit code -> { k: account key, exp, bad }  (never saved to disk; lives 3 minutes)
+const devFail = new Map();    // account key -> times of wrong codes
+function devPrune() { const now = Date.now(); for (const [c0, e] of devCodes) if (e.exp < now) devCodes.delete(c0); for (const [k0, a] of devFail) { const f = a.filter(t => now - t < 180000); if (f.length) devFail.set(k0, f); else devFail.delete(k0); } }
+setInterval(devPrune, 30000).unref();
 function revokeTokens(k, keepTok) { // sign an account out everywhere (except the device that asked, when keepTok is given)
   const keepH = keepTok ? sha(String(keepTok)) : null;
   for (const h of Object.keys(DB.tokens)) if (DB.tokens[h].k === k && h !== keepH) delete DB.tokens[h];
@@ -1628,7 +1693,7 @@ function login(c, u, reuseTok) {
   online.set(k, c);
   u.lastSeen = Date.now();
   c.since = Date.now();
-  const tok = issueToken(k, reuseTok);
+  const tok = issueToken(k, reuseTok, c.ua); c.tokH = sha(tok);
   let arcBack = 0;   // v13: a casino stake that was still in escrow (the server restarted in the middle of a game) goes back to the player
   { const a0 = arcUser(u); if (a0.esc > 0) { arcBack = a0.esc; editUser(u, x => { x.coins += arcBack; arcUser(x).esc = 0; }); } }
   if (arcBack) setTimeout(() => { if (c.user === u) c.send({ t: 'toast', text: `🎰 Your casino stake of ${arcBack} coins was given back.` }); }, 1500);
@@ -1636,7 +1701,7 @@ function login(c, u, reuseTok) {
   c.send({
     t: 'welcome',
     me: profile(u),
-    PETS, OP: OWN_PETS, WP: WIN_PETS, W: winState(), ADV: ADV_PUB, WSHOP: WIN_SHOP, SIEGE: SIEGE_WAVES, SKILLS, QUESTS, TIERS, EGGS, MACH: MACH_PUB, RELICS: RELICS.map(r => ({ id: r.id, n: r.n, e: r.e, rar: r.rar, d: r.d })),
+    PETS, OP: OWN_PETS, WP: WIN_PETS, W: winState(), XP: CHR_PETS, X: xmasState(), ADV: ADV_PUB, WSHOP: WIN_SHOP, SIEGE: SIEGE_WAVES, SKILLS, QUESTS, TIERS, EGGS, MACH: MACH_PUB, RELICS: RELICS.map(r => ({ id: r.id, n: r.n, e: r.e, rar: r.rar, d: r.d })),
     ACH: ACH.map(a => ({ id: a.id, n: a.n, d: a.d, c: a.c, dr: a.dr })),
     REALMS, AVATARS, MUT, DIFF, BLESS: BLESSINGS.map(b => ({ id: b.id, n: b.n, e: b.e, d: b.d })),
     ATK: Object.fromEntries(Object.entries(ATK).map(([k2, v]) => [k2, { l: v.l, par: Boolean(v.par), tele: v.tele, sh: v.shape || null }])),
@@ -1653,6 +1718,7 @@ function login(c, u, reuseTok) {
     events: eventList(),
     daily: dailyInfo(),
     voice: [...voiceUsers],
+    rcT: u.rc && u.rc.t ? u.rc.t : 0,
     tok
   });
   c.send({ t: 'online', list: onlineList() });
@@ -1707,7 +1773,9 @@ const EGGS = {
   snow: { n: 'Snowball Egg', e: '⛄', cost: 700, cur: 'c', w: [38, 30, 18, 9, 3.5, 1, 0.45, 0.05], win: 1, d: 'Limited winter pets. Cheap, and a little bit of everything.' },
   ever: { n: 'Evergreen Egg', e: '🎄', cost: 90, cur: 'f', w: [0, 22, 34, 24, 13, 5, 1.8, 0.2], win: 1, d: 'Rare or better winter pets. Costs snowflakes.' },
   gift: { n: 'Gift Egg', e: '🎁', cost: 120, cur: 'd', w: [0, 0, 32, 32, 21, 10, 4.5, 0.5], win: 1, d: 'Epic or better winter pets. Costs drapkins.' },
-  aurora: { n: 'Aurora Egg', e: '🌠', cost: 600, cur: 'f', w: [0, 0, 0, 34, 32, 22, 10, 2], win: 1, d: 'Legendary or better winter pets, and the best chance at a winter OG.' }
+  aurora: { n: 'Aurora Egg', e: '🌠', cost: 600, cur: 'f', w: [0, 0, 0, 34, 32, 22, 10, 2], win: 1, d: 'Legendary or better winter pets, and the best chance at a winter OG.' },
+  // v18 Christmas egg: it hatches the 40 limited Christmas pets, and only while the Christmas event is open (you keep the pets for good)
+  xmas: { n: 'Christmas Egg', e: '🎄', cost: 1000, cur: 'c', w: [36, 29, 19, 10, 4, 1.4, 0.55, 0.05], xm: 1, d: 'Limited Christmas pets: 40 of them, from Jingle Pup to the OG Christmas Star Dragon. Only while Christmas is open, and you keep every pet for good.' }
 };
 for (const k in EGGS) { const s = EGGS[k].w.reduce((a, b) => a + b, 0); if (Math.abs(s - 100) > 1e-6) throw new Error('egg odds for ' + k + ' sum to ' + s); }
 
@@ -1720,7 +1788,7 @@ function rollEgg(kind) {
   let acc = 0, ti = -1, last = 0;
   for (let i = 0; i < TIERS.length; i++) { if (E.w[i] > 0) last = i; acc += E.w[i]; if (ti < 0 && r < acc && E.w[i] > 0) ti = i; }
   if (ti < 0) ti = last;
-  let pool = E.win ? WIN_BY_TIER[TIERS[ti]] : BY_TIER[TIERS[ti]];
+  let pool = E.xm ? CHR_BY_TIER[TIERS[ti]] : E.win ? WIN_BY_TIER[TIERS[ti]] : BY_TIER[TIERS[ti]];
   if (E.fan) pool = pool.filter(p => p.fan);
   if (E.grp) pool = pool.filter(p => p.grp === E.grp);
   const p = pick(pool.length ? pool : E.grp ? PETS.filter(q => q.grp === E.grp) : PETS);
@@ -1815,7 +1883,7 @@ function leaveAll(c) {
   if (c.wd) wdLeave(c, true);
   if (c.sq) sqLeave(c, true);
   if (c.xw) xwLeave(c, true);
-  if (c.pen) { c.pen = null; }
+  if (c.pen) { if (c.pen.pvp) pdLeave(c); c.pen = null; }
   if (c.soc) socLeave(c, true);
   if (c.arc) arcLeave(c, true);
   c.galPre = null;
@@ -3143,7 +3211,9 @@ function penDive(P, m) {
   return penKickDone(P.c, P);
 }
 function penHandler(c, m) {
+  if (m.a === 'duel') return pdEnter(c, m);          // v17: the penalty duel against another person (xw_g_pen.js)
   const P = c.pen;
+  if (P && P.pvp) return pdMsg(c, P, m);
   if (m.a === 'quit') { if (P) c.pen = null; return; }          // the player closed the shootout screen
   if (!P || P.over) return;
   if (P.phase === 'shoot' && m.a === 'shoot') return penShot(P, m);
@@ -3217,7 +3287,9 @@ const H = {
     const u = newUser(name, pw);
     if (reserved) { u.creator = true; ensureUser(u); }
     DB.users[key(name)] = u;
+    const rcv = /^Guest\d+$/.test(name) ? '' : rcNew(u);
     login(c, u);
+    if (rcv) c.send({ t: 'rcode', code: rcv, why: 'new' });
     saveNow(); // a new account is written to disk at once (not 1 second later), so stopping the server right after never loses it
   },
 
@@ -3228,7 +3300,7 @@ const H = {
     const pw = String(m.pass || '').slice(0, 64);
     if (!u) {
       ipFail(c.ip);
-      return c.send({ t: 'err', code: 'nouser', text: `There is no player called "${typed.slice(0, 16)}" on this server. Check the spelling, or tap NEW PLAYER to make it.` + (bootFresh && process.uptime() < 7 * 86400 ? ' This server started with an empty save file, so if you had an account here before it can be restored: tap RESTORE below.' : ''), fresh: bootFresh });
+      return c.send({ t: 'err', code: 'nouser', text: `No hero called "${typed.slice(0, 16)}" is on this server yet.` + (bootFresh && process.uptime() < 7 * 86400 ? ' This server just started with an empty save, so heroes made here before may be missing.' : ''), fresh: bootFresh });
     }
     if (!checkPw(u, pw)) {
       ipFail(c.ip);
@@ -3250,6 +3322,84 @@ const H = {
     if (bm) return c.send({ t: 'err', text: bm, silent: true });
     if (maintenance && !u.admin) return c.send({ t: 'err', text: 'The server is in maintenance. Try again in a moment.', keep: true });
     login(c, u, tok);
+  },
+
+  namecheck(c, m) {   // the "is this name free?" tick while typing a new name
+    const name = String((m && m.name) || '').trim(), now = Date.now();
+    if (now - (c.ncAt || 0) < 200) return; c.ncAt = now;
+    let ok = true, why = '';
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || name.startsWith('__')) { ok = false; why = 'Use 3-16 letters, numbers or _ (no spaces)'; }
+    else if (find(name)) { ok = false; why = 'That name is taken'; }
+    else if (key(name) === OWNER) { ok = false; why = 'That name is reserved'; }
+    c.send({ t: 'namecheck', name, ok, why });
+  },
+
+  reset(c, m) {   // forgot the password: the account name + the recovery code + a new password
+    if (ipBlocked(c.ip)) return c.send({ t: 'err', code: 'reset', text: 'Too many wrong tries. Wait a minute, then try again.' });
+    const typed = String((m && m.name) || '').trim(), pw = String((m && m.pass) || '').slice(0, 64), now = Date.now();
+    if (pw.length < 4) return c.send({ t: 'err', code: 'reset', text: 'The new password needs 4-64 characters.' });
+    const u = findLoose(typed), bad = 'That name and recovery code do not match. Check the letters (the code has 12, like K7QD-9XMA-W2FH).';
+    if (!u || !u.rc || !u.rc.h) { ipFail(c.ip); return c.send({ t: 'err', code: 'reset', text: bad + (u && !u.rc ? ' This account never made a recovery code.' : '') }); }
+    u.rcF = (u.rcF || []).filter(t => now - t < 900000);
+    if (u.rcF.length >= 5) return c.send({ t: 'err', code: 'reset', text: 'Too many wrong codes for this account. Wait 15 minutes, then try again.' });
+    if (!rcOK(u, m.rc)) { u.rcF.push(now); ipFail(c.ip); return c.send({ t: 'err', code: 'reset', text: bad }); }
+    const bm = banned(key(u.name)); if (bm) return c.send({ t: 'err', text: bm });
+    if (maintenance && !u.admin) return c.send({ t: 'err', text: 'Server is in maintenance. Try again later.' });
+    u.salt = crypto.randomBytes(16).toString('hex'); u.hash = hashPw(pw, u.salt);
+    revokeTokens(key(u.name));   // every device has to sign in again, except the one that just did this
+    const fresh = rcNew(u);      // a recovery code works once; here is the next one
+    login(c, u);
+    c.send({ t: 'rcode', code: fresh, why: 'reset' });
+    saveNow();
+  },
+
+  rcnew(c, m) {   // (signed in) make a new recovery code; the old one stops working
+    const u = c.user; if (!u || !m) return;
+    if (ipBlocked(c.ip)) return toast(c, 'Too many wrong tries. Wait a minute.', 'bad');
+    if (!checkPw(u, String(m.pass || '').slice(0, 64))) { ipFail(c.ip); return toast(c, 'That is not your password.', 'bad'); }
+    c.send({ t: 'rcode', code: rcNew(u), why: 'again' });
+    saveNow();
+  },
+
+  devcode(c) {    // (signed in) a 6-digit code that signs this account in on another device for the next 3 minutes
+    const u = c.user; if (!u) return;
+    const k = key(u.name), now = Date.now(); devPrune();
+    if (now - (c.dcAt || 0) < 3000) return; c.dcAt = now;
+    for (const [c0, e] of devCodes) if (e.k === k) devCodes.delete(c0);
+    let code; do { code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); } while (devCodes.has(code));
+    devCodes.set(code, { k, exp: now + 180000 });
+    c.send({ t: 'devcode', code, ttl: 180 });
+  },
+
+  devlogin(c, m) {   // on the new device: the account name + the 6-digit code from the other one
+    if (ipBlocked(c.ip)) return c.send({ t: 'err', code: 'devcode', text: 'Too many wrong tries. Wait a minute, then try again.' });
+    const u = findLoose(String((m && m.name) || '').trim()), code = String((m && m.code) || '').replace(/\D/g, '').slice(0, 6), now = Date.now(), e = code.length === 6 ? devCodes.get(code) : null;
+    const bad = 'That code did not work. Ask for a new one on the device that is already signed in (it lasts 3 minutes).';
+    if (!u || !e || e.k !== key(u.name) || e.exp < now) {
+      ipFail(c.ip);
+      if (u) { const k = key(u.name), a = (devFail.get(k) || []).filter(t => now - t < 180000); a.push(now); devFail.set(k, a); if (a.length >= 5) for (const [c0, e0] of devCodes) if (e0.k === k) devCodes.delete(c0); }
+      return c.send({ t: 'err', code: 'devcode', text: bad });
+    }
+    devCodes.delete(code);
+    const bm = banned(key(u.name)); if (bm) return c.send({ t: 'err', text: bm });
+    if (maintenance && !u.admin) return c.send({ t: 'err', text: 'Server is in maintenance. Try again later.' });
+    login(c, u);
+  },
+
+  devices(c) {    // (signed in) the devices this account stays signed in on
+    const u = c.user; if (!u) return;
+    const k = key(u.name), now = Date.now();
+    const list = Object.keys(DB.tokens).filter(h => DB.tokens[h].k === k && DB.tokens[h].exp > now).map(h => { const r = DB.tokens[h]; return { id: h.slice(0, 12), l: r.l || 'A device', t: r.t || 0, u: r.u || r.t || 0, cur: h === c.tokH ? 1 : 0 }; }).sort((a, b) => b.u - a.u);
+    c.send({ t: 'devices', list, rc: u.rc && u.rc.t ? u.rc.t : 0 });
+  },
+
+  signout(c, m) { // (signed in) sign one device out (by its id), or every device except this one
+    const u = c.user; if (!u || !m) return;
+    const k = key(u.name); let n = 0;
+    if (m.all) { for (const h of Object.keys(DB.tokens)) if (DB.tokens[h].k === k && h !== c.tokH) { delete DB.tokens[h]; n++; } }
+    else { const id = String(m.id || ''); const h = id.length >= 8 ? Object.keys(DB.tokens).find(x => DB.tokens[x].k === k && x.startsWith(id) && x !== c.tokH) : null; if (h) { delete DB.tokens[h]; n++; } }
+    saveSoon(); toast(c, n ? `🚪 Signed out of ${n} device${n === 1 ? '' : 's'}.` : 'Nothing to sign out.', n ? 'good' : '');
+    H.devices(c);
   },
 
   chpass(c, m) { // Settings -> change password
@@ -3379,6 +3529,7 @@ const H = {
     const E = EGGS[kind];
     const n = [1, 5, 10].includes(Number(m.n)) ? Number(m.n) : 1;
     if (E.win && !winOpen()) return toast(c, '❄️ The winter event is closed right now. Winter eggs come back with the next winter!', 'bad');
+    if (E.xm && !xmOpen()) return toast(c, '🎄 The Christmas event is over for this year. The Christmas Egg comes back next December, and you keep every Christmas pet!', 'bad');
     const each = Math.max(1, Math.ceil(E.cost * evMult('shop')));
     const total = each * n;
     const cur = E.cur === 'd' ? 'drapkins' : E.cur === 'f' ? 'flakes' : 'coins';
@@ -5120,6 +5271,66 @@ def('winteregg', 'winteregg <user|all> [snow|ever|gift|aurora] [n]   (free winte
 });
 def('winterbosses', 'winterbosses   (the 12 winter bosses: summon_<id> [me|all|name] [diff] [minutes] [now])', 'Winter', () => `${WBOSS.length} winter bosses:\n` + WBOSS.map(b => `  ${b.e} ${b.id.padEnd(12)} ${b.n} — ${b.sub}`).join('\n'));
 def('summon_winter', 'summon_winter [me|all|name,..] [diff 0-2] [minutes] [now]   (a random winter boss on the front page)', 'Winter', (c, a) => summonBoss(c, pick(WBOSS), a[0], a.slice(1)));
+
+/* ---------- v18: CHRISTMAS — the event switch, what the clients are told, and the admin commands ---------- */
+function xmasAuto(now) { return new Date(now || Date.now()).getMonth() === 11; }   // all of December on the server clock; it is over when January starts
+function xmasState() {
+  const X = DB.xmas || { mode: 'auto' }, auto = xmasAuto();
+  const open = X.mode === 'on' || (X.mode === 'auto' && auto);
+  const d = new Date(), end = open && X.mode === 'auto' ? new Date(d.getFullYear() + 1, 0, 1).getTime() : 0;   // January 1st, 00:00 (server clock): the end of the event (0 = no end date, an admin closes it)
+  return { open, mode: X.mode, auto: auto ? 1 : 0, end, year: d.getFullYear() };
+}
+const xmOpen = () => xmasState().open;
+const xmasCount = u => { let n = 0; for (const p of CHR_PETS) if (u.pets[p.id] > 0) n += 1; return n; };
+function xmasPush() { all({ t: 'xmas', X: xmasState() }); for (const cn of online.values()) sendMe(cn); }
+let xmasSig = JSON.stringify(xmasState());
+setInterval(() => { const sg = JSON.stringify(xmasState()); if (sg !== xmasSig) { xmasSig = sg; xmasPush(); } }, 30000).unref();   // January 1st closes the event for everybody
+function setXmas(c, mode) {
+  const was = xmOpen();
+  DB.xmas.mode = mode; DB.xmas.set = true; saveSoon();
+  xmasSig = JSON.stringify(xmasState()); xmasPush();
+  const now = xmOpen();
+  if (!was && now) all({ t: 'announce', text: '🎄 CHRISTMAS is open! The Christmas Egg, 40 limited Christmas pets and the Christmas games — tap the 🎄 CHRISTMAS button!', from: c.user.name, sec: 9, style: 'gold' });
+  else if (was && !now) all({ t: 'announce', text: '🎄 The Christmas event is over. Your Christmas pets are yours to keep!', from: c.user.name, sec: 6, style: 'gold' });
+}
+function xmasStatus() {
+  const st = xmasState(), own = Object.values(DB.users).filter(u => xmasCount(u) > 0).length;
+  return `🎄 Christmas is ${st.open ? 'OPEN' : 'CLOSED'} · switch: ${st.mode}${st.mode === 'auto' ? ' (open all of December on the server clock, now ' + (st.auto ? 'inside' : 'outside') + ' that window)' : ''}${st.end ? ' · ends ' + new Date(st.end).toISOString().slice(0, 10) : ''} · ${CHR_PETS.length} Christmas pets · ${own} player(s) own at least one`;
+}
+def('christmas', 'christmas [on|off|auto|status]   (the Christmas event: Christmas Egg, 40 Christmas pets, Christmas games. auto = all of December, over when January starts)', 'Christmas', (c, a) => {
+  const k = key(a.map(key).find(x => x && !['event', 'mode', 'the', 'is', 'now', 'please'].includes(x)) || 'status');
+  if (['on', 'open', 'start', 'yes', 'enable', 'activate'].includes(k)) setXmas(c, 'on');
+  else if (['off', 'close', 'stop', 'no', 'disable'].includes(k)) setXmas(c, 'off');
+  else if (k === 'auto') setXmas(c, 'auto');
+  else if (k !== 'status') return 'christmas on | christmas off | christmas auto | christmas status\n' + xmasStatus();
+  return xmasStatus();
+});
+def('xmaslist', 'xmaslist [rarity]   (the 40 Christmas pets, by rarity)', 'Christmas', (c, a) => {
+  const tr = tierArg(a[0]);
+  return (tr ? [tr] : TIERS).map(t2 => `${t2}: ` + CHR_BY_TIER[t2].map(p => `${p.e}${p.id}`).join(' ')).join('\n');
+});
+const xmasPetArg = k0 => { const k = key(k0).replace(/\s+/g, ''); if (!k) return null; return CHR_MAP[k] || CHR_PETS.find(p => key(p.n).replace(/\s+/g, '') === k) || CHR_PETS.find(p => p.id.startsWith(k)) || CHR_PETS.find(p => p.id.includes(k)) || null; };
+def('xmaspet', 'xmaspet <user|all> [pet|rarity|random] [n]   (give limited Christmas pets: xmaspet bob santasabertiger · xmaspet all Rare 2)', 'Christmas', (c, a) => {
+  const w = a[1] ? key(a[1]) : 'random', n = num(a[2], 1, 1, 50);
+  const one = () => { const tr = tierArg(w); return w === 'random' ? pick(CHR_PETS) : tr ? pick(CHR_BY_TIER[tr]) : xmasPetArg(w); };
+  if (isAll(a[0])) { if (!one()) return 'Unknown Christmas pet. Type: xmaslist'; let got = ''; const cnt = eachOnline(u => { const p = one(); editUser(u, x => addPet(x, p.id, n)); got = p.e + ' ' + p.n; }); return `Gave Christmas pets (${n} each) to ${cnt} online player(s), e.g. ${got}`; }
+  const t = userArg(a[0]); if (!t) return 'Usage: xmaspet <user|all> [pet|rarity|random] [n]';
+  const got = [];
+  for (let i = 0; i < (tierArg(w) || w === 'random' ? n : 1); i++) { const p = one(); if (!p) return 'Unknown Christmas pet. Type: xmaslist'; editUser(t, x => addPet(x, p.id, tierArg(w) || w === 'random' ? 1 : n)); got.push(p.e); }
+  return `${t.name} got ${got.join(' ')}`;
+});
+def('xmaspets', 'xmaspets <user>   (one of EVERY limited Christmas pet)', 'Christmas', (c, a) => {
+  const t = userArg(a[0]) || c.user;
+  editUser(t, x => { for (const p of CHR_PETS) if (!(x.pets[p.id] > 0)) addPet(x, p.id, 1); });
+  return `${t.name} now has all ${CHR_PETS.length} Christmas pets.`;
+});
+def('xmasegg', 'xmasegg <user|all> [n]   (free Christmas Eggs, they see the hatch)', 'Christmas', (c, a) => {
+  const n = num(a[1], 1, 1, 10);
+  if (isAll(a[0])) { const cnt = eachOnline(u => { hatchFor(u, n, 'xmas'); }); return `🎄 ${n} Christmas Egg(s) hatched for ${cnt} online player(s)`; }
+  const t = userArg(a[0]); if (!t) return 'Usage: xmasegg <user|all> [n]';
+  const out = hatchFor(t, n, 'xmas');
+  return `${t.name} hatched ${out.map(o => (petById(o.id) || {}).e + (o.shiny ? '✨' : '')).join(' ')}`;
+});
 def('flakes', 'flakes <user|all> <n>   (give snowflakes, or take them with a minus: flakes bob -50)', 'Winter', (c, a) => {
   const n = Math.round(num(a[1], 100, -1e9, 1e9));
   if (isAll(a[0])) { const cnt = eachOnline(u => editUser(u, x => { x.flakes = Math.max(0, x.flakes + n); })); return `${n >= 0 ? 'Gave' : 'Took'} ${Math.abs(n)} ❄️ ${n >= 0 ? 'to' : 'from'} ${cnt} online player(s)`; }
@@ -5595,7 +5806,7 @@ H.mach = function (c, m) {
 };
 
 // ---- machine admin commands
-const baseArg = s2 => { const p = petArg(s2); return p && !p.v && !p.hy && !p.own && !p.win ? p : null; };   // only the 280 normal pets can be Neon / Mega / fused (owner and winter pets cannot)
+const baseArg = s2 => { const p = petArg(s2); return p && !p.v && !p.hy && !p.own && !p.win && !p.xm ? p : null; };   // only the 280 normal pets can be Neon / Mega / fused (owner and winter pets cannot)
 def('dust', 'dust [user] <n>   (add crafting dust, negative takes it)', 'Machines', (c, a) => { const [t, r] = uv(c, a); const n = num(r[0], 100, -1e9, 1e9); editUser(t, x => { x.dust = Math.max(0, x.dust + n); }); return `${t.name}: ${t.dust} dust`; });
 def('setdust', 'setdust [user] <n>', 'Machines', (c, a) => { const [t, r] = uv(c, a); editUser(t, x => { x.dust = clampN(num(r[0], 0, 0, 1e12), 0, 1e12); }); return `${t.name}: ${t.dust} dust`; });
 def('dustall', 'dustall <n>   (dust for everyone online)', 'Machines', (c, a) => { const n = num(a[0], 100, 1, 1e8); return `Gave ${n} dust to ${eachOnline(u => editUser(u, x => { x.dust += n; }))} player(s).`; });
@@ -5703,7 +5914,7 @@ def('abosses_off', 'abosses_off   (end every fight that has an admin boss; playe
 
 // ---- give people pets
 const petArg = s2 => { const k = key(s2); if (!k) return null; return petById(k) || PETS.find(p => p.id === k) || PETS.find(p => key(p.n) === k) || PETS.find(p => key(p.n).startsWith(k)) || PETS.find(p => p.id.startsWith(k))
-  || WIN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => p.id.startsWith(k.replace(/\s+/g, ''))) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '').includes(k.replace(/\s+/g, ''))) || null; };
+  || WIN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || CHR_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => p.id.startsWith(k.replace(/\s+/g, ''))) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '').includes(k.replace(/\s+/g, ''))) || null; };
 const tierArg = s2 => TIERS.find(t2 => key(t2) === key(s2)) || null;
 const rndPet = tiers => pick(tiers ? PETS.filter(p => tiers.includes(p.tier)) : PETS);
 function petGive(t, p, n) { if (p.own && !t.owner) return false; editUser(t, x => addPet(x, p.id, n)); return true; }   // owner pets only ever go to owners
@@ -6687,7 +6898,7 @@ H.ppget = c => { // "save my account to a file" asks for a fresh one
 };
 
 const NAME_OK = n => /^[A-Za-z0-9_]{3,16}$/.test(n) && !n.startsWith('__');
-function restoreAccount(typed, pass, pp, ip) {
+function restoreAccount(typed, pass, pp, ip, after) { // after === 'nouser': the page just asked to log in and the failed lookup was counted already, so this try does not count twice
   if (ipBlocked(ip)) return { ok: false, code: 'wait', text: 'Too many wrong tries. Wait a minute, then try again.' };
   const o = ppOpen(pp);
   if (!o) { ipFail(ip); return { ok: false, code: 'ppbad', text: 'That saved copy does not fit this server. It was made by another server, or the admin code (PASSPORT_KEY) was changed since.' }; }
@@ -6695,7 +6906,7 @@ function restoreAccount(typed, pass, pp, ip) {
   if (ty.trim() && ![ty, ty.replace(/\s+/g, ''), ty.replace(/[\s-]+/g, '_')].map(key).includes(k)) return { ok: false, code: 'ppname', text: `That saved copy belongs to "${nm}". Type ${nm} in the name box.` };
   if (!NAME_OK(nm) || typeof o.u.salt !== 'string' || typeof o.u.hash !== 'string') return { ok: false, code: 'ppbad', text: 'That saved copy is not usable on this server.' };
   if (find(k)) return { ok: false, code: 'exists', text: `${nm} already exists on this server. Just log in with your password.` };
-  if (!checkPw(o.u, String(pass || '').slice(0, 64))) { ipFail(ip); return { ok: false, code: 'badpw', text: `That is not the password ${nm} had. Type the password you used before.` }; }
+  if (!checkPw(o.u, String(pass || '').slice(0, 64))) { if (after !== 'nouser') ipFail(ip); return { ok: false, code: 'badpw', text: `That is not the password ${nm} had. Type the password you used before.` }; }
   const bm = banned(k); if (bm) return { ok: false, code: 'ban', text: bm };
   const raw = JSON.parse(JSON.stringify(o.u));
   if (k !== OWNER) { raw.admin = false; raw.owner = false; raw.creator = false; } // admin / owner powers are given again with the admin / owner code (before ensureUser, so the owner pets go too)
@@ -6706,6 +6917,7 @@ function restoreAccount(typed, pass, pp, ip) {
   DB.users[k] = rec;
   saveNow();
   console.log(`🛟 ${nm} was restored from a saved copy on the player's own device.`);
+  if (after === 'nouser') { const f = loginFails.get(ip); if (f && f.n > 0) f.n -= 1; }   // the "no such hero" a moment ago was this same player coming back
   return { ok: true, name: nm };
 }
 
@@ -6931,7 +7143,7 @@ function arcPublic() {
   return {
     themes: ARC_THEMES, speed: ARC_SPEED.map(s => s[0]), len: ARC_LEN.map(s => s[0]), cap: ARC_DAY_CAP,
     casino: { max: ARC_STAKE_MAX, loss: ARC_LOSS_CAP, win: ARC_WIN_CAP, rake: ARC_RAKE, on: ARC_CASINO_ON ? 1 : 0 },
-    types: ARC_TYPES.map(t => ({ id: t.id, n: t.n, e: t.e, g: t.g, m: t.m, pl: t.pl, rs: t.rs.map(r => r[0]), T: t.T, d: t.d, sol: t.sol ? 1 : 0, co: t.co || null, cas: t.cas ? 1 : 0, bank: t.bank ? 1 : 0, sx: t.cas ? arcMax(t) : 0, bs: t.bs || 0, mx: t.mx || 0, ko: t.ko ? 1 : 0, win: t.win ? 1 : 0, rp: t.m === 'r' ? t.rs.map(r => r[1] || {}) : undefined }))
+    types: ARC_TYPES.map(t => ({ id: t.id, n: t.n, e: t.e, g: t.g, m: t.m, pl: t.pl, rs: t.rs.map(r => r[0]), T: t.T, d: t.d, sol: t.sol ? 1 : 0, co: t.co || null, cas: t.cas ? 1 : 0, bank: t.bank ? 1 : 0, sx: t.cas ? arcMax(t) : 0, bs: t.bs || 0, mx: t.mx || 0, ko: t.ko ? 1 : 0, win: t.win ? 1 : 0, xm: t.xm ? 1 : 0, rp: t.m === 'r' ? t.rs.map(r => r[1] || {}) : undefined }))
   };
 }
 const arcTotal = () => ARC_TYPES.reduce((n, t) => n + arcCount(t), 0);
@@ -7031,6 +7243,7 @@ function arcJoin(c, m) {
   const pe = arcParse(m.e);
   if (!pe) return deny('That game does not exist.');
   if (ARC_OFF.has(pe.ty.id)) return deny('An admin switched that game off for now.');
+  if (pe.ty.xm && !xmOpen()) return deny('🎄 The Christmas games are only open while the Christmas event is open. See you next December!');
   const mode = m.mode === 'solo' || m.mode === 'quick' || m.mode === 'code' || m.mode === 'open' ? m.mode : 'solo';
   const want = Math.floor(Number(m.stake) || 0), stake = pe.ty.cas ? clampN(want, 0, arcMax(pe.ty)) : 0;
   { const why = arcCasinoErr(u, pe.ty, pe.o, stake); if (why) return deny(why); }
@@ -7204,7 +7417,7 @@ function arcFinish(r) {
         const capped = a.dn >= ARC_DAY_CAP; a.dn += 1;
         const base = 30 + Math.min(x.level, 100) * 1.5;
         const pm = place === 1 ? 2 : place === 0 ? 1.1 : place === 2 ? 1 : 0.7;
-        rew.coins = Math.round(base * pm * (vsHuman ? 1 : 0.4) * arcBoost() * (capped ? 0.1 : 1));
+        rew.coins = Math.round(base * pm * (vsHuman ? 1 : 0.4) * arcBoost() * (capped ? 0.1 : 1) * (r.ty.xm ? 1.25 : 1));   // v18: the Christmas games pay 25% more play coins (the daily arcade limit still applies)
         rew.xp = Math.round(rew.coins * 0.3);
         if (place === 1 && vsHuman && !capped && Math.random() < 0.2) rew.drap = drapx(1);
         x.coins += rew.coins; x.drapkins += rew.drap; addXp(x, rew.xp);
@@ -8265,6 +8478,14 @@ function bsStr(S, p, own) {   // the board of player p as text: what the viewer 
   }
   return out.join('');
 }
+function bsIds(S, p, own) {   // (v18.4) which ship each visible ship square belongs to: all of my own fleet, and of the enemy only the ships that are sunk. The 3D page draws every ship as its own hull.
+  const n = S.n, out = [];
+  for (let i = 0; i < n * n; i++) {
+    const sid = S.sh[p][i], sunk = sid >= 0 && S.ships[p][sid].hits >= S.ships[p][sid].len;
+    out.push(sid >= 0 && (own || sunk) ? sid.toString(36) : '.');
+  }
+  return out.join('');
+}
 const ARC_BS = {
   init(o, np, rnd) {
     const [, n, fleet, salvo, chain] = o.R, S = { n, fleet, salvo, chain, sh: [], ships: [], shot: [new Array(n * n).fill(0), new Array(n * n).fill(0)], turn: 0, left: salvo ? fleet.length : 1, res: null, log: [], last: -1 };
@@ -8286,7 +8507,7 @@ const ARC_BS = {
   ui(S, seat) {
     const n = S.n, mine = !S.res && seat >= 0 && S.turn === seat, tg = [];
     if (mine) for (let i = 0; i < n * n; i++) if (!S.shot[1 - seat][i]) tg.push(i);
-    const a = (p, own, cap, t) => ({ k: 'grid', bd: 'ship', w: n, h: n, bs: bsStr(S, p, own), tg: t || [], cap, last: [] });
+    const a = (p, own, cap, t) => ({ k: 'grid', bd: 'ship', w: n, h: n, bs: bsStr(S, p, own), id: bsIds(S, p, own), tg: t || [], cap, last: [] });
     const you = seat >= 0 ? seat : 0, info = `Ships afloat — ${seat >= 0 ? 'you' : 'blue'}: ${bsAlive(S, you)}, ${seat >= 0 ? 'enemy' : 'red'}: ${bsAlive(S, 1 - you)}.` + (S.salvo ? ` Salvo: ${mine ? S.left + ' shots left this turn.' : 'one shot per ship afloat.'}` : '') + (S.chain ? ' A hit lets you fire again.' : '');
     if (seat < 0) return { k: 'multi', parts: [a(0, false, 'Blue waters'), a(1, false, 'Red waters')], info };
     return { k: 'multi', parts: [a(1 - seat, false, 'Enemy waters — tap to fire', tg), a(seat, true, 'Your fleet')], info, last: S.last };
@@ -8333,8 +8554,9 @@ const ARC_SL = {
     const dice = []; for (let i = 0; i < nd; i++) dice.push(1 + Math.floor(rnd() * 6));
     let t = S.pos[seat] + dice.reduce((a, b) => a + b, 0), jumped = 0; S.log = []; S.nm++;
     if (t > S.goal) t = S.exact ? S.pos[seat] : S.goal;
+    const land = t;
     if (S.jump[t]) { jumped = S.jump[t]; S.log.push(S.jump[t] > t ? '🪜 A ladder!' : '🐍 A snake!'); t = S.jump[t]; }
-    const from = S.pos[seat]; S.pos[seat] = t; S.last = { seat, dice, from, to: t, jumped };
+    const from = S.pos[seat]; S.pos[seat] = t; S.last = { seat, dice, from, to: t, jumped, land };
     if (t === S.goal) { S.res = { w: seat, why: 'reached the last square' }; return null; }
     if (S.six && nd === 1 && dice[0] === 6) S.log.push('A six — roll again!'); else S.turn = (seat + 1) % S.np;
     if (S.nm > 600) S.res = { w: S.pos.indexOf(Math.max(...S.pos)), why: 'the furthest player wins the long game' };
@@ -8342,7 +8564,7 @@ const ARC_SL = {
   },
   ui(S, seat) {
     const mine = !S.res && seat >= 0 && S.turn === seat;
-    return { k: 'grid', bd: 'track', w: S.n, h: S.n, jump: S.jump, pos: S.pos, last: S.last, goal: S.goal, acts: mine ? [{ l: '🎲 Roll 1 die', a: 1 }, { l: '🎲🎲 Roll 2 dice', a: 2 }] : [], info: 'First to the last square wins. One die is steady, two dice go further.' + (S.exact ? ' You need the exact roll to finish.' : '') + (S.six ? ' A six gives another turn.' : '') };
+    return { k: 'grid', bd: 'track', w: S.n, h: S.n, jump: S.jump, pos: S.pos, last: S.last, roll: { id: S.nm }, goal: S.goal, acts: mine ? [{ l: '🎲 Roll 1 die', a: 1 }, { l: '🎲🎲 Roll 2 dice', a: 2 }] : [], info: 'First to the last square wins. One die is steady, two dice go further.' + (S.exact ? ' You need the exact roll to finish.' : '') + (S.six ? ' A six gives another turn.' : '') };
   },
   bot(S, seat, o, rnd, lv) {
     if (lv <= 1) return rnd() < 0.5 ? 1 : 2;
@@ -9148,6 +9370,17 @@ function roBetNet(S, b, n) {
   return -1;
 }
 const roLabel = (S, b) => (b[0] === 'num' ? 'number ' + roName(S, b[1]) : RO_KINDS[b[0]][0]);
+/* the order of the pockets round the wheel (v18.3, for the 3D wheel): the real European and American orders; any other size is spread so that neighbours differ. 0 is the zero, N + 1 is the double zero. */
+const RO_EU = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+const RO_US = [0, 28, 9, 26, 30, 11, 7, 20, 32, 17, 5, 22, 34, 15, 3, 24, 36, 13, 1, 37, 27, 10, 25, 29, 12, 8, 19, 31, 18, 6, 21, 33, 16, 4, 23, 35, 14, 2];
+function roRing(S) {
+  const M = S.N + S.zeros;
+  if (S.N === 36 && S.zeros === 1) return RO_EU.slice();
+  if (S.N === 36 && S.zeros === 2) return RO_US.slice();
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a); let k = Math.max(2, Math.round(M * 0.382)); while (gcd(k, M) !== 1) k++;
+  return Array.from({ length: M }, (_, i) => (i * k) % M);
+}
+const roWheel = S => { const ring = roRing(S); return { id: S.spin, n: S.last ? S.last.n : -1, at: S.last ? ring.indexOf(S.last.n) : -1, ring: ring.map(n => [roName(S, n), roColor(S, n)]) }; };
 const ARC_RO = {
   mu: o => o.R[1],
   init(o, np, rnd) {
@@ -9179,9 +9412,9 @@ const ARC_RO = {
   ui(S, seat) {
     const can = !S.res && seat >= 0 && S.need && S.need.includes(seat);
     const zones = [{ id: 'wheel', lab: `Spin ${Math.min(S.spin + (S.res ? 0 : 1), S.spins)} of ${S.spins}`, items: S.hist.slice(-8).map(n => ({ t: 't', v: roName(S, n), col: roColor(S, n), big: n === S.last.n ? 1 : 0 })).concat(S.hist.length ? [] : [{ t: 't', v: '🎡', big: 1 }]) },
-      { id: 'opp', lab: 'The table', items: arcSeats(S.np, p => ({ t: 't', v: (S.last ? S.last.bets[p] + ' · ' + (S.last.nets[p] > 0 ? '+' : '') + S.last.nets[p] : '') + (S.last ? ' · total ' : 'total ') + (S.tot[p] > 0 ? '+' : '') + S.tot[p] + (!S.res && S.need && S.need.includes(p) ? ' · choosing…' : ''), who: p, cls: !S.res && S.need && S.need.includes(p) ? 'turn' : '' })) }];
+      { id: 'opp', lab: 'The table', items: arcSeats(S.np, p => ({ t: 't', v: (S.last ? S.last.bets[p] + ' · ' + (S.last.nets[p] > 0 ? '+' : '') + S.last.nets[p] : '') + (S.last ? ' · total ' : 'total ') + (S.tot[p] > 0 ? '+' : '') + S.tot[p] + (!S.res && S.need && S.need.includes(p) ? ' · choosing…' : ''), who: p, pre: S.last ? S.last.bets[p] + ' · total ' + (S.tot[p] - S.last.nets[p] > 0 ? '+' : '') + (S.tot[p] - S.last.nets[p]) : null, cls: !S.res && S.need && S.need.includes(p) ? 'turn' : '' })) }];
     const acts = can ? Object.keys(RO_KINDS).map(k => ({ l: RO_KINDS[k][0] + (RO_KINDS[k][1] > 1 ? ' · pays 2:1' : ''), a: ['bet', k] })).concat([{ l: `🎯 A number · pays ${S.N - 1}:1`, a: ['bet', 'num'], pk: { t: 'num', min: 0, max: S.N + (S.zeros === 2 ? 1 : 0), zz: S.zeros === 2 ? S.N + 1 : 0 } }]) : [];
-    return { k: 'table', zones, acts, msg: S.bets[seat] ? 'Your bet is in — waiting for the others…' : '', info: `Everybody bets on the same ball. One stake rides on every spin.${S.zeros === 2 ? ' This wheel has a double zero.' : ''}${S.partage ? ' When the ball lands on zero, even-money bets only lose half.' : ''}` };
+    return { k: 'table', wh: roWheel(S), zones, acts, msg: S.bets[seat] ? 'Your bet is in — waiting for the others…' : '', info: `Everybody bets on the same ball. One stake rides on every spin.${S.zeros === 2 ? ' This wheel has a double zero.' : ''}${S.partage ? ' When the ball lands on zero, even-money bets only lose half.' : ''}` };
   },
   bot(S, seat, o, rnd, lv) {
     if (rnd() < (lv >= 2 ? 0.12 : 0.3)) return ['bet', 'num', Math.floor(rnd() * (S.N + 1))];
@@ -9216,13 +9449,13 @@ const ARC_SD = {
   mu: () => 1,
   init(o, np, rnd) {
     const [, reels, respins, set, rounds] = o.R;
-    return { np, cfg: { reels, respins, set, rounds }, sym: SD_SETS[set], reels: arcSeats(np, () => []), rs: [arcSeats(np, () => 0)], tot: arcSeats(np, () => 0), rd: 0, step: 0, left: respins, turn: 0, need: null, res: null, log: [] };
+    return { np, cfg: { reels, respins, set, rounds }, sym: SD_SETS[set], reels: arcSeats(np, () => []), rs: [arcSeats(np, () => 0)], tot: arcSeats(np, () => 0), rd: 0, step: 0, left: respins, turn: 0, need: null, res: null, log: [], sid: 0, sre: null };
   },
   mv(S, seat, m, o, rnd) {
     S.log = []; const c = S.cfg, spin = () => Math.floor(rnd() * 7);
     if (S.step === 0) {
       if (m !== 'spin') return 'Spin the reels!';
-      S.reels[seat] = Array.from({ length: c.reels }, spin); S.step = 1; S.log.push('spin');
+      S.reels[seat] = Array.from({ length: c.reels }, spin); S.step = 1; S.log.push('spin'); S.sid += 1; S.sre = { s: seat, i: Array.from({ length: c.reels }, (_, i) => i) };
       if (!S.left) sdEndTurn(S); return null;
     }
     if (m === 'keep') { sdEndTurn(S); return null; }
@@ -9230,14 +9463,14 @@ const ARC_SD = {
     const idx = [...new Set(m[1])].filter(i => Number.isInteger(i) && i >= 0 && i < c.reels);
     if (!idx.length) return 'Pick at least one reel, or keep.';
     for (const i of idx) S.reels[seat][i] = spin();
-    S.left -= 1; S.log.push('respin ' + idx.length);
+    S.left -= 1; S.log.push('respin ' + idx.length); S.sid += 1; S.sre = { s: seat, i: idx };
     if (S.left <= 0) sdEndTurn(S);
     return null;
   },
   ui(S, seat) {
     const mine = !S.res && seat >= 0 && S.turn === seat;
     const zones = arcSeats(S.np, p => { const rs = S.reels[p]; return { id: 'r' + p, who: p, cls: !S.res && S.turn === p ? 'turn' : '', lab: (rs.length ? sdName(rs, sdScore(rs)) : 'waiting') + (S.cfg.rounds > 1 ? ` · total ${Math.round(S.tot[p] / 1000)} pts` : ''), items: rs.length ? rs.map(v => ({ t: 't', v: S.sym[v], big: 1, sel: mine && p === seat && S.step === 1 && S.left > 0 ? 1 : 0 })) : arcSeats(S.cfg.reels, () => ({ t: 't', v: '❔', big: 1 })), ms: mine && p === seat && S.step === 1 && S.left > 0 ? { max: S.cfg.reels, l: '🎰 Spin the selected reels', a: 're', none: '✋ Keep these', na: 'keep' } : null }; });
-    return { k: 'table', zones, acts: mine && S.step === 0 ? [{ l: '🎰 SPIN!', a: 'spin' }] : [], msg: mine && S.step === 1 ? `Tap reels to spin them again (${S.left} left) or keep what you have.` : '', info: `Match symbols! ${S.cfg.reels} reels, ${S.cfg.respins ? S.cfg.respins + ' respin' + (S.cfg.respins > 1 ? 's' : '') + ' to hold-and-spin' : 'one spin'}${S.cfg.rounds > 1 ? ', ' + S.cfg.rounds + ' rounds' : ''}. The best result wins the pot.` };
+    return { k: 'table', sl: { sym: S.sym, id: S.sid, re: S.sre }, zones, acts: mine && S.step === 0 ? [{ l: '🎰 SPIN!', a: 'spin' }] : [], msg: mine && S.step === 1 ? `Tap reels to spin them again (${S.left} left) or keep what you have.` : '', info: `Match symbols! ${S.cfg.reels} reels, ${S.cfg.respins ? S.cfg.respins + ' respin' + (S.cfg.respins > 1 ? 's' : '') + ' to hold-and-spin' : 'one spin'}${S.cfg.rounds > 1 ? ', ' + S.cfg.rounds + ' rounds' : ''}. The best result wins the pot.` };
   },
   bot(S, seat, o, rnd, lv) {
     if (S.step === 0) return 'spin';
@@ -9284,21 +9517,22 @@ const ARC_DD = {
   },
   mv(S, seat, m, o, rnd) {
     S.log = []; const c = S.cfg, roll = () => 1 + Math.floor(rnd() * 6);
-    if (S.step === 0) { if (m !== 'roll') return 'Roll the dice!'; S.dice[seat] = Array.from({ length: c.nd }, roll); S.step = 1; S.log.push('roll'); if (!S.left) ddEndTurn(S); return null; }
+    if (S.step === 0) { if (m !== 'roll') return 'Roll the dice!'; S.dice[seat] = Array.from({ length: c.nd }, roll); S.step = 1; S.log.push('roll'); S.rid = (S.rid || 0) + 1; S.rl = { seat, idx: null }; if (!S.left) ddEndTurn(S); return null; }
     if (m === 'keep') { ddEndTurn(S); return null; }
     if (!Array.isArray(m) || m[0] !== 're' || !Array.isArray(m[1])) return 'Pick the dice to roll again, or keep.';
     const idx = [...new Set(m[1])].filter(i => Number.isInteger(i) && i >= 0 && i < c.nd);
     if (!idx.length) return 'Pick at least one die, or keep.';
     for (const i of idx) S.dice[seat][i] = roll();
+    S.rid = (S.rid || 0) + 1; S.rl = { seat, idx };
     S.left -= 1; S.log.push('reroll ' + idx.length);
     if (S.left <= 0) ddEndTurn(S);
     return null;
   },
   ui(S, seat) {
     const mine = !S.res && seat >= 0 && S.turn === seat;
-    const zones = arcSeats(S.np, p => { const ds = S.dice[p], can = mine && p === seat && S.step === 1 && S.left > 0; return { id: 'd' + p, who: p, cls: !S.res && S.turn === p ? 'turn' : '', lab: ds.length ? ddName(S, ds) : 'waiting', items: ds.length ? ds.map(v => ({ t: 'd', v, sel: can ? 1 : 0 })) : arcSeats(S.cfg.nd, () => ({ t: 't', v: '❔', big: 1 })), ms: can ? { max: S.cfg.nd, l: '🎲 Roll the selected dice', a: 're', none: '✋ Keep these', na: 'keep' } : null }; });
+    const zones = arcSeats(S.np, p => { const ds = S.dice[p], can = mine && p === seat && S.step === 1 && S.left > 0; return { id: 'd' + p, who: p, cls: !S.res && S.turn === p ? 'turn' : '', lab: ds.length ? ddName(S, ds) : 'waiting', items: ds.length ? ds.map((v, i) => ({ t: 'd', v, sel: can ? 1 : 0, rl: S.rl && S.rl.seat === p && (!S.rl.idx || S.rl.idx.includes(i)) ? 1 : 0 })) : arcSeats(S.cfg.nd, () => ({ t: 't', v: '❔', big: 1 })), ms: can ? { max: S.cfg.nd, l: '🎲 Roll the selected dice', a: 're', none: '✋ Keep these', na: 'keep' } : null }; });
     const m = S.cfg.mode;
-    return { k: 'table', zones, acts: mine && S.step === 0 ? [{ l: '🎲 ROLL!', a: 'roll' }] : [], msg: mine && S.step === 1 ? `Tap dice to roll them again (${S.left} left) or keep.` : '', info: (m === 'poker' ? 'Poker dice: five of a kind beats four of a kind, a full house, a straight, three, two pairs and a pair.' : m === 'sum' ? 'The highest total wins.' : 'The LOWEST total wins.') + (S.cfg.wild ? ' Ones are wild!' : '') + ` ${S.cfg.rr ? S.cfg.rr + ' reroll' + (S.cfg.rr > 1 ? 's' : '') : 'No rerolls'}.` };
+    return { k: 'table', zones, roll: { id: S.rid || 0 }, nd: S.cfg.nd, acts: mine && S.step === 0 ? [{ l: '🎲 ROLL!', a: 'roll' }] : [], msg: mine && S.step === 1 ? `Tap dice to roll them again (${S.left} left) or keep.` : '', info: (m === 'poker' ? 'Poker dice: five of a kind beats four of a kind, a full house, a straight, three, two pairs and a pair.' : m === 'sum' ? 'The highest total wins.' : 'The LOWEST total wins.') + (S.cfg.wild ? ' Ones are wild!' : '') + ` ${S.cfg.rr ? S.cfg.rr + ' reroll' + (S.cfg.rr > 1 ? 's' : '') : 'No rerolls'}.` };
   },
   bot(S, seat, o, rnd, lv) {
     if (S.step === 0) return 'roll';
@@ -9352,10 +9586,10 @@ const ARC_CF = {
   ui(S, seat) {
     const can = !S.res && seat >= 0 && S.need && S.need.includes(seat);
     const face = c => (S.mode === 'two' ? c + ' 🟡' : c === 0 ? 'Heads' : 'Tails');
-    const zones = [{ id: 'coin', lab: 'The coin', items: S.hist.slice(-6).map((c, i, a) => ({ t: 't', v: S.mode === 'two' ? '🪙×' + c : c === 0 ? '🪙H' : '🪙T', big: i === a.length - 1 ? 1 : 0 })).concat(S.hist.length ? [] : [{ t: 't', v: '🪙', big: 1 }]) },
+    const zones = [{ id: 'coin', lab: 'The coin', coins: { n: S.mode === 'two' ? 2 : 1, heads: S.last ? (S.mode === 'two' ? S.last.coin : (S.last.coin === 0 ? 1 : 0)) : -1 }, items: S.hist.slice(-6).map((c, i, a) => ({ t: 't', v: S.mode === 'two' ? '🪙×' + c : c === 0 ? '🪙H' : '🪙T', big: i === a.length - 1 ? 1 : 0 })).concat(S.hist.length ? [] : [{ t: 't', v: '🪙', big: 1 }]) },
       { id: 'opp', lab: S.mode === 'sudden' ? 'Players left' : S.mode === 'streak' ? `Streaks (first to ${S.target} in a row)` : `Points (first to ${S.target})`, items: arcSeats(S.np, p => ({ t: 't', v: !S.alive[p] ? '💥 out' : (S.mode === 'streak' ? S.streak[p] + ' in a row' : S.pts[p] + ' pts') + (S.last ? (S.last.right.includes(p) ? ' ✅' : ' ❌') : '') + (!S.res && S.need && S.need.includes(p) ? ' · choosing…' : ''), who: p, cls: (!S.res && S.need && S.need.includes(p) ? 'turn' : '') + (S.alive[p] ? '' : ' dim') })) }];
     const acts = can ? (S.mode === 'two' ? [0, 1, 2].map(n => ({ l: n + ' heads', a: n })) : [{ l: '🪙 Heads', a: 0 }, { l: '🪙 Tails', a: 1 }]) : [];
-    return { k: 'table', zones, acts, msg: S.pk[seat] !== null && S.pk[seat] !== undefined && !S.res && seat >= 0 ? 'You called it — waiting for the others…' : '', info: S.mode === 'sudden' ? 'Call the coin. If anybody is right, everyone who was wrong is out. Last player standing wins.' : S.mode === 'streak' ? `Call the coin. Get ${S.target} right in a row to win — one miss and your streak is gone.` : S.mode === 'two' ? `Two coins are flipped: guess how many land on heads. First to ${S.target} right calls wins.` : `Call the coin. First to ${S.target} right calls wins.` };
+    return { k: 'table', zones, roll: { id: S.hist.length }, acts, msg: S.pk[seat] !== null && S.pk[seat] !== undefined && !S.res && seat >= 0 ? 'You called it — waiting for the others…' : '', info: S.mode === 'sudden' ? 'Call the coin. If anybody is right, everyone who was wrong is out. Last player standing wins.' : S.mode === 'streak' ? `Call the coin. Get ${S.target} right in a row to win — one miss and your streak is gone.` : S.mode === 'two' ? `Two coins are flipped: guess how many land on heads. First to ${S.target} right calls wins.` : `Call the coin. First to ${S.target} right calls wins.` };
   },
   bot(S, seat, o, rnd) { return S.mode === 'two' ? [0, 1, 1, 2][Math.floor(rnd() * 4)] : (rnd() < 0.5 ? 0 : 1); }
 };
@@ -9411,7 +9645,7 @@ arcType({
 }, ARC_HL);
 
 /* ---------- ENGINE: Liar's Dice (bluff, bid and call the liar) ---------- */
-function ldRoll(S, rnd) { S.dice = arcSeats(S.np, p => (S.alive[p] ? Array.from({ length: S.n[p] }, () => 1 + Math.floor(rnd() * 6)) : [])); S.bid = null; }
+function ldRoll(S, rnd) { S.rid = (S.rid || 0) + 1; S.dice = arcSeats(S.np, p => (S.alive[p] ? Array.from({ length: S.n[p] }, () => 1 + Math.floor(rnd() * 6)) : [])); S.bid = null; }
 const ldTotal = S => S.n.reduce((a, b, p) => a + (S.alive[p] ? b : 0), 0);
 const ldCount = (S, f) => S.dice.reduce((a, ds) => a + ds.filter(v => v === f || (S.wild && v === 1 && f !== 1)).length, 0);
 const ldNextAlive = (S, p) => { for (let k = 1; k <= S.np; k++) { const q = (p + k) % S.np; if (S.alive[q]) return q; } return p; };
@@ -9457,12 +9691,12 @@ const ARC_LD = {
     const zones = [{ id: 'opp', lab: 'Players · dice left', items: arcSeats(S.np, p => ({ t: 't', v: S.alive[p] ? '🎲 × ' + S.n[p] : '💥 out', who: p, cls: (!S.res && S.turn === p ? 'turn' : '') + (S.alive[p] ? '' : ' dim') })) },
       { id: 'pile', lab: 'The bid', items: [S.bid ? { t: 't', v: `${S.bid.q} × ${S.bid.f}s`, big: 1, who: S.bid.by } : { t: 't', v: 'No bid yet', big: 0 }, { t: 't', v: String(T), lab: 'dice on the table' }].concat(S.bid ? [{ t: 'd', v: S.bid.f }] : []) }];
     if (S.reveal) { const r = S.reveal; zones.push({ id: 'rev', lab: `${r.kind === 'liar' ? 'LIAR!' : 'EXACT!'} The bid was ${r.q} × ${r.f}s — there ${r.cnt === 1 ? 'was' : 'were'} ${r.cnt}`, items: [].concat(...r.dice.map(ds => ds.map(v => ({ t: 'd', v, hl: v === r.f || (S.wild && v === 1 && r.f !== 1) ? 1 : 0 })).concat([{ t: 't', v: '|' }]))).slice(0, -1) }); }
-    if (seat >= 0 && S.dice[seat] && S.alive[seat] && !S.res) zones.push({ id: 'hand', lab: 'Your dice (secret)', cls: 'hand', items: S.dice[seat].map(v => ({ t: 'd', v })) });
+    if (seat >= 0 && S.dice[seat] && S.alive[seat] && !S.res) zones.push({ id: 'hand', lab: 'Your dice (secret)', cls: 'hand', items: S.dice[seat].map(v => ({ t: 'd', v, rl: 1 })) });
     const lo = S.bid ? S.bid.q : 1;
     const nb = S.bid ? (S.bid.f < 6 ? [S.bid.q, S.bid.f + 1] : [S.bid.q + 1, 1]) : [1, 1];   // the smallest bid that is allowed next: the buttons start on it
     const sel = mine ? { rows: [{ lab: 'How many', d: Math.max(0, Math.min(T - lo, nb[0] - lo)), o: Array.from({ length: Math.max(0, T - lo + 1) }, (_, i) => [String(lo + i), lo + i]) }, { lab: 'Which face', d: nb[1] - 1, o: [['⚀ 1', 1], ['⚁ 2', 2], ['⚂ 3', 3], ['⚃ 4', 4], ['⚄ 5', 5], ['⚅ 6', 6]] }], go: '📣 BID', pre: ['bid'] } : null;
     const acts = mine && S.bid ? [{ l: '🤥 LIAR!', a: 'liar' }].concat(S.exact ? [{ l: '🎯 Exactly!', a: 'exact' }] : []) : [];
-    return { k: 'table', zones, sel, acts, msg: mine ? (S.bid ? `Bid higher than ${S.bid.q} × ${S.bid.f}s — or call the liar.` : 'You start! Bid how many dice of one face are on the whole table.') : '', info: `Everybody has secret dice. Bid how many dice of one face the whole table holds${S.wild ? ' (ones are wild!)' : ''}. If you think the last bid is a lie, call it: the loser loses a die. Last player with dice wins.${S.exact ? ' You can also call "exactly" — right wins a die back, wrong loses one.' : ''}` };
+    return { k: 'table', zones, sel, acts, roll: { id: S.rid || 0 }, msg: mine ? (S.bid ? `Bid higher than ${S.bid.q} × ${S.bid.f}s — or call the liar.` : 'You start! Bid how many dice of one face are on the whole table.') : '', info: `Everybody has secret dice. Bid how many dice of one face the whole table holds${S.wild ? ' (ones are wild!)' : ''}. If you think the last bid is a lie, call it: the loser loses a die. Last player with dice wins.${S.exact ? ' You can also call "exactly" — right wins a die back, wrong loses one.' : ''}` };
   },
   bot(S, seat, o, rnd, lv) {
     const T = ldTotal(S), mine = S.dice[seat];
@@ -9805,6 +10039,45 @@ arcRace({ id: 'pen', n: 'Penguin Hop', e: '🐧', g: 'Winter', win: 1, mx: 3.4, 
 arcRace({ id: 'crl', n: 'Ice Curling', e: '🥌', g: 'Winter', win: 1, mx: 2.2, bs: 0.4, d: 'Pull back and let go — slide the stone onto the bullseye! The closer to the middle, the more points.',
   rs: rcRows(0.4, ['Classic Curling', 'Long Slide · slippery ice', 'Short Rink · rough ice', 'Tiny House · a small target', 'Curling Wind · the stone curves', 'Guard Stones · knock them away', 'Team Curling · slide the goal together', 'Knockout Curling · last one standing'],
     [{ fr: 1 }, { fr: 0.65 }, { fr: 1.5 }, { fr: 1, house: 0.7 }, { fr: 1, curl: 1 }, { fr: 1, guards: 2 }], { fr: 1 }) });
+
+/* ---------- v18: the 12 CHRISTMAS games (family "Christmas", open while the Christmas event is open, +25% play coins) ---------- */
+const XM_GAMES = ['crb', 'elf', 'rdr', 'orn', 'sts', 'mzr', 'cld', 'mtn', 'lgt', 'gsl', 'cwd', 'snt'];
+arcRace({ id: 'crb', n: 'Carol Beats', e: '🔔', g: 'Christmas', xm: 1, mx: 10, bs: 1.0, d: 'A glowing ring shrinks onto a jingle bell. Tap the bell right when the ring fits: perfect timing is worth the most!',
+  rs: rcRows(1.0, ['Classic Carols', 'Quick Carols · faster beat', 'Slow Lullaby · more time to aim', 'Double Bells · two ring at once', 'Tiny Bells · small targets', 'Jingle Storm · fast and busy', 'Team Carols · play the goal together', 'Knockout Carols · last one standing'],
+    [{ ap: 1.1, gap: 0.8 }, { ap: 0.95, gap: 0.6 }, { ap: 1.5, gap: 1.1 }, { ap: 1.2, gap: 0.9, pair: 0.35 }, { ap: 1.1, gap: 0.8, r: 24 }, { ap: 1.0, gap: 0.5, pair: 0.2 }], { ap: 1.1, gap: 0.75 }) });
+arcRace({ id: 'elf', n: 'Elf Sorter', e: '🧝', g: 'Christmas', xm: 1, mx: 4, bs: 0.7, d: 'Toys ride the workshop belt! Tap the left or the right side to sort each one into the right bin. The belt gets faster the more you sort.',
+  rs: rcRows(0.7, ['Classic Sorting', 'Conveyor Rush · a faster belt', 'Slow Belt · more time', 'Coal Alert · lumps of coal go in the coal bin', 'Shape Sorting · boxes left, balls right', 'Swap Shift · the rules switch', 'Team Sorting · sort the goal together', 'Knockout Sorting · last one standing'],
+    [{ sp: 1 }, { sp: 1.5 }, { sp: 0.7 }, { sp: 1, coal: 0.2 }, { sp: 1, shape: 1 }, { sp: 1, swap: 8 }], { sp: 1.1 }) });
+arcRace({ id: 'rdr', n: 'Reindeer Dash', e: '🦌', g: 'Christmas', xm: 1, mx: 11, bs: 3.0, d: 'Tap left, right, left, right to make the reindeer run, and tap higher up to jump the fences and snowdrifts. How many metres can you run?',
+  rs: rcRows(3.0, ['Classic Dash', 'Marathon Trail · long and steady', 'Sprint · short fast bursts', 'Snowdrifts · lots of obstacles', 'Icy Track · slippery, slow to speed up', 'Tall Fences · a tight jump', 'Team Dash · run the goal together', 'Knockout Dash · last one standing'],
+    [{ cap: 9, dec: 2.4, ob: 1 }, { cap: 7, dec: 1.4, ob: 0.8 }, { cap: 11, dec: 3.6, ob: 1 }, { cap: 9, dec: 2.4, ob: 1.7 }, { cap: 9, dec: 0.8, ob: 1, gain: 0.6 }, { cap: 9, dec: 2.4, ob: 1, jt: 0.42 }], { cap: 9, dec: 2.4, ob: 1 }) });
+arcRace({ id: 'orn', n: 'Ornament Pairs', e: '🔮', g: 'Christmas', xm: 1, mx: 3, bs: 0.45, d: 'Flip two baubles at a time and find all the matching pairs. Clear the whole tree for a bonus, then get a new one!',
+  rs: rcRows(0.45, ['Classic Pairs', 'Small Tree · 4 pairs', 'Big Tree · 8 pairs', 'Quick Peek · see them first', 'Speedy Flip · mismatches hide fast', 'Golden Baubles · a gold pair is worth more', 'Team Pairs · match the goal together', 'Knockout Pairs · last one standing'],
+    [{ pairs: 6 }, { pairs: 4 }, { pairs: 8 }, { pairs: 6, peek: 2.2 }, { pairs: 6, hide: 0.35 }, { pairs: 6, gold: 1 }], { pairs: 6 }) });
+arcRace({ id: 'sts', n: 'Santa Says', e: '🎅', g: 'Christmas', xm: 1, mx: 4, bs: 0.7, d: 'Only do it when SANTA says it! When the grumpy troll says it, keep your hands still. Quick answers score double.',
+  rs: rcRows(0.7, ['Classic Santa Says', 'Quick Santa · short windows', 'Tricky Trolls · the troll talks a lot', 'Left or Right · tap the side Santa says', 'Slow Santa · a relaxed pace', 'Rapid Fire · very fast', 'Team Santa · say the goal together', 'Knockout Santa · last one standing'],
+    [{ gap: 1.3, win: 0.95, trick: 0.3 }, { gap: 1.0, win: 0.7, trick: 0.3 }, { gap: 1.2, win: 0.95, trick: 0.5 }, { gap: 1.4, win: 1.1, trick: 0.3, dirs: 1 }, { gap: 1.7, win: 1.3, trick: 0.25 }, { gap: 0.8, win: 0.6, trick: 0.35 }], { gap: 1.2, win: 0.9, trick: 0.35 }) });
+arcRace({ id: 'mzr', n: 'Rooftop Maze', e: '🏠', g: 'Christmas', xm: 1, mx: 2.5, bs: 0.35, d: 'Guide Santa across the snowy rooftops to the chimney. Grab the presents on the way. Every chimney you reach gives you a new maze!',
+  rs: rcRows(0.35, ['Classic Rooftops', 'Small Roofs · quick mazes', 'Big Roofs · large mazes', 'Open Roofs · loops and shortcuts', 'Foggy Night · you only see nearby', 'Present Hunt · lots of presents', 'Team Rooftops · reach the goal together', 'Knockout Rooftops · last one standing'],
+    [{ n: 7 }, { n: 5 }, { n: 9 }, { n: 7, loops: 0.2 }, { n: 7, fog: 2 }, { n: 7, gifts: 6 }], { n: 7 }) });
+arcRace({ id: 'cld', n: 'Cloud Hopper', e: '☁️', g: 'Christmas', xm: 1, mx: 12, bs: 1.2, d: 'Bounce up the night sky from cloud to cloud! Steer with your finger and climb as high as you can. Do not fall!',
+  rs: rcRows(1.2, ['Classic Climb', 'Stormy Sky · the clouds move', 'Fragile Clouds · they break', 'Star Springs · super bounces', 'Windy Night · the wind pushes you', 'Tiny Clouds · small landings', 'Team Climb · climb the goal together', 'Knockout Climb · last one standing'],
+    [{ mv: 0.15 }, { mv: 0.5 }, { frag: 0.35 }, { spring: 0.2 }, { wind: 1 }, { w: 0.7 }], { mv: 0.2 }) });
+arcRace({ id: 'mtn', n: 'Mitten Match', e: '🧤', g: 'Christmas', xm: 1, mx: 4, bs: 0.45, d: 'Two of these mittens are exactly the same. Spot the pair and tap them both! Quick matches earn a speed bonus.',
+  rs: rcRows(0.45, ['Classic Mittens', 'Few Mittens · only 9', 'Many Mittens · 16 to search', 'Look-alikes · only small differences', 'Quick Match · a longer speed bonus', 'Pattern Party · same colour, different patterns', 'Team Mittens · match the goal together', 'Knockout Mittens · last one standing'],
+    [{ n: 12 }, { n: 9 }, { n: 16 }, { n: 12, sim: 1 }, { n: 12, quick: 4 }, { n: 12, pat: 1 }], { n: 12 }) });
+arcRace({ id: 'lgt', n: 'Tree Lights', e: '💡', g: 'Christmas', xm: 1, mx: 3, bs: 0.35, d: 'Tap a bulb and it flips itself and its neighbours. Switch on every light on the tree, then do it again on the next one!',
+  rs: rcRows(0.35, ['Classic Lights · 3 × 3', 'Easy Lights · few switches to find', 'Big Tree · 4 × 4', 'Diagonal Switches · flips 8 neighbours', 'Perfect Solve · a bonus for the short way', 'Dark Tree · lots of dark bulbs', 'Team Lights · light the goal together', 'Knockout Lights · last one standing'],
+    [{ n: 3, k: 4 }, { n: 3, k: 3 }, { n: 4, k: 5 }, { n: 3, k: 4, diag: 1 }, { n: 3, k: 5, par: 1 }, { n: 4, k: 7 }], { n: 3, k: 4 }) });
+arcRace({ id: 'gsl', n: 'Gift Slide', e: '🎁', g: 'Christmas', xm: 1, mx: 2.5, bs: 0.3, d: 'The wrapping paper got all mixed up! Slide the pieces into the empty space until the gift looks right again.',
+  rs: rcRows(0.3, ['Classic Slide · 3 × 3', 'Easy Slide · 2 × 3', 'Big Slide · 3 × 4', 'Picture Only · no numbers', 'Quick Shuffle · a short scramble', 'Tough Shuffle · a long scramble', 'Team Slide · wrap the goal together', 'Knockout Slide · last one standing'],
+    [{ r: 3, c: 3, k: 14 }, { r: 2, c: 3, k: 8 }, { r: 3, c: 4, k: 22 }, { r: 3, c: 3, k: 14, nonum: 1 }, { r: 3, c: 3, k: 8 }, { r: 3, c: 3, k: 26 }], { r: 3, c: 3, k: 14 }) });
+arcRace({ id: 'cwd', n: 'Carol Words', e: '🎶', g: 'Christmas', xm: 1, mx: 6, bs: 0.8, d: 'The letters of a Christmas word are all jumbled up! Tap them in the right order to spell it. No mistakes earns a bonus.',
+  rs: rcRows(0.8, ['Classic Words', 'Short Words · 3 to 5 letters', 'Long Words · 7 to 10 letters', 'No Clues · no picture hint', 'Speed Words · a bonus for fast spelling', 'Backwards Words · spell from the end', 'Team Words · spell the goal together', 'Knockout Words · last one standing'],
+    [{ lo: 4, hi: 7, clue: 1 }, { lo: 3, hi: 5, clue: 1 }, { lo: 7, hi: 10, clue: 1 }, { lo: 4, hi: 7, clue: 0 }, { lo: 4, hi: 7, clue: 1, quick: 5 }, { lo: 4, hi: 6, clue: 1, rev: 1 }], { lo: 4, hi: 7, clue: 1 }) });
+arcRace({ id: 'snt', n: 'Snowflake Trace', e: '❄️', g: 'Christmas', xm: 1, mx: 8, bs: 0.6, d: 'Press on the glowing ring and drag along the sparkling trail without wandering off it. Reach the star at the end!',
+  rs: rcRows(0.6, ['Classic Trace', 'Wide Trail · easy to stay on', 'Thin Trail · very precise', 'Long Trail · lots of curves', 'Ghost Trail · you only see it nearby', 'Short Trail · quick and easy', 'Team Trace · trace the goal together', 'Knockout Trace · last one standing'],
+    [{ tol: 30, n: 5 }, { tol: 44, n: 5 }, { tol: 20, n: 5 }, { tol: 28, n: 8 }, { tol: 30, n: 5, ghost: 1 }, { tol: 30, n: 3 }], { tol: 30, n: 5 }) });
 /* ---------- admin commands — category "Arcade" ---------- */
 const ARCC = 'Arcade';
 const arcWho = r => r.seats.filter(s => s.c).map(s => s.c.user.name).join(', ') || 'bots only';
@@ -10364,7 +10637,7 @@ def('wdtop', 'wdtop   (the all-time best times on the three tracks)', WDC, () =>
 
 /*SQ:BEGIN — generated from srcsq/sq_server.js (do not edit between the markers by hand without updating the source)*/
 /* =====================================================================================================
-   v15 — THE SHAPE GAMES: an arena that the ADMINS run (they are the Game Masters) and everybody else plays.
+   v15 — INC GAMES: an arena that the ADMINS run (they are the Game Masters) and everybody else plays.
    The Game Masters open an arena, hand out the cookie shapes, switch the lights between green and red, and decide who is out.
    Rounds: Red Light, Green Light (run to the line, freeze on red) · Cookie Carving (trace your shape without cracking it) · Tug of War (tap!).
    The server owns the rules: where everybody is, who moved on red, how far a cookie is carved (it checks that nobody is faster than a real hand),
@@ -10372,6 +10645,13 @@ def('wdtop', 'wdtop   (the all-time best times on the three tracks)', WDC, () =>
    Original names and look: no real show, brand or character is used.
    ===================================================================================================== */
 const SQ = { MAX: 60, GMS: 8, W: 480, L: 1000, SPEED: 72, GRACE: 0.8, MOVE: 7, DAYCAP: 5000, PART: 25, PRIZE: 100000, CD: 3000 };
+/* v18: three difficulties. EASY (the default for a new arena) gives more time to stop on red, forgives a little drift, shortens the red lights and lets a cookie take more cracks. NORMAL is how the game was before. */
+const SQ_DIFF = [
+  { n: 'EASY', grace: 1.6, move: 14, dur: 90, tw: 25, cracks: 8, red: [1.4, 1.6], green: [3.0, 3.5] },
+  { n: 'NORMAL', grace: SQ.GRACE, move: SQ.MOVE, dur: 75, tw: 20, cracks: 5, red: [1.8, 2.7], green: [2.5, 3.0] },
+  { n: 'HARD', grace: 0.5, move: 4, dur: 60, tw: 15, cracks: 3, red: [2.2, 3.0], green: [2.0, 2.5] }
+];
+const sqDf = r => SQ_DIFF[Math.max(0, Math.min(2, (r && r.opt && r.opt.diff) | 0))];
 const SQ_SHAPES = [   // cookie shapes: id, name, glyph, difficulty (1 easy … 5 hard), the fastest time (seconds) anybody could carve it in
   { id: 'circle', n: 'Circle', e: '⚪', d: 1, min: 9 },
   { id: 'triangle', n: 'Triangle', e: '🔺', d: 2, min: 12 },
@@ -10384,7 +10664,7 @@ const SQ_GAMES = { rl: ['Red Light, Green Light', '🚦'], ck: ['Cookie Carving'
 const sqRooms = new Map();
 let sqSeq = 0, sqInfoSig = '', sqInfoAt = 0;
 const sqDay = () => new Date().toISOString().slice(0, 10);
-function sqUser(u) {   // the Shape Games record on an account: games, wins, rounds survived and the play coins won today
+function sqUser(u) {   // Inc Games record on an account: games, wins, rounds survived and the play coins won today
   let s = u.sq; if (!s || typeof s !== 'object' || Array.isArray(s)) s = u.sq = {};
   if (s.d !== sqDay()) { s.d = sqDay(); s.c = 0; }
   for (const k of ['g', 'w', 'rd', 'c']) if (!(s[k] >= 0)) s[k] = 0;
@@ -10403,7 +10683,7 @@ const sqInfoMsg = () => ({ t: 'sqinfo', arenas: [...sqRooms.values()].filter(r =
 function sqLog(r, text) { r.log.push({ t: Date.now(), text }); if (r.log.length > 40) r.log.shift(); }
 function sqEv(r, ev, text) { if (text) sqLog(r, text); sqSendAll(r, Object.assign({ t: 'sqev', rd: r.rd }, ev, text ? { txt: text } : {})); r.dirty = true; }
 function sqNewRoom(c, pub) {
-  return { id: ++sqSeq, code: sqMkCode(), host: c.user.name, hostKey: key(c.user.name), st: 'lobby', g: null, rd: 0, opt: { auto: 0, dur: 75, cracks: 5, prize: 1000, twDur: 20, pub: pub ? 1 : 0 }, ps: [], gms: new Set(), specs: new Set(), rl: null, tw: null, log: [], t0: 0, go: 0, tEnd: 0, dur: 0, snT: 0, dirty: true, made: Date.now() };
+  return { id: ++sqSeq, code: sqMkCode(), host: c.user.name, hostKey: key(c.user.name), st: 'lobby', g: null, rd: 0, opt: { auto: 0, dur: SQ_DIFF[0].dur, cracks: SQ_DIFF[0].cracks, prize: 1000, twDur: SQ_DIFF[0].tw, pub: pub ? 1 : 0, diff: 0 }, ps: [], gms: new Set(), specs: new Set(), rl: null, tw: null, log: [], t0: 0, go: 0, tEnd: 0, dur: 0, snT: 0, dirty: true, made: Date.now() };
 }
 function sqSeat(r, c) {   // a new contestant gets the lowest free number
   let n = 1; while (r.ps[n]) n++;
@@ -10425,7 +10705,7 @@ function sqSnapMsg(r) {   // the part that changes all the time: [number, status
 function sqSnap(r) { r.snT = Date.now(); r.dirty = false; sqSendAll(r, sqSnapMsg(r)); }
 function sqRoomAll(r) { for (const c of sqAudience(r)) { try { c.send(sqRoomMsg(r, c)); } catch (_) { /* gone */ } } sqSnap(r); sqInfoSig = ''; }
 function sqResend(c) { const a = c.sq; if (!a) return; c.send(sqRoomMsg(a.r, c)); c.send(sqSnapMsg(a.r)); }
-function sqPay(u, n) {   // play coins from a Shape Game (a daily limit keeps it fair); returns how many were paid
+function sqPay(u, n) {   // play coins from an Inc Game (a daily limit keeps it fair); returns how many were paid
   const st = sqUser(u), room = Math.max(0, SQ.DAYCAP - st.c), g = Math.min(Math.max(0, Math.floor(n)), room);
   if (g > 0) { st.c += g; editUser(u, x => { x.coins += g; }); }
   return g;
@@ -10433,10 +10713,10 @@ function sqPay(u, n) {   // play coins from a Shape Game (a daily limit keeps it
 /* ---------- opening, joining, leaving ---------- */
 function sqOpen(c, m) {
   const u = c.user; if (!u) return;
-  if (!sqIsGM(c)) return toast(c, '🔺 Only admins can host a Shape Game.', 'bad');
+  if (!sqIsGM(c)) return toast(c, '🔺 Only admins can host an Inc Game.', 'bad');
   if (c.sq) { sqResend(c); return; }
   if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.xw) leaveAll(c);
-  tradeDrop(c, `${u.name} opened a Shape Game — trade cancelled.`);
+  tradeDrop(c, `${u.name} opened an Inc Game — trade cancelled.`);
   const r = sqNewRoom(c, !(m && m.pub === 0));
   sqRooms.set(r.id, r); r.gms.add(c); c.sq = { r, n: 0, gm: true };
   sqLog(r, `${u.name} opened the arena`);
@@ -10454,7 +10734,7 @@ function sqJoin(c, m) {
   const gm = sqIsGM(c) && !(m && m.play);
   if (gm && r.gms.size >= SQ.GMS) return c.send({ t: 'sqdeny', why: 'gmfull' });
   if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.xw) leaveAll(c);
-  tradeDrop(c, `${u.name} joined a Shape Game — trade cancelled.`);
+  tradeDrop(c, `${u.name} joined an Inc Game — trade cancelled.`);
   if (gm) { r.gms.add(c); c.sq = { r, n: 0, gm: true }; sqLog(r, `${u.name} joined as a Game Master`); }
   else {
     const back = sqPlayers(r).find(p => key(p.name) === key(u.name));   // a player who left (or lost the connection) comes back to the same number
@@ -10551,7 +10831,7 @@ function sqCrown(r) {   // the game is won: the people who are still in share th
     const u = p.c && p.c.user ? p.c.user : find(p.name); if (!u) continue;
     const win = winners.includes(p), paid = sqPay(u, SQ.PART * Math.min(8, p.played) + (win ? each : 0));
     editUser(u, x => { const s = sqUser(x); s.g += 1; s.rd += p.played; if (win) s.w += 1; });
-    if (p.c) toast(p.c, win ? `🏆 You survived the Shape Games! +${paid} 🪙` : `🎮 Thanks for playing: +${paid} 🪙`, win ? 'good' : '');
+    if (p.c) toast(p.c, win ? `🏆 You survived Inc Games! +${paid} 🪙` : `🎮 Thanks for playing: +${paid} 🪙`, win ? 'good' : '');
     if (win) names.push(p.name);
   }
   r.st = 'over';
@@ -10584,7 +10864,7 @@ function sqGm(c, m) {
     case 'elim': for (const n of list) { const p = r.ps[n]; if (p.st !== 'out') sqOut(r, p, 'decided by the Game Master'); } break;
     case 'safe': for (const n of list) { const p = r.ps[n]; if (p.st === 'in') sqSafe(r, p, 'decided by the Game Master'); } break;
     case 'revive': for (const n of list) { const p = r.ps[n]; if (p.st !== 'in' || p.caught) { p.st = 'in'; if (r.st === 'live') sqRespawn(r, p); else p.caught = 0; sqEv(r, { k: 'revive', n, name: p.name }, `${sqNum(n)} ${p.name} is back in`); } } break;
-    case 'forgive': for (const n of list) { const p = r.ps[n]; if (p.st === 'in' && p.caught) { const was = p.caught; p.caught = 0; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck' && was === 3) p.crk = Math.max(0, r.opt.cracks - 2); sqEv(r, { k: 'forgive', n, name: p.name }, `${sqNum(n)} ${p.name} is forgiven`); } } break;
+    case 'forgive': for (const n of list) { const p = r.ps[n]; if (p.st === 'in' && p.caught) { const was = p.caught; p.caught = 0; p.fg = Date.now() + 3000; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck' && was === 3) p.crk = Math.max(0, r.opt.cracks - 2); sqEv(r, { k: 'forgive', n, name: p.name }, `${sqNum(n)} ${p.name} is forgiven`); } } break;
     case 'cookie': for (const n of list) { const p = r.ps[n]; if (p.st !== 'in') p.st = 'in'; sqRespawn(r, p); sqEv(r, { k: 'cookie', n, name: p.name }, `${sqNum(n)} ${p.name} gets a new cookie`); } break;
     case 'shape': {
       if (!list.length) break;
@@ -10600,7 +10880,7 @@ function sqGm(c, m) {
     case 'team': for (const n of list) r.ps[n].team = m.tm === 1 || m.tm === 2 ? m.tm : 0; r.dirty = true; break;   // (the field is called tm: a field called t would replace the message type)
     case 'teams': { const who = sqPlayers(r).filter(p => p.st !== 'out'); for (let i = who.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [who[i], who[j]] = [who[j], who[i]]; } who.forEach((p, i) => { p.team = (i % 2) + 1; }); sqEv(r, { k: 'teams' }, '🪢 Two teams were picked at random'); break; }
     case 'outall': for (const p of sqPlayers(r)) if (p.st === 'in' && p.caught) sqOut(r, p, 'decided by the Game Master'); break;
-    case 'forgiveall': for (const p of sqPlayers(r)) if (p.st === 'in' && p.caught) { p.caught = 0; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck') p.crk = Math.max(0, r.opt.cracks - 2); } sqEv(r, { k: 'forgive', n: 0 }, 'Everybody who was caught is forgiven'); break;
+    case 'forgiveall': for (const p of sqPlayers(r)) if (p.st === 'in' && p.caught) { p.caught = 0; p.fg = Date.now() + 3000; if (r.g === 'rl') { p.rx = p.x; p.ry = p.y; } if (r.g === 'ck') p.crk = Math.max(0, r.opt.cracks - 2); } sqEv(r, { k: 'forgive', n: 0 }, 'Everybody who was caught is forgiven'); break;
     case 'opt': {
       const k = String(m.k || ''), v = Number(m.v);
       if (k === 'auto') r.opt.auto = m.v ? 1 : 0;
@@ -10609,6 +10889,7 @@ function sqGm(c, m) {
       else if (k === 'twDur') r.opt.twDur = Math.max(8, Math.min(60, Math.floor(v) || 20));
       else if (k === 'cracks') r.opt.cracks = Math.max(1, Math.min(12, Math.floor(v) || 5));
       else if (k === 'prize') r.opt.prize = Math.max(0, Math.min(SQ.PRIZE, Math.floor(v) || 0));
+      else if (k === 'diff') { const d = Math.max(0, Math.min(2, Math.floor(v) || 0)), P = SQ_DIFF[d]; r.opt.diff = d; r.opt.dur = P.dur; r.opt.twDur = P.tw; r.opt.cracks = P.cracks; sqEv(r, { k: 'diff', d }, `${P.n} mode`); }   // a preset sets the times and the cracks too; the Game Master can still change them one by one
       sqRoomAll(r); break;
     }
     case 'say': { const t = String(m.text || '').replace(/[<>]/g, '').trim().slice(0, 140); if (t) sqEv(r, { k: 'say', by: c.user.name, text: t }, `📣 ${c.user.name}: ${t}`); break; }
@@ -10641,6 +10922,7 @@ H.sqm = (c, m) => {   // Red Light, Green Light: "I am here" (the server only le
   let dx = nx - p.x, dy = ny - p.y; const d = Math.hypot(dx, dy);
   if (d > p.bud) { dx *= p.bud / d; dy *= p.bud / d; p.bud = 0; } else p.bud -= d;
   p.x = Math.max(10, Math.min(SQ.W - 10, p.x + dx)); p.y = Math.max(0, Math.min(SQ.L + 20, p.y + dy));
+  if (p.fg) { if (now <= p.fg) { p.rx = p.x; p.ry = p.y; } p.fg = 0; }   // after a forgiving (for 3 seconds), the first position is not counted as moving: the player's own screen was a little ahead of the server when they were caught (slow phones, long pings), and used to be caught again at once
   if (p.y >= SQ.L) { r.rl.fin += 1; p.fin = r.rl.fin; sqSafe(r, p, 'reached the line'); }
 };
 H.sqck = (c, m) => {   // Cookie Carving: "my cookie is this far carved and has this many cracks" (never more than a real hand could do)
@@ -10667,12 +10949,13 @@ function sqTick() {
       else if (r.g === 'rl' && r.rl && now >= r.go) {
         const L = r.rl;
         if (L.auto && now >= L.nextAt) {
-          if (L.light === 'g') { L.light = 'r'; L.nextAt = now + 1800 + Math.random() * 2700; } else { L.light = 'g'; L.nextAt = now + 2500 + Math.random() * 3000; }
+          const D = sqDf(r);
+          if (L.light === 'g') { L.light = 'r'; L.nextAt = now + (D.red[0] + Math.random() * D.red[1]) * 1000; } else { L.light = 'g'; L.nextAt = now + (D.green[0] + Math.random() * D.green[1]) * 1000; }
           L.lt = now; L.armed = false; sqEv(r, { k: 'light', v: L.light });
         }
         if (L.light === 'r') {
-          if (!L.armed) { if (now - L.lt >= SQ.GRACE * 1000) { L.armed = true; for (const p of sqPlayers(r)) { p.rx = p.x; p.ry = p.y; } } }   // everybody has had time to stop: this is where they are standing
-          else for (const p of sqPlayers(r)) if (p.st === 'in' && !p.caught && Math.hypot(p.x - p.rx, p.y - p.ry) > SQ.MOVE) sqCaught(r, p, 1);
+          if (!L.armed) { if (now - L.lt >= sqDf(r).grace * 1000) { L.armed = true; for (const p of sqPlayers(r)) { p.rx = p.x; p.ry = p.y; } } }   // everybody has had time to stop: this is where they are standing
+          else for (const p of sqPlayers(r)) if (p.st === 'in' && !p.caught && Math.hypot(p.x - p.rx, p.y - p.ry) > sqDf(r).move) sqCaught(r, p, 1);
         }
       }
       if (r.st === 'live' && r.g !== 'tw' && now >= r.go && !sqPlayers(r).some(p => p.st === 'in' && !p.caught)) sqEndRound(r, 'done');   // everybody has either made it or is waiting for the Game Master
@@ -10686,37 +10969,46 @@ function sqTick() {
   }
 }
 /* ---------- admin commands ---------- */
-def('sq', 'sq', 'Shape Games', () => {
-  if (!sqRooms.size) return '🔺 Shape Games: no arena is open. Open one with the SHAPE GAMES button (or the command sqopen).';
-  return '🔺 Shape Games:\n' + [...sqRooms.values()].map(r => `  #${r.id} code ${r.code} ${r.opt.pub ? '(public)' : '(private)'}: host ${r.host}, ${sqCount(r)} player(s), ${r.gms.size} GM(s), ${r.st}${r.g ? ' · ' + SQ_GAMES[r.g][0] + ' · round ' + r.rd : ''}`).join('\n') + '\nCommands:  sqopen [private]   sqclose <code|all>   sqkick <user>   sqprize <coins>';
+def('sq', 'sq', 'Inc Games', () => {
+  if (!sqRooms.size) return '🔺 Inc Games: no arena is open. Open one with INC GAMES button (or the command sqopen).';
+  return '🔺 Inc Games:\n' + [...sqRooms.values()].map(r => `  #${r.id} code ${r.code} ${r.opt.pub ? '(public)' : '(private)'}: host ${r.host}, ${sqCount(r)} player(s), ${r.gms.size} GM(s), ${r.st}${r.g ? ' · ' + SQ_GAMES[r.g][0] + ' · round ' + r.rd : ''}`).join('\n') + '\nCommands:  sqopen [private]   sqclose <code|all>   sqkick <user>   sqprize <coins>';
 });
-def('sqopen', 'sqopen [private]', 'Shape Games', (c, a) => { if (c.sq) return 'You are already in an arena.'; sqOpen(c, { pub: /^p/i.test(a[0] || '') ? 0 : 1 }); return c.sq ? '🔺 Arena open — you are the Game Master. Code ' + c.sq.r.code : 'Could not open an arena right now.'; });
-def('sqclose', 'sqclose <code|all>', 'Shape Games', (c, a) => {
+def('sqopen', 'sqopen [private]', 'Inc Games', (c, a) => { if (c.sq) return 'You are already in an arena.'; sqOpen(c, { pub: /^p/i.test(a[0] || '') ? 0 : 1 }); return c.sq ? '🔺 Arena open — you are the Game Master. Code ' + c.sq.r.code : 'Could not open an arena right now.'; });
+def('sqclose', 'sqclose <code|all>', 'Inc Games', (c, a) => {
   const w = String(a[0] || '').toUpperCase(); if (!w) return 'Usage: sqclose <code|all>';
   const lst = w === 'ALL' ? [...sqRooms.values()] : [...sqRooms.values()].filter(r => r.code === w);
   if (!lst.length) return 'No such arena.';
   for (const r of lst) sqClose(r, 'An admin closed the arena.');
   return `Closed ${lst.length} arena(s).`;
 });
-def('sqkick', 'sqkick <user>', 'Shape Games', (c, a) => {
+def('sqkick', 'sqkick <user>', 'Inc Games', (c, a) => {
   const x = online.get(key(a[0])); if (!x || !x.sq) return 'That player is not in an arena.';
   sqLeave(x, true); return `${x.user.name} was removed from the arena.`;
 });
-def('sqprize', 'sqprize <coins>', 'Shape Games', (c, a) => { if (!c.sq || !c.sq.gm) return 'You are not a Game Master in an arena.'; const n = Math.max(0, Math.min(SQ.PRIZE, Math.floor(Number(a[0])) || 0)); c.sq.r.opt.prize = n; sqRoomAll(c.sq.r); return `Prize set to ${n} coins.`; });
+def('sqdiff', 'sqdiff <easy|normal|hard>', 'Inc Games', (c, a) => {
+  if (!c.sq || !c.sq.gm) return 'You are not a Game Master in an arena.';
+  const w = String(a[0] || '').toLowerCase(), d = ['easy', 'normal', 'hard'].findIndex(x => x.startsWith(w) && w);
+  if (d < 0) return `Difficulty is ${sqDf(c.sq.r).n}. Use: sqdiff easy | normal | hard.`;
+  const r = c.sq.r, P = SQ_DIFF[d]; r.opt.diff = d; r.opt.dur = P.dur; r.opt.twDur = P.tw; r.opt.cracks = P.cracks; sqEv(r, { k: 'diff', d }, `${P.n} mode`); sqRoomAll(r);
+  return `${P.n} mode: ${P.grace}s to stop on red, ${P.cracks} cracks, ${P.dur}s rounds.`;
+});
+def('sqprize', 'sqprize <coins>', 'Inc Games', (c, a) => { if (!c.sq || !c.sq.gm) return 'You are not a Game Master in an arena.'; const n = Math.max(0, Math.min(SQ.PRIZE, Math.floor(Number(a[0])) || 0)); c.sq.r.opt.prize = n; sqRoomAll(c.sq.r); return `Prize set to ${n} coins.`; });
 /*SQ:END*/
 
 /*XW:BEGIN — generated from srcxw/xw_*.js (do not edit between the markers by hand without updating the source)*/
 /* =====================================================================================================
    v16 — WORLDS: the rules that the server AND the game screen both need (one source, two copies).
-   200 worlds on 7 engines:  ob = obstacle courses (50) · du = shooter duels (32) · sv = survival (20) · tg = tag & team games (20)
-                             si = simulators (34) · ty = tycoons (28) · td = tower defense (16).
+   v18: more worlds. The numbers never move (a saved world id keeps meaning the same world); new worlds are only ever added at the end.
+   Kinds ("engines"):  ob = obstacle courses · du = shooter duels (v18: + laser tag, glow blade, dodgeball) · sv = survival (v18: + spleef) · tg = tag & team games
+                       si = simulators · ty = tycoons · td = tower defense · lr = laser rooms · er = escape rooms · tm = three monkeys · fs = fun server hangouts.
+   NOTE (v18 interim): lr, er, tm and fs are switched OFF (count 0) until the walk-around rooms have a game screen and tests; planned sizes are lr 10 · er 8 · tm 6 · fs 12.
    A world is named "<engine><number>", for instance ob7 or du12. Maps, weapons and hazards are plain functions of their numbers.
    ===================================================================================================== */
-const XW_N = { ob: 50, du: 32, sv: 20, tg: 20, si: 34, ty: 28, td: 16 };
-const XW_KINDS = ['ob', 'du', 'sv', 'tg', 'si', 'ty', 'td'];
-const XW_TOTAL = 200;
+const XW_N = { ob: 50, du: 72, sv: 26, tg: 28, si: 34, ty: 28, td: 16, lr: 0, er: 0, tm: 0, fs: 12, sp: 1 };   // sp = the sports (v17): sp0 is table tennis; they are NOT part of the worlds
+const XW_KINDS = ['ob', 'du', 'sv', 'tg', 'si', 'ty', 'td', 'lr', 'er', 'tm', 'fs'];
+const XW_TOTAL = XW_KINDS.reduce((a, k) => a + XW_N[k], 0);
 function xwParse(id) {
-  const m = /^(ob|du|sv|tg|si|ty|td)(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
+  const m = /^(ob|du|sv|tg|si|ty|td|lr|er|tm|fs|sp)(\d{1,2})$/.exec(String(id || '')); if (!m) return null;
   const n = Number(m[2]); if (n >= XW_N[m[1]] || String(n) !== m[2]) return null;
   return { k: m[1], n, id: m[1] + n };
 }
@@ -10736,16 +11028,26 @@ const XW_GUNS = {
   burst: { n: 'Burst Rifle', e: '🔫', dmg: 15, rate: 3, mag: 30, rel: 1.6, spr: .014, rng: 80, auto: 0, pel: 1, hs: 1.5, burst: 3, col: [1, .5, 1] },
   revolver: { n: 'Revolver', e: '🔫', dmg: 52, rate: 1.7, mag: 6, rel: 2.3, spr: .005, rng: 75, auto: 0, pel: 1, hs: 1.5, col: [1, .9, .6] },
   smg: { n: 'Zip SMG', e: '🔫', dmg: 11, rate: 14, mag: 40, rel: 1.7, spr: .038, rng: 45, auto: 1, pel: 1, hs: 1.4, col: [.6, .8, 1] },
-  knife: { n: 'Knife', e: '🔪', dmg: 55, rate: 2.2, mag: 0, rel: 0, spr: 0, rng: 2.8, auto: 0, pel: 1, hs: 1, melee: 1, col: [1, 1, 1] }
+  knife: { n: 'Knife', e: '🔪', dmg: 55, rate: 2.2, mag: 0, rel: 0, spr: 0, rng: 2.8, auto: 0, pel: 1, hs: 1, melee: 1, col: [1, 1, 1] },
+  /* v18 */
+  laser: { n: 'Laser Tagger', e: '🔦', dmg: 100, rate: 4.5, mag: 999, rel: 0, spr: .004, rng: 90, auto: 0, pel: 1, hs: 1, inf: 1, tag: 1, col: [.35, 1, .85] },
+  blade: { n: 'Glow Blade', e: '🗡️', dmg: 34, rate: 2.2, mag: 0, rel: 0, spr: 0, rng: 2.9, auto: 0, pel: 1, hs: 1, melee: 1, blade: 1, col: [.45, .85, 1] },
+  ball: { n: 'Dodgeball', e: '🏐', dmg: 100, rate: 1.5, mag: 999, rel: 0, spr: .012, rng: 48, auto: 0, pel: 1, hs: 1, inf: 1, ball: 1, col: [1, .55, .25] }
 };
 const XW_KITS = [['blaster', 'pistol'], ['scatter', 'pistol'], ['longshot', 'pistol'], ['burst', 'revolver'], ['smg', 'pistol'], ['blaster', 'revolver'], ['smg', 'revolver'], ['scatter', 'revolver']];
 const XD_MODES = [
   { id: 'duel', n: '1v1 Duel', e: '⚔️', size: 2, teams: 2, per: 1, rounds: 5, d: 'First to 5 round wins. Everybody gets the same random weapons each round.' },
   { id: 'duo', n: '2v2 Duel', e: '🤝', size: 4, teams: 2, per: 2, rounds: 5, d: 'Two against two, first team to 5 round wins. A new random kit every round.' },
   { id: 'ffa', n: 'Free for All', e: '💥', size: 8, teams: 0, kills: 15, time: 240, d: 'Eight shooters, first to 15 knockouts. Respawn and keep fighting.' },
-  { id: 'tdm', n: 'Team Deathmatch', e: '🚩', size: 8, teams: 2, per: 4, kills: 30, time: 300, d: 'Red against blue, first team to 30 knockouts.' }
+  { id: 'tdm', n: 'Team Deathmatch', e: '🚩', size: 8, teams: 2, per: 4, kills: 30, time: 300, d: 'Red against blue, first team to 30 knockouts.' },
+  /* v18 — more first-person games (they use the same shooter engine) */
+  { id: 'ltag', n: 'Laser Tag Teams', e: '🔦', size: 8, teams: 2, per: 4, kills: 40, time: 180, tag: 1, gun: 'laser', d: 'Glowing laser taggers, no blood: a hit powers the other player down for 3 seconds. Most tags in 3 minutes wins.' },
+  { id: 'lffa', n: 'Laser Tag Free for All', e: '🔦', size: 8, teams: 0, kills: 25, time: 180, tag: 1, gun: 'laser', d: 'Every tagger for themselves. Tag as many people as you can in 3 minutes.' },
+  { id: 'blade1', n: 'Glow Blade 1v1', e: '🗡️', size: 2, teams: 2, per: 1, rounds: 3, blade: 1, gun: 'blade', d: 'A glowing blade each. Swing, hold the guard, and parry just in time to stagger your rival. First to 3 rounds.' },
+  { id: 'blade2', n: 'Glow Blade 2v2', e: '🗡️', size: 4, teams: 2, per: 2, rounds: 3, blade: 1, gun: 'blade', d: 'Two against two with glowing blades. Guard, parry and team up. First team to 3 rounds.' },
+  { id: 'dodge', n: 'Dodgeball', e: '🏐', size: 8, teams: 2, per: 4, rounds: 3, ball: 1, gun: 'ball', d: 'Throw the ball: whoever it hits is out for the round. Last team with a player standing wins. First to 3 rounds.' }
 ];
-const xdOf = n => ({ map: n % 8, mode: XD_MODES[Math.floor(n / 8) % 4], mi: Math.floor(n / 8) % 4 });
+const xdOf = n => { const mi = Math.min(XD_MODES.length - 1, Math.floor(n / 8)); return { map: n % 8, mode: XD_MODES[mi], mi }; };
 
 /* ---------- survival and tag ---------- */
 const XS_KINDS = [
@@ -10758,9 +11060,13 @@ const XS_KINDS = [
   { id: 'crush', n: 'Crusher Floor', e: '🔨', map: [8, 8], d: 'Giant blocks slam down on the floor. Watch the shadows.' },
   { id: 'color', n: 'Colour Floor', e: '🎨', map: [11, 11], d: 'Stand on the called colour — every other tile drops away.' },
   { id: 'lava', n: 'Rising Lava', e: '🌋', map: [12, 12], d: 'The lava keeps rising. Climb the tower to stay alive!' },
-  { id: 'cannon', n: 'Cannon Fire', e: '🎳', map: [8, 7], d: 'Cannons fire balls along the lanes. Jump or dodge!' }
+  { id: 'cannon', n: 'Cannon Fire', e: '🎳', map: [8, 7], d: 'Cannons fire balls along the lanes. Jump or dodge!' },
+  /* v18 — spleef: you dig the floor away under the others (click / DIG) */
+  { id: 'spleef', n: 'Snow Spleef', e: '⛄', map: [11, 11], dig: 1, hits: 1, d: 'Dig the floor away from under the others. Click the floor tile you are looking at to remove it. Last one standing wins.' },
+  { id: 'ice', n: 'Ice Spleef', e: '🧊', map: [11, 11], dig: 1, hits: 2, d: 'Tough ice: every tile cracks first and breaks on the second hit. Dig the others off the ice!' },
+  { id: 'lspleef', n: 'Lava Spleef', e: '🌋', map: [11, 11], dig: 1, hits: 1, rim: 2, d: 'Dig, but hurry: the lava eats the outer rim of the floor as time goes by.' }
 ];
-const xsOf = n => ({ kind: XS_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 });
+const xsOf = n => n < 20 ? ({ kind: XS_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 }) : ({ kind: XS_KINDS[10 + (n - 20) % 3], ki: 10 + (n - 20) % 3, v: Math.floor((n - 20) / 3) % 2 });
 const XT_KINDS = [
   { id: 'tag', n: 'Tag', e: '🏃', map: [8, 9], d: 'One player is IT. Touch someone to pass it on. Whoever holds it the least wins.' },
   { id: 'infect', n: 'Infection', e: '🧟', map: [9, 8], d: 'The infected spread by touch. Survive until time runs out.' },
@@ -10771,13 +11077,16 @@ const XT_KINDS = [
   { id: 'ctf', n: 'Capture the Flag', e: '🚩', map: [8, 9], d: 'Steal the other team\'s flag and carry it home.' },
   { id: 'coins', n: 'Coin Grab', e: '🪙', map: [8, 9], d: 'Coins pop up everywhere. Grab the most before time is up.' },
   { id: 'turf', n: 'Paint Turf', e: '🎨', map: [11, 8], d: 'Run over the floor to paint it your colour. Most turf wins.' },
-  { id: 'sumo', n: 'Sumo Ring', e: '🤼', map: [10, 10], d: 'Shove the others off the ring with your dash. Last one on wins.' }
+  { id: 'sumo', n: 'Sumo Ring', e: '🤼', map: [10, 10], d: 'Shove the others off the ring with your dash. Last one on wins.' },
+  /* v18 — worlds tg20 … tg27: the chameleon rooms (see xw_a_y_cham.js) */
+  { id: 'cham', n: 'Chameleon Hide & Seek', e: '🦎', map: [13, 13], d: 'Hiders are chameleons: scan a prop, become it and keep still so the disguise locks. Seekers wait 20 seconds with their eyes shut, then walk up to a suspect, face it and TAG — but a wrong guess costs health.' }
 ];
-const xtOf = n => ({ kind: XT_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 });
+const xtOf = n => n < 20 ? ({ kind: XT_KINDS[n % 10], ki: n % 10, v: Math.floor(n / 10) % 2 }) : ({ kind: XT_KINDS[10], ki: 10, v: 0, th: (n - 20) % 8 });
+const xtMapOf = o => o.th != null ? 13 + o.th : o.kind.map[o.v];   // which arena a tag world is played on
 
 /* ---------- the arenas: a floor, boxes you can stand on or hide behind, and spawn points (x, z, heading) ----------
    box = [x, z, width, depth, height, floorY]. The same function builds the same arena on both sides. */
-const XW_MAPS_N = 13, _xwMapCache = {};
+const XW_MAPS_N = 21, _xwMapCache = {};     // 13 arenas + the 8 chameleon rooms
 function xwMap(i) {
   i = ((i | 0) % XW_MAPS_N + XW_MAPS_N) % XW_MAPS_N;
   if (_xwMapCache[i]) return _xwMapCache[i];
@@ -10814,6 +11123,7 @@ function xwMap(i) {
       for (let k = 0; k < 6; k++) { const a = k * 1.047; add([Math.cos(a) * 12.5, Math.sin(a) * 12.5, 3, 3, 1 + (k % 3) * .6]); }
       break;
     }
+    default: xwChamBuild(M, i - 13);   // the chameleon rooms (xw_a_y_cham.js)
   }
   const sp = [], spA = [], spB = [];
   if (M.shape === 'circle') { for (let k = 0; k < 16; k++) { const a = k / 16 * 6.2832, R = M.hw - 3; sp.push([Math.cos(a) * R, Math.sin(a) * R, Math.atan2(-Math.cos(a), -Math.sin(a)) + 0]); } for (let k = 0; k < 16; k++) (k % 2 ? spB : spA).push(sp[k]); }
@@ -10843,6 +11153,16 @@ function xwGround(M, x, z, y, r) {
 /* ---------- survival hazards: everything is a function of (kind, variant, seed, seconds since the round began) ---------- */
 function xsMapOf(kind, v) { return xwMap(kind.map[v ? 1 : 0]); }
 function xsTiles(M) { return { n: M.tn || 8, s: M.tile || 3 }; }
+/* the grid of floor tiles of a map (spleef: 8 x 8 tiles of 4 m, or 10 x 10 of 3.2 m in turbo) */
+function xsGridOf(kind, v, M) { if ((kind.id === 'tiles' && v) || kind.dig) { const n = v ? 10 : 8; return { n, s: (M.hw * 2) / n }; } return xsTiles(M); }
+/* spleef: the outer rim of the floor melts away ring after ring (lava spleef): the number of rings that are gone at time t, and when the next one goes */
+function xsRimInfo(kind, v, t) { if (!kind.rim) return { gone: 0, next: 1e9 }; const fast = kind.rim === 2, t0 = fast ? (v ? 15 : 20) : (v ? 45 : 60), per = fast ? (v ? 8 : 11) : (v ? 10 : 14); if (t < t0) return { gone: 0, next: t0 }; const k = Math.floor((t - t0) / per) + 1; return { gone: k, next: t0 + k * per }; }
+/* 0 solid · 1 cracked or about to melt · 2 gone — for one tile of a spleef floor (gone = Uint8Array of how many times each tile was dug) */
+function xsDigState(kind, v, t, i, j, n, gone) {
+  const h = gone ? gone[i * 16 + j] | 0 : 0; if (h >= kind.hits) return 2;
+  if (kind.rim) { const ri = xsRimInfo(kind, v, t), ring = Math.min(i, j, n - 1 - i, n - 1 - j); if (ring < ri.gone) return 2; if (ring === ri.gone && ri.next - t < 1.8) return 1; }
+  return h > 0 ? 1 : 0;
+}
 /* tile floors: 0 solid · 1 shaking · 2 gone */
 function xsTileState(kind, v, seed, t, i, j) {
   const id = kind.id;
@@ -10858,16 +11178,28 @@ function xsTileState(kind, v, seed, t, i, j) {
 function xsColorInfo(v, seed, t) { const per = v ? 7 : 9, grace = v ? 3.2 : 4.6, r = Math.floor(t / per), ph = t - r * per; return { r, tc: Math.floor(xwHash(seed + r * 977, 5) * 4), left: Math.max(0, grace - ph), drop: ph >= grace && ph < grace + 1.9, per }; }
 function xsColor(seed, r, i, j) { return Math.floor(xwHash(seed + r * 977, i * 31 + j + 11) * 4); }
 /* the ground under x, z at time t: 0 (solid) or -99 (nothing there) — the map's floor, minus tiles that have fallen */
-function xsFloor(kind, v, seed, t, x, z) {
+function xsFloor(kind, v, seed, t, x, z, gone) {
   const M = xsMapOf(kind, v);
   if (!xwOnFloor(M, x, z)) return -99;
-  if (kind.id === 'tiles' || kind.id === 'color' || kind.id === 'bomb') {
-    const T = xsTiles(M), n = kind.id === 'tiles' && v ? 10 : T.n, s = kind.id === 'tiles' && v ? (M.hw * 2) / n : T.s;
+  if (kind.id === 'tiles' || kind.id === 'color' || kind.id === 'bomb' || kind.dig) {
+    const G = xsGridOf(kind, v, M), n = G.n, s = G.s;
     const i = Math.floor((x + M.hw) / s), j = Math.floor((z + M.hd) / s);
     if (i < 0 || j < 0 || i >= n || j >= n) return -99;
+    if (kind.dig) return xsDigState(kind, v, t, i, j, n, gone) === 2 ? -99 : 0;
     if (kind.id !== 'bomb' && xsTileState(kind, v, seed, t, i, j) === 2) return -99;
   }
   return 0;
+}
+/* spleef: the tile you dig is the first standing tile in front of you (not the one you stand on): [i, j] or null */
+function xsDigFront(kind, v, x, z, face, gone, t) {
+  const M = xsMapOf(kind, v), G = xsGridOf(kind, v, M), si = Math.floor((x + M.hw) / G.s), sj = Math.floor((z + M.hd) / G.s), fx = Math.sin(face), fz = Math.cos(face);
+  for (let d = .4; d <= 6.2; d += .4) {
+    const i = Math.floor((x + fx * d + M.hw) / G.s), j = Math.floor((z + fz * d + M.hd) / G.s);
+    if (i < 0 || j < 0 || i >= G.n || j >= G.n) return null;
+    if ((i === si && j === sj) || xsDigState(kind, v, t || 0, i, j, G.n, gone) === 2) continue;
+    return [i, j];
+  }
+  return null;
 }
 function xsGap(M, seed, k) {   // where the gap in wall number k is: never more than 12 metres from the gap before it, so there is always a way through
   const lim = M.hd - 4; let g = (xwHash(seed, 0) * 2 - 1) * Math.min(lim, 8);
@@ -10993,6 +11325,517 @@ function xwLos(M, ox, oy, oz, tx, ty, tz) {   // can you see from one point to t
   return true;
 }
 /* =====================================================================================================
+   v18 — WORLDS rooms: the rules the server and every screen share for the four kinds of ROOM world:
+     lr = laser rooms (cross a hall of laser beams without touching one, fastest time wins)
+     er = escape rooms (a few chambers, each with a puzzle; get everybody out)
+     tm = three monkeys (an escape room where one of you is blind, one deaf and one mute — and you can troll each other)
+     fs = the fun server (hangout spaces to chill in, play with props, ask the Builder Bot to build things)
+   Everything here is plain data or a plain function of (kind, number, seconds), so both sides draw and check the very same room.
+   The puzzles' secrets (codes, orders) are NOT here: the server makes them for every match and only tells people what they could really see or hear.
+   ===================================================================================================== */
+const XR_KINDS = { lr: 'Laser Rooms', er: 'Escape Rooms', tm: 'Three Monkeys', fs: 'Fun Server' };
+const XR_ISROOM = k => k === 'lr' || k === 'er' || k === 'tm' || k === 'fs';
+
+/* ---------- the three monkeys: who can do what ---------- */
+const XR_ROLES = [
+  { id: 'blind', n: 'Blind monkey', e: '🙈', d: 'You cannot see anything — but you can hear and talk. Others have to describe the world to you. Things you touch tell you a little.' },
+  { id: 'deaf', n: 'Deaf monkey', e: '🙉', d: 'You hear nothing and cannot read the chat — but you can see everything and you can talk. Show the others what you see.' },
+  { id: 'mute', n: 'Mute monkey', e: '🙊', d: 'You cannot talk or type — but you can see and hear. Use the pings and your feet to tell the others what you found.' }
+];
+/* pings: the only words a mute monkey has (everybody can use them) */
+const XR_PINGS = [['👍', 'Yes'], ['👎', 'No'], ['⬆️', 'Go forward'], ['⬇️', 'Go back'], ['⬅️', 'Left'], ['➡️', 'Right'], ['❓', 'What?'], ['❗', 'Look here!']];
+
+/* ---------- 20 troll actions (all harmless: nobody is hurt, nothing is lost) ----------
+   [id, emoji, name, what it does, range in metres, cooldown in seconds, how long it lasts in seconds, kind of effect] */
+const XR_TROLLS = [
+  ['slap', '👋', 'Slap', 'A big friendly slap: they fly backwards.', 3.4, 1.2, .5, 'knock'],
+  ['splat', '🍅', 'Tomato', 'Splat! A tomato on their face (their screen gets messy).', 24, 3, 4.5, 'view'],
+  ['banana', '🍌', 'Banana peel', 'They step on a peel and slip.', 16, 5, 1.6, 'stun'],
+  ['balloon', '🎈', 'Balloon', 'A giant balloon lifts them up and drops them gently.', 20, 8, 3, 'float'],
+  ['bucket', '🪣', 'Bucket', 'A bucket lands on their head. They can hardly see.', 20, 6, 5, 'view'],
+  ['spin', '🌀', 'Spin', 'They spin around and around.', 20, 5, 2, 'stun'],
+  ['freeze', '🧊', 'Freeze', 'Frozen in an ice cube for a moment.', 20, 9, 2, 'stun'],
+  ['boing', '🦘', 'Boing', 'They bounce high up into the air.', 16, 4, .2, 'launch'],
+  ['dizzy', '😵', 'Dizzy', 'Their camera wobbles and they sway.', 24, 10, 6, 'view'],
+  ['chicks', '🐥', 'Chicks', 'A flock of chicks follows them peeping.', 24, 8, 8, 'fun'],
+  ['horn', '📣', 'Air horn', 'A very loud air horn right behind them (a deaf monkey does not mind).', 40, 6, .6, 'view'],
+  ['confetti', '🎉', 'Confetti', 'A confetti cannon goes off over their head.', 26, 4, 2.5, 'fun'],
+  ['stink', '💨', 'Stink cloud', 'A green stink cloud makes them cough and slow down.', 24, 9, 4, 'view'],
+  ['lights', '🔦', 'Lights out', 'The lights go out for everybody for a few seconds.', 99, 20, 4, 'view'],
+  ['mirror', '🪞', 'Mirror', 'Left and right swap places for them.', 24, 10, 8, 'view'],
+  ['teddy', '🧸', 'Teddy throw', 'A thrown teddy bear bonks them.', 26, 3, .6, 'knock'],
+  ['pie', '🥧', 'Pie in the face', 'A cream pie hits them right in the face.', 26, 4, 5, 'view'],
+  ['tiny', '🐜', 'Shrink', 'They shrink to half their size.', 22, 10, 8, 'scale'],
+  ['huge', '🐘', 'Grow', 'They grow to a giant.', 22, 10, 8, 'scale'],
+  ['dance', '🕺', 'Dance', 'They cannot help dancing for a while.', 24, 8, 3.5, 'stun']
+];
+
+/* ---------- the things you can build with in the fun server (the Builder Bot knows these names) ----------
+   [name, other words for it, width, height, depth] — the numbers are the normal size in metres. The order never changes: new things go at the end. */
+const XR_PROPS = [
+  ['tree', 'pine fir oak birch', 2.4, 5, 2.4], ['palm', 'palmtree coconut', 2, 6, 2], ['rock', 'stone boulder pebble', 2, 1.4, 2], ['bush', 'hedge shrub', 2, 1.2, 2], ['flower', 'daisy tulip rose', .6, .8, .6],
+  ['house', 'home cottage hut cabin', 6, 4.5, 6], ['tower', 'spire', 3, 12, 3], ['castle', 'fort fortress palace', 10, 8, 10], ['wall', 'barrier', 6, 2.4, .6], ['fence', 'railing', 4, 1.1, .3],
+  ['bench', 'seat', 2, .9, .8], ['table', 'desk', 2.4, 1, 1.2], ['chair', 'stool', .8, 1.1, .8], ['lamp', 'lantern streetlight streetlamp', .5, 3.4, .5], ['crate', 'box cube', 1.2, 1.2, 1.2],
+  ['barrel', 'drum', .9, 1.1, .9], ['ramp', 'slope', 4, 1.6, 4], ['stairs', 'steps staircase', 3, 2.4, 4], ['platform', 'stage podium plinth', 4, .6, 4], ['pillar', 'column', .9, 5, .9],
+  ['arch', 'archway doorway', 5, 4.4, 1], ['bridge', 'walkway', 3, 1, 9], ['pool', 'pond lake water puddle', 7, .2, 7], ['fountain', 'waterfall', 3.6, 2.6, 3.6], ['campfire', 'fire bonfire flame', 1.4, 1.2, 1.4],
+  ['tent', 'camp', 3.4, 2.4, 3.4], ['car', 'vehicle automobile truck van bus', 2.2, 1.4, 4.4], ['boat', 'ship sailboat canoe yacht', 2.6, 3, 5.4], ['rocket', 'spaceship spacecraft', 2, 7, 2], ['ufo', 'saucer alien', 4, 1.8, 4],
+  ['snowman', 'snowmen', 1.4, 2.6, 1.4], ['igloo', 'iglu', 4, 2.4, 4], ['cactus', 'cacti', 1, 2.4, 1], ['mushroom', 'toadstool', 1.6, 1.6, 1.6], ['balloon', 'balloons', .9, 1.2, .9],
+  ['cake', 'cupcake dessert', 1.6, 1.4, 1.6], ['present', 'gift', 1, 1, 1], ['trampoline', 'bouncer', 3.6, .9, 3.6], ['slide', 'slides', 2, 3.2, 5], ['swing', 'swings swingset', 3.4, 3.4, 1.6],
+  ['hoop', 'basket basketball-hoop', 1.6, 3.2, 2], ['goal', 'net soccergoal', 6, 2.4, 2], ['ball', 'football soccerball basketball', .7, .7, .7], ['target', 'dartboard bullseye', 1.8, 2, .3], ['sign', 'signpost', 1.8, 2.4, .2],
+  ['statue', 'monument sculpture', 1.6, 4, 1.6], ['sofa', 'couch', 2.8, 1.1, 1.1], ['tv', 'television screen monitor', 2, 1.4, .3], ['piano', 'keyboard', 2, 1.3, 1.6], ['robot', 'droid android', 1.4, 3, 1.2],
+  ['dragon', 'wyvern', 5, 3.6, 8], ['crystal', 'gem diamond jewel', 1.6, 2.6, 1.6], ['volcano', 'lava-mountain', 8, 6, 8], ['windmill', 'turbine', 4, 9, 4], ['flag', 'banner pennant', .3, 4, 1.4],
+  ['cloud', 'clouds', 4, 1.6, 2.6], ['star', 'stars', 1.4, 1.4, .3], ['heart', 'hearts', 1.4, 1.2, .3], ['discoball', 'disco mirrorball', 1.4, 1.4, 1.4], ['umbrella', 'parasol', 2.6, 2.6, 2.6],
+  ['bookshelf', 'shelf shelves library', 3, 3, 1], ['mountain', 'hill peak', 12, 9, 12], ['halfpipe', 'skate skateboard', 8, 2.6, 4], ['tunnel', 'pipe', 3, 3, 8], ['bed', 'bunk', 2.4, 1, 3.4],
+  ['fridge', 'refrigerator', 1.4, 2.6, 1.4], ['court', 'basketball-court', 28, .1, 15], ['pitch', 'soccer-field football-field field', 40, .1, 24], ['track', 'racetrack road', 6, .1, 40], ['ring', 'boxing-ring', 8, 1.2, 8]
+];
+/* colours a builder can ask for: [name, other words, red, green, blue] — the order never changes */
+const XR_COLS = [
+  ['red', 'crimson scarlet', .9, .2, .2], ['orange', 'tangerine', 1, .55, .12], ['yellow', 'lemon', 1, .85, .2], ['green', 'lime emerald', .25, .75, .3], ['blue', 'azure navy', .25, .5, .95], ['purple', 'violet', .6, .3, .85],
+  ['pink', 'rose magenta', 1, .5, .75], ['white', 'snowy', .96, .96, .96], ['black', 'dark', .13, .13, .16], ['gold', 'golden', 1, .78, .25], ['silver', 'grey gray metal metallic', .72, .75, .8], ['brown', 'wooden wood', .5, .32, .18],
+  ['cyan', 'turquoise aqua', .2, .85, .9], ['teal', '', .1, .6, .6], ['rainbow', 'colorful colourful multicolor', 1, .4, .8], ['neon', 'glowing glow', .3, 1, .6]
+];
+
+/* ---------- the fun server's twelve hangout spaces (each uses one of the arena floor plans, with its own sky) ---------- */
+const XF_SPACES = [
+  { n: 'Sunny Park', e: '🌳', map: 1, th: 0, d: 'Trees, benches and a fountain in the sun.' },
+  { n: 'Beach Party', e: '🏖️', map: 8, th: 1, d: 'Sand, palms and a pool to splash in.' },
+  { n: 'Rooftop Lounge', e: '🌆', map: 7, th: 2, d: 'Sofas and fairy lights above the city.' },
+  { n: 'Disco Hall', e: '🕹️', map: 4, th: 3, d: 'Glowing machines and a disco floor.' },
+  { n: 'Snow Lodge', e: '⛄', map: 5, th: 4, d: 'Snowmen, an igloo and a warm campfire.' },
+  { n: 'Castle Yard', e: '🏰', map: 3, th: 5, d: 'A stone yard with banners and statues.' },
+  { n: 'Star Harbor', e: '🚀', map: 0, th: 6, d: 'Rockets, crates and a view of the stars.' },
+  { n: 'Jungle Camp', e: '🌴', map: 2, th: 7, d: 'Tents, rocks and a campfire in the jungle.' },
+  { n: 'Skate Plaza', e: '🛹', map: 8, th: 8, d: 'Ramps and rails to roll around.' },
+  { n: 'Candy Land', e: '🍭', map: 4, th: 9, d: 'Cakes, balloons and giant sweets.' },
+  { n: 'Moon Base', e: '🌙', map: 10, th: 10, d: 'A round moon base with low-gravity vibes.' },
+  { n: 'Haunted Garden', e: '🎃', map: 9, th: 11, d: 'A hedge maze with pumpkins and ghosts.' }
+];
+
+/* =====================================================================================================
+   LASER ROOMS — a long hall with beams. A beam is a line on the floor plan with a height band: you are hit when you are close to the line and your body
+   is inside the band. Every beam is a function of (room, seconds since the room opened). Everything runs on your own screen; the server checks the time.
+   ===================================================================================================== */
+const XL_INFO = [['Museum Night', '🏛️'], ['Bank Vault', '🏦'], ['Neon Corridor', '🌃'], ['Crystal Cave', '💎'], ['Data Center', '🖥️'], ['Jewel Gallery', '👑'], ['Ice Lab', '🧊'], ['Space Dock', '🚀'], ['Dragon Treasury', '🐉'], ['The Final Vault', '🔐']];
+const _xlCache = {};
+function xlRoom(n) {
+  n = ((n | 0) % 10 + 10) % 10; if (_xlCache[n]) return _xlCache[n];
+  const rr = xwRng(7000 + n * 31), tier = n / 9, hw = 6 + (n % 3) * .7, count = 4 + Math.ceil(n * .55), gap = 12, hd = (count * gap + 20) / 2, zs = -hd + 12;
+  const types = ['gate', 'bar', 'grid', 'spin', 'pulse'], devs = []; let last = '';
+  for (let k = 0; k < count; k++) {
+    let ty; let tries = 0; do { ty = types[Math.floor(rr() * types.length)]; tries++; } while ((ty === last || (k === 0 && ty === 'spin') || (n < 3 && ty === 'spin')) && tries < 20);
+    last = ty; const z = zs + k * gap, ph = rr() * 6.283, d = { k: ty, z, ph };
+    if (ty === 'gate') { d.gw = 2.7 - tier * .9; const A = hw - d.gw / 2 - .35; d.A = A; d.om = Math.min(.55 + tier * .45, 4.1 / A); }
+    else if (ty === 'bar') { d.A = 3.1; d.om = 1 + tier * .9; d.h = .5; }
+    else if (ty === 'grid') { d.sp = 2.15; d.cols = Math.max(3, Math.floor((hw * 2 - .8) / d.sp) + 1); d.rows = 3; d.P = 2.6 - tier * .8; d.duty = .46 + tier * .14; }
+    else if (ty === 'spin') { d.R = hw - .45; d.om = (rr() < .5 ? -1 : 1) * (1 + tier * .9); d.h = .55; }
+    else { d.on = 1.15 - tier * .3; d.off = 1.7 - tier * .35; }
+    devs.push(d);
+  }
+  const cps = []; for (let k = 0; k < count; k++) cps.push(zs + k * gap - gap / 2 + .2);   // a checkpoint just before every device
+  const M = { i: 100 + n, name: XL_INFO[n][0], shape: 'rect', hw, hd, boxes: [], th: n % 8, tile: 0, tn: 0, rooms: 'lr' };
+  for (let z = -hd + 8; z < hd - 6; z += 8) { M.boxes.push([-hw + .45, z, .6, .6, 3]); M.boxes.push([hw - .45, z, .6, .6, 3]); }
+  M.spA = [[0, -hd + 3, 0]]; M.spB = M.spA; M.sp = M.spA;
+  const R = { n, name: XL_INFO[n][0], e: XL_INFO[n][1], hw, hd, devs, cps, M, startZ: -hd + 6, exitZ: hd - 4, len: hd * 2 - 10, th: n % 8, minMs: Math.round((hd * 2 - 10) / 9.2 * 1000) };
+  _xlCache[n] = R; return R;
+}
+/* all the beams of a room at second t: { x0, z0, x1, z1, y0, y1, k } (a post is a beam whose two ends are the same point) */
+function xlBeams(R, t) {
+  const out = [], hw = R.hw;
+  for (let q = 0; q < R.devs.length; q++) {
+    const d = R.devs[q];
+    if (d.k === 'gate') { const gx = d.A * Math.sin(t * d.om + d.ph), a = gx - d.gw / 2, b = gx + d.gw / 2; out.push({ x0: -hw, z0: d.z, x1: a, z1: d.z, y0: 0, y1: 2.4, k: 'gate', q }, { x0: b, z0: d.z, x1: hw, z1: d.z, y0: 0, y1: 2.4, k: 'gate', q }); }
+    else if (d.k === 'bar') { const z = d.z + d.A * Math.sin(t * d.om + d.ph); out.push({ x0: -hw, z0: z, x1: hw, z1: z, y0: 0, y1: d.h, k: 'bar', q }); }
+    else if (d.k === 'grid') {
+      for (let j = 0; j < d.rows; j++) for (let i = 0; i < d.cols; i++) {
+        const ph = xwHash(R.n * 97 + q * 13 + j, i + 5), on = (((t / d.P) + ph) % 1) < d.duty, x = (i - (d.cols - 1) / 2) * d.sp, z = d.z + (j - (d.rows - 1) / 2) * 2.3;
+        if (on) out.push({ x0: x, z0: z, x1: x, z1: z, y0: 0, y1: 2.4, k: 'post', q });
+      }
+    }
+    else if (d.k === 'spin') { for (let a = 0; a < 2; a++) { const th = t * d.om + d.ph + a * Math.PI; out.push({ x0: 0, z0: d.z, x1: Math.cos(th) * d.R, z1: d.z + Math.sin(th) * d.R, y0: 0, y1: d.h, k: 'spin', q }); } }
+    else { const P = d.on + d.off; if (((t + d.ph * P / 6.283) % P) < d.on) out.push({ x0: -hw, z0: d.z, x1: hw, z1: d.z, y0: 0, y1: 2.4, k: 'pulse', q }); }
+  }
+  return out;
+}
+/* is a person standing at (x, z) with their feet at y touching any beam? (the body is a circle .4 m wide and 1.8 m tall) */
+function xlHit(beams, x, y, z) {
+  for (const b of beams) {
+    if (y + 1.8 <= b.y0 || y >= b.y1) continue;
+    const dx = b.x1 - b.x0, dz = b.z1 - b.z0, L2 = dx * dx + dz * dz; let u = L2 > 1e-9 ? ((x - b.x0) * dx + (z - b.z0) * dz) / L2 : 0; u = Math.max(0, Math.min(1, u));
+    const px = b.x0 + dx * u - x, pz = b.z0 + dz * u - z, r = b.k === 'post' ? .55 : .44;
+    if (px * px + pz * pz < r * r) return b;
+  }
+  return null;
+}
+
+/* =====================================================================================================
+   ESCAPE ROOMS and THREE MONKEYS — chambers in a line. Every chamber has a puzzle, a door at its far end, and a little corridor beyond.
+   puzzle kinds:  lever = pull four levers in the right order (the order is told half by a note you read, half by a radio you hear)
+                  code  = a pad that wants a 3-digit code (digits on a note and on a radio)
+                  simon = four coloured pads: press them in the order of the lamp's light show (lights AND notes)
+                  key   = a button opens a chest, the chest holds a key, the key opens the door
+                  run   = a plate far from the door opens it for a few seconds: run!
+   ===================================================================================================== */
+const XE_ROOMS = [
+  { n: 'The Dusty Library', e: '📚', th: 0, ch: ['lever', 'code', 'key'], deco: ['bookshelf', 'table', 'lamp', 'chair'] },
+  { n: 'Mad Scientist Lab', e: '🧪', th: 1, ch: ['code', 'simon', 'run'], deco: ['table', 'crystal', 'robot', 'lamp'] },
+  { n: 'Pirate Cove', e: '🏴‍☠️', th: 2, ch: ['key', 'lever', 'run'], deco: ['barrel', 'crate', 'boat', 'flag'] },
+  { n: 'Space Station Omega', e: '🚀', th: 3, ch: ['simon', 'code', 'lever'], deco: ['robot', 'tv', 'crystal', 'rocket'] },
+  { n: 'Haunted Manor', e: '👻', th: 4, ch: ['lever', 'key', 'code'], deco: ['bookshelf', 'statue', 'lamp', 'bed'] },
+  { n: 'Toy Factory', e: '🧸', th: 5, ch: ['run', 'simon', 'key'], deco: ['present', 'balloon', 'crate', 'robot'] },
+  { n: 'Sunken Tomb', e: '🏺', th: 6, ch: ['code', 'lever', 'simon'], deco: ['pillar', 'statue', 'crystal', 'campfire'] },
+  { n: 'Robot Vault', e: '🤖', th: 7, ch: ['key', 'run', 'code'], deco: ['robot', 'tv', 'pillar', 'crate'] }
+];
+const XT_ROOMS = [
+  { n: 'Banana Temple', e: '🍌', th: 8, ch: ['lever', 'code', 'simon', 'key'], deco: ['statue', 'palm', 'pillar', 'campfire'] },
+  { n: 'Jungle Gym', e: '🌴', th: 7, ch: ['code', 'run', 'lever', 'simon'], deco: ['palm', 'bush', 'rock', 'swing'] },
+  { n: 'Monkey Mansion', e: '🏚️', th: 4, ch: ['key', 'simon', 'code', 'lever'], deco: ['sofa', 'bookshelf', 'lamp', 'piano'] },
+  { n: 'Night Zoo', e: '🦁', th: 9, ch: ['simon', 'lever', 'key', 'run'], deco: ['fence', 'bench', 'lamp', 'tree'] },
+  { n: 'Rooftop Rush', e: '🌆', th: 2, ch: ['run', 'code', 'key', 'simon'], deco: ['crate', 'umbrella', 'lamp', 'bench'] },
+  { n: 'Lab Rats', e: '🐀', th: 1, ch: ['lever', 'simon', 'run', 'code'], deco: ['table', 'robot', 'fridge', 'crystal'] }
+];
+const XE_CH = 14;        // one chamber is 14 m deep and 16 m wide: 10.5 m of puzzle room, then the door, then a corridor
+const XE_DOORZ = 10.5;   // where the door is inside a chamber (metres from the chamber's start)
+const XE_COLS = [[.95, .25, .25], [.25, .5, 1], [1, .85, .2], [.3, .85, .35]];   // red, blue, yellow, green: the four lever / pad colours
+const XE_COLN = ['red', 'blue', 'yellow', 'green'];
+const _xeCache = {};
+function xeRoom(k, n) {
+  const L = k === 'tm' ? XT_ROOMS : XE_ROOMS; n = ((n | 0) % L.length + L.length) % L.length; const key = k + n; if (_xeCache[key]) return _xeCache[key];
+  const S = L[n], nCh = S.ch.length, hw = 8, hd = XE_CH * nCh / 2, objs = [], chs = [];
+  const M = { i: (k === 'tm' ? 140 : 120) + n, name: S.n, shape: 'rect', hw, hd, boxes: [], th: S.th % 8, tile: 0, tn: 0, rooms: k };
+  const rr = xwRng(5000 + n * 17 + (k === 'tm' ? 900 : 0)), flip = () => (rr() < .5 ? -1 : 1);
+  const add = o => { o.id = objs.length; objs.push(o); return o; };
+  for (let c = 0; c < nCh; c++) {
+    const z0 = -hd + c * XE_CH, zd = z0 + XE_DOORZ, tpl = S.ch[c], sx = flip(), at = (x, z) => [x * sx, z0 + z];
+    const ch = { c, tpl, z0, zd, objs: [] }; chs.push(ch);
+    // the wall across the chamber with a 3.4 m doorway in the middle (and the door itself, which is a box that is removed when it opens)
+    M.boxes.push([-(hw + 1.7) / 2, zd, hw - 1.7, .6, 3.8], [(hw + 1.7) / 2, zd, hw - 1.7, .6, 3.8]);
+    const door = add({ k: 'door', x: 0, z: zd, w: 3.4, d: .5, h: 3.4, c, lock: tpl === 'key' ? 1 : 0 }); ch.door = door.id; ch.objs.push(door.id);
+    const put = (o, x, z) => { const p = at(x, z); o.x = p[0]; o.z = p[1]; o.c = c; add(o); ch.objs.push(o.id); return o; };
+    if (tpl === 'lever') {
+      for (let i = 0; i < 4; i++) put({ k: 'lever', i, col: i }, -7.1, 2.2 + i * 1.9);
+      put({ k: 'note', i: 0, lab: 'Note' }, 7.1, 3.5); put({ k: 'radio', i: 0, lab: 'Radio' }, 7.1, 8);
+    } else if (tpl === 'code') {
+      put({ k: 'note', i: 0, lab: 'Note' }, -5.5, 2.2); put({ k: 'radio', i: 0, lab: 'Radio' }, 5.5, 8.4); put({ k: 'pad', i: 0 }, 3.4, XE_DOORZ - .75);
+    } else if (tpl === 'simon') {
+      put({ k: 'lamp', i: 0 }, 0, 2.6); for (let i = 0; i < 4; i++) put({ k: 'pad4', i, col: i }, -3.3 + i * 2.2, 8); put({ k: 'note', i: 0, lab: 'Poster' }, -7.1, 5);
+    } else if (tpl === 'key') {
+      put({ k: 'button', i: 0 }, -6.9, 3); put({ k: 'chest', i: 0 }, 6, 3.4); put({ k: 'note', i: 0, lab: 'Note' }, 6.9, 8.5);
+    } else {   // run
+      put({ k: 'plate', i: 0 }, -6.2, 2.6); put({ k: 'note', i: 0, lab: 'Sign' }, 6.9, 3.2);
+    }
+    // wall decoration (the look of the room: only for drawing, nobody can touch it)
+    for (let q = 0; q < 3; q++) { const pn = S.deco[(q + c) % S.deco.length], pi = XR_PROPS.findIndex(p => p[0] === pn); if (pi >= 0) { const w = XR_PROPS[pi]; objs.push({ id: objs.length, k: 'deco', p: pi, x: (q % 2 ? 1 : -1) * (hw - w[2] / 2 - .5 - (q > 1 ? 1.6 : 0)), z: z0 + 1.5 + q * 3.1 + rr() * 1.4, c, ry: (q % 2 ? -1 : 1) * 1.5708, col: 7 }); } }
+  }
+  M.spA = [[-2, -hd + 2.5, 0], [2, -hd + 2.5, 0], [-4, -hd + 3.5, 0], [4, -hd + 3.5, 0], [0, -hd + 4.5, 0], [-6, -hd + 2.5, 0]]; M.spB = M.spA; M.sp = M.spA;
+  const exit = { x: 0, z: hd - 1.9, r: 1.7 };
+  const R = { k, n, name: S.n, e: S.e, th: S.th, nCh, hw, hd, M, objs, chs, exit, S, doors: chs.map(c => c.door) };
+  _xeCache[key] = R; return R;
+}
+/* the boxes people bump into: the walls plus every door that is still shut. open[] = which door objects are open. */
+function xeBoxes(R, open) { const b = R.M.boxes.slice(); for (const d of R.objs) if (d.k === 'door' && !(open && open[d.id])) b.push([d.x, d.z, d.w, d.d, d.h]); return b; }
+
+/* ---------- the fun server: a hangout space is an arena floor plan with a sky; its starting decoration is a plain function of its number ---------- */
+function xfSpace(n) { return XF_SPACES[((n | 0) % XF_SPACES.length + XF_SPACES.length) % XF_SPACES.length]; }
+function xfDecor(n) {
+  n = ((n | 0) % XF_SPACES.length + XF_SPACES.length) % XF_SPACES.length;
+  const rr = xwRng(31000 + n * 53), M = xwMap(XF_SPACES[n].map), out = [], at = (name, x, z, ry, col, sc) => { const i = XR_PROPS.findIndex(p => p[0] === name); if (i >= 0) out.push({ p: i, x, y: 0, z, ry: ry || 0, col: col == null ? 14 : col, sc: sc || 1 }); };
+  const ring = (name, cnt, R, col, sc) => { for (let k = 0; k < cnt; k++) { const a = k / cnt * 6.283 + rr() * .3, r = R * (.85 + rr() * .3); at(name, Math.cos(a) * r, Math.sin(a) * r, rr() * 6, col, sc); } };
+  const R = Math.min(M.hw, M.hd) + 6;   // decoration sits outside the floor plan edge, so it never blocks the play area
+  switch (n) {
+    case 0: ring('tree', 12, R, 3); ring('bush', 8, R - 2, 3); ring('flower', 10, R - 3, 6); at('fountain', 14, -10, 0, 12); at('bench', 12, 8, 0, 11); at('bench', -12, 9, 3.1, 11); break;
+    case 1: ring('palm', 12, R, 3); ring('umbrella', 5, R - 4, 0); at('pool', 12, -10, 0, 4); at('boat', -13, -12, .7, 7); at('ball', 5, 4, 0, 1); break;
+    case 2: ring('lamp', 10, R, 9); at('sofa', -10, 8, 0, 4); at('sofa', 10, 8, 3.1, 0); at('table', 0, 10, 0, 11); at('tv', 0, -R + 3, 0, 8); break;
+    case 3: ring('lamp', 10, R, 15); at('discoball', 0, 6, 0, 14); at('tv', -12, -9, 1.2, 8); at('tv', 12, -9, -1.2, 8); at('robot', 14, 8, 2.5, 10); break;
+    case 4: ring('tree', 10, R, 7); at('snowman', -12, -10, 0, 7); at('snowman', -9, -12, .5, 7); at('igloo', 13, -10, 0, 7); at('campfire', 0, -12, 0, 1); break;
+    case 5: ring('pillar', 8, R, 10); at('statue', -12, -10, 0, 10); at('statue', 12, -10, 0, 10); ring('flag', 8, R - 2, 0); at('castle', 0, -R - 6, 0, 10); break;
+    case 6: ring('crate', 8, R, 10); at('rocket', -14, -8, 0, 7); at('rocket', 14, -8, 0, 0); at('ufo', 0, -R + 2, 0, 12); ring('crystal', 6, R - 2, 12); break;
+    case 7: ring('palm', 8, R, 3); ring('rock', 8, R - 1, 10); at('tent', -12, -10, .4, 1); at('tent', 12, -10, -.4, 2); at('campfire', 0, -9, 0, 1); break;
+    case 8: ring('lamp', 8, R, 8); at('halfpipe', 12, -10, 0, 10); at('ramp', -12, -10, 0, 0); at('car', 14, 9, 1.4, 4); at('sign', -14, 9, 0, 2); break;
+    case 9: ring('cake', 5, R, 6); ring('balloon', 10, R - 2, 14); ring('present', 6, R - 1, 14); at('trampoline', 0, -R + 4, 0, 14); at('slide', 14, -8, 0, 1); break;
+    case 10: ring('crystal', 10, R, 13); at('rocket', -13, -9, 0, 7); at('ufo', 12, -9, 0, 12); ring('rock', 8, R - 1, 10); break;
+    default: ring('tree', 10, R, 11); ring('bush', 10, R - 2, 3); at('statue', -12, -11, 0, 10); at('lamp', 12, 9, 0, 9); at('lamp', -12, 9, 0, 9);
+  }
+  return out;
+}
+
+/* =====================================================================================================
+   v18.2 — the FUN ROOM (fs): the rules the server (the Builder Bot) and the game screen share.
+   A prop that stands in a room is a plain list:  [id, prop, x, y, z, quarterTurns, colour, scale]
+   (prop = a number in XR_PROPS, colour = a number in XR_COLS, y = how high off the ground it sits, quarterTurns = 0..3 turns of 90 degrees).
+   What a prop bumps into is a plain function of that list, so the server's referee and your own screen agree about where you can walk.
+   ===================================================================================================== */
+/* more words for the same things (the Builder Bot understands every word here, with an "s" on the end too). Two words joined by a hyphen are one name. */
+const XF_MORE = {
+  tree: 'christmas-tree pine-tree oak-tree', palm: 'palm-tree', rock: 'rocks boulders', bush: 'bushes', flower: 'flowers blossom', house: 'building villa mansion apartment shop store', tower: 'skyscraper lighthouse turret', castle: 'palace kingdom',
+  lamp: 'street-light lamppost lamp-post streetlight', crate: 'boxes blocks block cubes', ramp: 'jump-ramp', stairs: 'stair staircase steps', platform: 'stage podium', arch: 'gate gateway', pool: 'swimming-pool pond lake puddle water', campfire: 'fire bonfire',
+  car: 'truck bus van taxi vehicle', boat: 'ship yacht canoe sailboat', rocket: 'spaceship spacecraft', ufo: 'flying-saucer saucer alien-ship', cactus: 'cacti', cake: 'cupcake birthday-cake', present: 'gift gifts', trampoline: 'bouncy-pad bouncer', swing: 'swing-set swingset',
+  hoop: 'basketball-hoop basketball-net', goal: 'soccer-goal football-goal net', ball: 'football soccer-ball basketball beach-ball', target: 'dartboard bullseye', statue: 'monument sculpture', sofa: 'couch', tv: 'television monitor', robot: 'droid android',
+  dragon: 'dinosaur dino wyvern', crystal: 'gem diamond jewel', windmill: 'turbine', flag: 'banner', discoball: 'disco-ball mirror-ball mirrorball', umbrella: 'parasol', bookshelf: 'bookcase shelf shelves library', mountain: 'hill peak',
+  halfpipe: 'half-pipe skate-ramp', tunnel: 'pipe', fridge: 'refrigerator', court: 'basketball-court tennis-court', pitch: 'football-field soccer-field soccer-pitch field', track: 'racetrack race-track road', ring: 'boxing-ring wrestling-ring'
+};
+for (const k of Object.keys(XF_MORE)) { const p = XR_PROPS.find(q => q[0] === k); if (p && !p[1].includes(XF_MORE[k])) p[1] = (p[1] + ' ' + XF_MORE[k]).trim(); }
+XR_COLS.push(['natural', 'normal default original plain real', .6, .6, .6]);   // 16: the prop's own colours (a house is a house colour, a tree is green)
+const XF_NAT = XR_COLS.length - 1;
+/* skies: name, other words, top / middle / horizon colour (hue, saturation, lightness), fog, sun (1/0), the sky style of the 3D engine, glow of the floor */
+const XF_SKIES = [
+  ['day', 'sunny sun morning noon bright daytime', [208, .7, .56], [202, .75, .72], [192, .6, .88], .006, 1, 8, 0],
+  ['sunset', 'evening dusk golden-hour', [258, .5, .3], [10, .78, .5], [34, .95, .64], .008, 1, 8, 0],
+  ['dawn', 'sunrise early', [248, .4, .46], [332, .55, .66], [38, .9, .76], .007, 1, 8, 0],
+  ['night', 'dark midnight nighttime', [234, .62, .07], [238, .55, .14], [248, .5, .24], .011, 0, 0, .04],
+  ['storm', 'stormy thunder thunderstorm cloudy grey gray overcast', [216, .12, .26], [214, .12, .36], [212, .1, .48], .014, 0, 11, 0],
+  ['space', 'galaxy cosmos universe nebula', [268, .8, .05], [262, .75, .1], [296, .6, .2], .004, 0, 13, .1],
+  ['candy', 'sweet pink sugar', [318, .65, .68], [330, .78, .78], [342, .9, .88], .006, 1, 8, 0],
+  ['snow', 'snowy winter icy frost cold', [204, .5, .6], [200, .55, .76], [196, .5, .92], .008, 1, 14, 0],
+  ['lava', 'fire hell volcano hot', [8, .8, .13], [12, .85, .22], [22, .95, .38], .012, 0, 1, .15],
+  ['tropical', 'jungle-sky', [142, .5, .34], [130, .55, .5], [108, .6, .7], .01, 1, 9, 0]
+];
+/* floors: name, other words, floor colour, box colour, glowing edge colour (hue, saturation, lightness) */
+const XF_FLOORS = [
+  ['grass', 'lawn field green meadow', [100, .42, .34], [30, .3, .45], [140, .7, .5]],
+  ['sand', 'beach desert dune sandy', [42, .55, .62], [36, .4, .55], [30, .8, .55]],
+  ['snow', 'snowy white', [200, .2, .9], [205, .3, .8], [190, .7, .6]],
+  ['ice', 'frozen rink icy', [196, .55, .8], [200, .5, .7], [190, .9, .55]],
+  ['stone', 'rock cobble cobblestone concrete grey gray', [30, .08, .46], [28, .1, .52], [40, .5, .5]],
+  ['wood', 'planks wooden deck parquet', [28, .5, .4], [26, .45, .32], [36, .7, .5]],
+  ['lava', 'magma hot-floor', [10, .75, .2], [8, .6, .15], [22, 1, .5]],
+  ['candy', 'sugar sweet pink-floor', [330, .7, .78], [322, .6, .7], [48, 1, .6]],
+  ['neon', 'disco dance glow', [268, .4, .14], [280, .5, .3], [310, 1, .6]],
+  ['metal', 'steel space-floor tech', [212, .12, .34], [214, .15, .28], [190, .9, .55]],
+  ['gold', 'golden rich', [44, .7, .5], [40, .6, .42], [50, 1, .6]],
+  ['water', 'sea ocean blue-floor', [200, .7, .5], [204, .65, .4], [190, .95, .6]]
+];
+/* weather: name, other words, the particle style of the 3D engine (null = the sky's own) */
+const XF_WEATHER = [['none', 'clear off stop dry', null], ['rain', 'rainy raining drizzle showers', 3], ['snowfall', 'snow snowing flurries', 14], ['petals', 'leaves blossoms', 8], ['fireflies', 'glowworms', 0], ['embers', 'sparks ashes', 1], ['bubbles', 'soap', 7], ['sparkles', 'glitter magic dust', 4]];
+/* how high a floating prop hangs when nobody says otherwise */
+const XF_LIFT = { ufo: 3.4, cloud: 8, star: 7, heart: 6, balloon: 2.4, discoball: 5 };
+/* the parts of a prop that people bump into: [middle x, middle z, width, depth, height, height off the ground] in the prop's own metres (scaled, turned and moved by xfPropBoxes).
+   Steps are never higher than a person steps up (0.4), so ramps and stairs can be walked up. Things that are only for looking at have no boxes. */
+function xfLocalBoxes(name, W, H, D) {
+  switch (name) {
+    case 'flower': case 'pool': case 'cloud': case 'star': case 'heart': case 'balloon': case 'ufo': case 'discoball': case 'court': case 'pitch': case 'track': case 'bush': case 'flag': case 'umbrella': case 'trampoline': return [];
+    case 'tree': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
+    case 'palm': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
+    case 'cactus': { const t = Math.max(.5, W * .7); return [[0, 0, t, t, H]]; }
+    case 'mushroom': { const t = W * .5; return [[0, 0, t, t, H * .6]]; }
+    case 'lamp': case 'sign': case 'hoop': case 'target': { const t = Math.max(.3, Math.min(W, D) * .7); return [[0, 0, t, t, H]]; }
+    case 'campfire': return [[0, 0, W * .7, D * .7, H * .7]];
+    case 'windmill': return [[0, 0, W * .75, D * .75, H]];
+    case 'ramp': { const o = [], n = 4; for (let i = 0; i < n; i++) o.push([0, -D / 2 + (i + .5) * D / n, W, D / n + .02, H * (i + 1) / n, 0]); return o; }
+    case 'stairs': { const o = [], n = 6; for (let i = 0; i < n; i++) o.push([0, -D / 2 + (i + .5) * D / n, W, D / n + .02, H * (i + 1) / n, 0]); return o; }
+    case 'bridge': return [[0, 0, W, D, .45, 0]];
+    case 'halfpipe': { const o = []; for (let i = 0; i < 3; i++) { const x = W / 2 - .45 - i * .9, h = 1.2 - i * .4; o.push([-x, 0, .92, D, h, 0], [x, 0, .92, D, h, 0]); } return o; }
+    case 'slide': return [[0, -D / 2 + D * .12, W, D * .24, H, 0]];
+    case 'swing': return [[-W / 2 + .15, 0, .3, D, H, 0], [W / 2 - .15, 0, .3, D, H, 0]];
+    case 'goal': return [[-W / 2 + .1, 0, .2, .2, H, 0], [W / 2 - .1, 0, .2, .2, H, 0]];
+    case 'arch': return [[-W / 2 + .5, 0, 1, D, H, 0], [W / 2 - .5, 0, 1, D, H, 0]];
+    case 'tunnel': return [[-W / 2 + .25, 0, .5, D, H, 0], [W / 2 - .25, 0, .5, D, H, 0]];
+    default: return [[0, 0, W, D, H, 0]];
+  }
+}
+/* the boxes of one prop in the room's own units: [x, z, width, depth, height, floor height, 'u', id] (the same shape the arena floor plans use) */
+function xfPropBoxes(pr) {
+  const T = XR_PROPS[pr[1]]; if (!T) return [];
+  const sc = pr[7] || 1, q = ((pr[5] | 0) % 4 + 4) % 4, x0 = pr[2], y0 = pr[3] || 0, z0 = pr[4], out = [];
+  for (const b of xfLocalBoxes(T[0], T[2] * sc, T[3] * sc, T[4] * sc)) {
+    let cx = b[0], cz = b[1], w = b[2], d = b[3];
+    if (q === 1) { const t = cx; cx = cz; cz = -t; const u = w; w = d; d = u; } else if (q === 2) { cx = -cx; cz = -cz; } else if (q === 3) { const t = cx; cx = -cz; cz = t; const u = w; w = d; d = u; }
+    out.push([x0 + cx, z0 + cz, w, d, b[4], y0 + (b[5] || 0), 'u', pr[0]]);
+  }
+  return out;
+}
+/* the little pictures people can send over their heads in a fun room */
+const XF_EMOTES = [['👋', 'Wave'], ['😂', 'Laugh'], ['❤️', 'Love'], ['👏', 'Clap'], ['😮', 'Wow'], ['😢', 'Sad'], ['🔥', 'Fire'], ['🎉', 'Party'], ['💃', 'Dance'], ['👍', 'Nice']];
+/* the stand-in for the old "turn in radians" of the starter decoration */
+const xfQ = ry => ((Math.round((ry || 0) / 1.5708) % 4) + 4) % 4;
+
+/* ---------- what the world list shows for each room world ---------- */
+function xrInfo(k, n) {
+  if (k === 'lr') { const R = xlRoom(n); return { n: R.name, e: R.e, d: 'Cross the beams. Fastest time wins.' }; }
+  if (k === 'er' || k === 'tm') { const R = xeRoom(k, n); return { n: R.name, e: R.e, d: k === 'tm' ? 'One blind, one deaf, one mute — escape together (and troll each other).' : 'Solve the puzzles in every chamber and get out.' }; }
+  const S = xfSpace(n); return { n: S.n, e: S.e, d: S.d };
+}
+/* =====================================================================================================
+   v18 — CHAMELEON HIDE & SEEK (the rules that the server AND the game screen both need).
+   Hiders are chameleons: they scan a prop and turn into a copy of it, then stand still so the disguise "locks". Seekers hunt them:
+   walk up to something suspicious, face it and TAG — but a wrong guess costs a little health.
+   Eight rooms (tg20 … tg27). Everything about a room — the furniture, every prop, where each one stands — is a plain function of its number,
+   so the referee and every screen build the very same room.
+   ===================================================================================================== */
+const XCH_T = [   // the props a chameleon can become: id, name, emoji, tag radius, height, footprint width, footprint depth
+  ['crate', 'Crate', '📦', .62, 1.1, 1.1, 1.1], ['barrel', 'Barrel', '🛢️', .5, 1.0, .9, .9], ['chair', 'Chair', '🪑', .5, 1.1, .8, .8], ['plant', 'Plant', '🪴', .45, 1.3, .8, .8],
+  ['lamp', 'Floor Lamp', '💡', .3, 1.9, .5, .5], ['bucket', 'Bucket', '🪣', .35, .6, .6, .6], ['books', 'Books', '📚', .45, .55, .8, .8], ['teddy', 'Teddy', '🧸', .45, 1.0, .8, .8],
+  ['ball', 'Ball', '⚽', .4, .8, .7, .7], ['cake', 'Cake', '🎂', .5, .9, .9, .9], ['mug', 'Mug', '☕', .35, .6, .6, .6], ['vase', 'Vase', '🏺', .4, 1.1, .7, .7],
+  ['cactus', 'Cactus', '🌵', .4, 1.4, .7, .7], ['bin', 'Bin', '🗑️', .45, 1.0, .8, .8], ['cone', 'Cone', '🚧', .35, .8, .6, .6], ['stool', 'Stool', '🪵', .45, .75, .8, .8],
+  ['chest', 'Chest', '🧰', .7, .9, 1.3, .8], ['present', 'Present', '🎁', .55, .95, 1.0, 1.0], ['pumpkin', 'Pumpkin', '🎃', .5, .85, .9, .9], ['mushroom', 'Mushroom', '🍄', .5, 1.0, .9, .9],
+  ['candy', 'Lollipop', '🍭', .35, 1.5, .6, .6], ['rocket', 'Toy Rocket', '🚀', .4, 1.7, .7, .7], ['ghost', 'Ghost', '👻', .5, 1.5, .9, .9], ['skull', 'Skull', '💀', .35, .6, .6, .6],
+  ['globe', 'Globe', '🌍', .5, 1.3, .9, .9], ['robot', 'Robot', '🤖', .5, 1.3, .9, .9], ['pot', 'Cooking Pot', '🍲', .4, .6, .8, .8], ['snowman', 'Snowman', '⛄', .5, 1.6, .9, .9]
+].map((a, i) => ({ i, id: a[0], n: a[1], e: a[2], r: a[3], h: a[4], w: a[5], d: a[6] }));
+const XCH_ID = Object.create(null); for (const t of XCH_T) XCH_ID[t.id] = t.i;
+const XCH_TH = [   // the eight rooms: name, emoji, half width, half depth, the props that live there (id:weight), how many props
+  { n: 'Toy Room', e: '🧸', hw: 17, hd: 12, np: 78, pool: 'teddy:4,ball:4,crate:3,books:3,rocket:3,robot:2,chair:1,candy:1,present:2,stool:1' },
+  { n: 'Busy Kitchen', e: '🍳', hw: 19, hd: 13, np: 88, pool: 'pot:4,mug:4,bin:3,bucket:2,cake:3,stool:3,barrel:2,crate:2,plant:1,chair:2' },
+  { n: 'Garden Shed', e: '🪴', hw: 18, hd: 13, np: 90, pool: 'plant:5,cactus:4,bucket:3,barrel:3,crate:2,mushroom:3,vase:2,stool:1,lamp:1' },
+  { n: 'Old Library', e: '📚', hw: 20, hd: 13, np: 96, pool: 'books:5,chair:3,globe:3,vase:3,lamp:3,plant:2,stool:2,chest:1,skull:1' },
+  { n: 'Candy Factory', e: '🍭', hw: 18, hd: 12, np: 84, pool: 'cake:4,candy:4,present:3,barrel:2,ball:3,crate:2,bucket:2,mushroom:1' },
+  { n: 'Space Station', e: '🚀', hw: 20, hd: 14, np: 100, pool: 'robot:4,rocket:3,crate:4,lamp:2,globe:2,barrel:3,bin:2,chest:1,cone:2' },
+  { n: 'Haunted Attic', e: '👻', hw: 17, hd: 13, np: 86, pool: 'ghost:4,skull:3,pumpkin:4,chair:2,vase:3,crate:2,barrel:2,chest:2,lamp:1,books:1' },
+  { n: 'Pirate Cove', e: '🏴‍☠️', hw: 19, hd: 14, np: 94, pool: 'barrel:5,crate:4,chest:3,bucket:3,skull:2,cone:1,ball:1,pot:2,stool:1,snowman:0' }
+];
+for (const t of XCH_TH) t.poolL = t.pool.split(',').map(s => { const a = s.split(':'); return [XCH_ID[a[0]], +a[1]]; }).filter(a => a[0] != null && a[1] > 0);
+const XCH_N = XCH_TH.length;
+function xchWeighted(L, r) { let s = 0; for (const a of L) s += a[1]; let x = r() * s; for (const a of L) { x -= a[1]; if (x < 0) return a[0]; } return L[0][0]; }
+/* a room: furniture (big boxes, [x, z, w, d, h, floorY, 'f', style]) and props (little boxes, [x, z, w, d, h, floorY, 'p', index]). M.props[j] = [type, x, z, yaw, variant] */
+function xwChamBuild(M, k) {
+  const T = XCH_TH[((k | 0) % XCH_N + XCH_N) % XCH_N], r = xwRng(7100 + k * 191), hw = T.hw, hd = T.hd;
+  M.name = T.n; M.hw = hw; M.hd = hd; M.th = 0; M.cham = k; M.props = []; M.boxes = [];
+  const spots = []; for (let q = 0; q < 8; q++) { const z = -hd + 3.5 + q * ((hd * 2 - 7) / 7); spots.push([-hw + 3, z], [hw - 3, z]); }
+  const fur = [], nf = 10 + (k % 3);
+  for (let tries = 0; fur.length < nf && tries < 400; tries++) {
+    let w = 2 + r() * 2.8, d = 1 + r() * 1.5; if (r() < .5) { const s = w; w = d; d = s; }
+    const h = .7 + r() * 1.5, x = (r() * 2 - 1) * (hw - 7.5), z = (r() * 2 - 1) * (hd - 2.6);
+    if (Math.hypot(x, z) < 5.2 + Math.max(w, d) * .3) continue;
+    if (fur.some(f => Math.abs(f[0] - x) < (f[2] + w) / 2 + 1.5 && Math.abs(f[1] - z) < (f[3] + d) / 2 + 1.5)) continue;
+    fur.push([x, z, w, d, h, 0, 'f', Math.floor(r() * 4)]);
+  }
+  for (const f of fur) M.boxes.push(f);
+  const putProp = (ty, x, z, v) => {
+    const t = XCH_T[ty], yaw = Math.floor(r() * 16) * (Math.PI / 8), j = M.props.length;
+    M.props.push([ty, Math.round(x * 100) / 100, Math.round(z * 100) / 100, yaw, v]); M.boxes.push([x, z, t.w, t.d, t.h, 0, 'p', j]);
+  };
+  const free = (x, z, rad) => {
+    if (Math.abs(x) > hw - 1.4 || Math.abs(z) > hd - 1.4) return false;
+    if (Math.hypot(x, z) < 3.8) return false;
+    for (const s of spots) if (Math.hypot(x - s[0], z - s[1]) < 2.2) return false;
+    for (const f of fur) if (Math.abs(f[0] - x) < f[2] / 2 + rad + .5 && Math.abs(f[1] - z) < f[3] / 2 + rad + .5) return false;
+    for (const p of M.props) if (Math.hypot(p[1] - x, p[2] - z) < rad + XCH_T[p[0]].r + .55) return false;
+    return true;
+  };
+  let last = null;
+  for (let tries = 0; M.props.length < T.np && tries < 2600; tries++) {
+    let ty, x, z;
+    if (last && r() < .34) { const a = r() * 6.283, d = 1.35 + r() * .6; ty = last[0]; x = last[1] + Math.cos(a) * d; z = last[2] + Math.sin(a) * d; }
+    else { ty = xchWeighted(T.poolL, r); x = (r() * 2 - 1) * (hw - 1.6); z = (r() * 2 - 1) * (hd - 1.6); }
+    if (!free(x, z, XCH_T[ty].r)) continue;
+    putProp(ty, x, z, Math.floor(r() * 6)); last = M.props[M.props.length - 1];
+  }
+  return M;
+}
+/* the prop nearest to a spot (or -1 when none is within maxD) */
+function xchNearest(M, x, z, maxD) { let b = -1, bd = maxD * maxD; for (let j = 0; j < M.props.length; j++) { const p = M.props[j], d = (p[1] - x) * (p[1] - x) + (p[2] - z) * (p[2] - z); if (d < bd) { bd = d; b = j; } } return b; }
+/* what a snapshot says about a disguised chameleon is one whole number: type + 1, the colour variant, and which way it faces (sixteenths of a turn) */
+const xchPack = (ty, v, yaw) => (ty + 1) | ((v & 7) << 6) | ((Math.round(yaw / (Math.PI / 8)) & 15) << 9);
+const xchUnpack = n => n ? { ty: (n & 63) - 1, v: (n >> 6) & 7, yaw: ((n >> 9) & 15) * (Math.PI / 8) } : null;
+/* =====================================================================================================
+   v17 — SPORTS: table tennis. The ball physics that the server AND the game screen both run (one source, two copies), so that what you see between two
+   messages from the server is the same flight the server is working out. The table top is y = 0 (the screen lifts everything 0.76 m), the net is at x = 0,
+   the two halves of the table are side 0 (x < 0) and side 1 (x > 0). Metres and seconds. The ball can carry spin: s > 0 is top spin (it dips and kicks
+   forward off the table), s < 0 is back spin (it floats and stops short).
+   ===================================================================================================== */
+const TT = { L: 1.37, W: .7625, NH: .1525, R: .04, G: 9.81, E: .87, DRAG: .05, MAG: .9, DT: 1 / 120, FLOOR: -.76 };
+function ttBall(x, y, z) { return { x: x || 0, y: y == null ? .3 : y, z: z || 0, vx: 0, vy: 0, vz: 0, s: 0 }; }
+// the flight itself (gravity, air drag, spin): one small step with no table, net or floor
+function ttAdv(b, dt) {
+  const v = Math.hypot(b.vx, b.vy, b.vz), hs = Math.hypot(b.vx, b.vz), k = TT.DRAG * v * dt;
+  b.vx -= b.vx * k; b.vy -= b.vy * k; b.vz -= b.vz * k;
+  b.vy -= (TT.G + TT.MAG * b.s * hs) * dt;
+  b.s *= 1 - .25 * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+}
+// one small step. Returns '' or what happened: 'b0' / 'b1' = bounced on the table (side 0 / side 1), 'net' = hit the net, 'fl' = reached the floor
+function ttStep(b, dt) {
+  const ox = b.x, oy = b.y;
+  ttAdv(b, dt);
+  if ((ox < 0) !== (b.x < 0) && Math.abs(b.z) < TT.W + .15 && b.y + TT.R > 0 && b.y - TT.R < TT.NH) {   // the middle of the ball goes through the net
+    b.x = ox; b.vx = -b.vx * .22; b.vy *= .45; b.vz *= .75; b.s = 0;
+    return 'net';
+  }
+  if (b.vy < 0 && b.y < TT.R && oy >= TT.R - 1e-6 && Math.abs(b.x) < TT.L + TT.R * .5 && Math.abs(b.z) < TT.W + TT.R * .5) {   // the table
+    const over = TT.R - b.y;
+    b.y = TT.R + over * TT.E; b.vy = -b.vy * TT.E * (1 - .12 * b.s);
+    b.vx *= 1 + .24 * b.s; b.vz *= 1 + .1 * b.s;
+    b.s *= .55;
+    return b.x < 0 ? 'b0' : 'b1';
+  }
+  if (b.y < TT.FLOOR + TT.R || Math.abs(b.x) > 8 || Math.abs(b.z) > 6) return 'fl';
+  return '';
+}
+// fly (a copy of) the ball until the first thing happens: { ev, t, b }
+function ttFly(b0, tmax, dt) {
+  const b = { x: b0.x, y: b0.y, z: b0.z, vx: b0.vx, vy: b0.vy, vz: b0.vz, s: b0.s }, h = dt || TT.DT;
+  let t = 0, ev = '';
+  while (t < tmax) { ev = ttStep(b, h); t += h; if (ev) break; }
+  return { ev, t, b };
+}
+// the flight on a table that never ends: when does it come down to table height, where, and how far above the net did it go? (for the solver)
+function ttPlane(p, vx, vy, vz, s) {
+  const b = { x: p.x, y: p.y, z: p.z, vx, vy, vz, s }; let t = 0, net = null;
+  while (t < 3) {
+    const ox = b.x; ttAdv(b, TT.DT); t += TT.DT;
+    if ((ox < 0) !== (b.x < 0) && Math.abs(b.z) < TT.W + .15 && b.y - TT.R < TT.NH) { if (b.y + TT.R > 0 || b.vy < 0) { net = TT.NH + TT.R - b.y; break; } }
+    if (b.vy < 0 && b.y < TT.R) return { x: b.x, z: b.z, t, net: null };
+  }
+  return { x: b.x, z: b.z, t, net };
+}
+// the velocity that sends a ball from p to first touch the table at (tx, tz) after about T seconds, with spin s (3-9 corrections of an educated guess).
+// Returns { vx, vy, vz, ev, ex, ez, T } — ev is what the real flight ends with ('b0' / 'b1' is a landing on the table; 'net' means it did not clear the net).
+function ttAim(p, tx, tz, T, s) {
+  let vx = (tx - p.x) / T, vz = (tz - p.z) / T, vy = (TT.R - p.y + TT.G * T * T / 2) / T;
+  for (let it = 0; it < 14; it++) {
+    const r = ttPlane(p, vx, vy, vz, s);
+    if (r.net != null) { vy += .25 + r.net * 3; continue; }                       // it would hit the net: lift it
+    const ex = tx - r.x, ez = tz - r.z, et = T - r.t;
+    if (Math.abs(ex) < .01 && Math.abs(ez) < .01 && Math.abs(et) < .09) break;
+    const tt = Math.max(.12, r.t); vx += ex / tt * .95; vz += ez / tt * .95; vy += et * TT.G * .3;
+  }
+  const f = ttFly({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s }, 2.5), ex = tx - f.b.x, ez = tz - f.b.z;
+  return { vx, vy, vz, ev: f.ev, ex: f.ev === 'b0' || f.ev === 'b1' ? ex : 9, ez: f.ev === 'b0' || f.ev === 'b1' ? ez : 9, T };
+}
+// a hit: tries the flight as asked and then slower and higher ones until the ball clears the net and lands near the target
+function ttShot(p, tx, tz, T0, s) {
+  let best = null;
+  for (let i = 0; i < 4; i++) {
+    const a = ttAim(p, tx, tz, T0 * (1 + i * .15), s);
+    if (!best) best = a;
+    if ((a.ev === 'b0' || a.ev === 'b1') && Math.abs(a.ex) < .06 && Math.abs(a.ez) < .06) return a;
+    if ((a.ev === 'b0' || a.ev === 'b1') && (best.ev === 'net' || best.ev === 'fl')) best = a;
+  }
+  return best;
+}
+// a serve: the ball starts in the server's hand at x0 (on side `side`), must touch its own half first and then the other half near (tx, tz).
+// Tries a few tosses (how fast it is thrown up) and, for each, every sideways speed that keeps the pattern "own half, then the other half".
+function ttServe(x0, y0, z0, side, tx, tz) {
+  const mine = side === 0 ? 'b0' : 'b1', other = side === 0 ? 'b1' : 'b0', dirx = side === 0 ? 1 : -1;
+  let best = null;
+  for (const vy0 of [1.5, 1.2, 1.8, 2.1, .9, 2.4, .6, 2.7, .3, 3, 0, 3.3, -.5, 3.6, -1, -1.5, -2, -2.5, -3]) {   // a toss up, or a ball that is hit down onto the table
+    let pick = null;
+    for (let sp = 1; sp <= 7.2; sp += .15) {
+      const vz = (tz - z0) / 1.0, vx = dirx * sp;
+      const f1 = ttFly({ x: x0, y: y0, z: z0, vx, vy: vy0, vz, s: 0 }, 2.5); if (f1.ev !== mine) continue;
+      const f2 = ttFly(f1.b, 2.5); if (f2.ev !== other) continue;
+      const ex = tx - f2.b.x; if (!pick || Math.abs(ex) < Math.abs(pick.ex)) pick = { vx, vy: vy0, vz, ex, ez: tz - f2.b.z, ev: f2.ev, t: f1.t + f2.t };
+    }
+    if (!pick) continue;
+    let cur = { vx: pick.vx, vy: pick.vy, vz: pick.vz }, ok = pick;   // `ok` is always the last one that was really flown and passed
+    for (let it = 0; it < 6; it++) {   // the sideways aim (and little corrections of the speed too)
+      const f1 = ttFly({ x: x0, y: y0, z: z0, vx: cur.vx, vy: cur.vy, vz: cur.vz, s: 0 }, 2.5); if (f1.ev !== mine) break;
+      const f2 = ttFly(f1.b, 2.5); if (f2.ev !== other) break;
+      const ex = tx - f2.b.x, ez = tz - f2.b.z;
+      if (Math.hypot(ex, ez) <= Math.hypot(ok.ex, ok.ez) + 1e-9 || ok.vx !== cur.vx) ok = { vx: cur.vx, vy: cur.vy, vz: cur.vz, ex, ez, ev: f2.ev };
+      if (Math.abs(ex) < .02 && Math.abs(ez) < .02) break;
+      const t = Math.max(.3, f1.t + f2.t); cur = { vx: cur.vx + ex / t * .6, vy: cur.vy, vz: cur.vz + ez / t * .95 };
+    }
+    pick = ok;
+    if (!best || Math.hypot(pick.ex, pick.ez) < Math.hypot(best.ex, best.ez)) best = pick;
+    if (Math.hypot(best.ex, best.ez) < .04) break;
+  }
+  return best;
+}
+// where the ball will first touch the table (for the ring that shows you where to be): [x, z, seconds] or null
+function ttLand(b) {
+  const f = ttFly(b, 2, 1 / 90);
+  return f.ev === 'b0' || f.ev === 'b1' ? [f.b.x, f.b.z, f.t, f.ev === 'b0' ? 0 : 1] : null;
+}
+/* =====================================================================================================
    v16 — WORLDS (server part 1): rooms, presence, saves, leaderboards, play-coin limits, the obstacle-course referee.
    The server owns every payout and every record: a client can say "I finished in 61 seconds" or "my tycoon is worth this much", and the server only
    believes what a person could really do (a fastest possible time per course, one milestone every little while, a daily limit on play coins).
@@ -11000,7 +11843,7 @@ function xwLos(M, ox, oy, oz, tx, ty, tz) {   // can you see from one point to t
    ===================================================================================================== */
 const XWC = { MAXR: 12, MAXI: 8, DAYCAP: 4000, FILL: (Number(process.env.XW_FILL) | 0) || 7000, FILLP: 50000, CLAIMGAP: (Number(process.env.XW_CLAIMGAP) | 0) || 80000, SAVE: 1800, SAVES: 60, LAG: 120, HP: 100, SPD: 15 };   // (the two environment settings only make the waits shorter for tests)
 const XW_MS = [20, 35, 60, 90, 130, 180, 250, 340, 460, 620];    // play coins for milestone 1 … 10 of a simulator / tycoon / tower defense world
-const XF = { A: 1, IT: 2, FZ: 4, CR: 8, IM: 16, BOT: 32, W: 64 };
+const XF = { A: 1, IT: 2, FZ: 4, CR: 8, IM: 16, BOT: 32, W: 64, GD: 128 };
 const xwRooms = new Map();
 let xwSeq = 0, xwInfoAt = 0, xwInfoSig = '';
 const xwDay = () => new Date().toISOString().slice(0, 10);
@@ -11012,9 +11855,10 @@ function xwUser(u) {   // the WORLDS record on an account: coins won today, game
   for (const k of ['c', 'g', 'w', 'k']) if (!(s[k] >= 0)) s[k] = 0;
   if (!(s.r > 0)) s.r = 1000;
   for (const k of ['s', 'b', 'ob', 'cl', 'wn']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
+  if (!Array.isArray(s.fs)) s.fs = [];   // the saved fun rooms (three places)
   return s;
 }
-function xwBrief(u) { const s = xwUser(u); return { c: s.c, g: s.g, w: s.w, k: s.k, r: Math.round(s.r), b: s.b, cl: s.cl, wn: s.wn, cap: XWC.DAYCAP }; }
+function xwBrief(u) { const s = xwUser(u); return { c: s.c, g: s.g, w: s.w, k: s.k, r: Math.round(s.r), b: s.b, cl: s.cl, wn: s.wn, cap: XWC.DAYCAP, sp: xspBrief(u) }; }
 function xwPay(u, n) {   // play coins from a world (a daily limit keeps it fair); returns how many were paid
   const st = xwUser(u), room = Math.max(0, XWC.DAYCAP - st.c), g = Math.min(Math.max(0, Math.floor(n)), room);
   if (g > 0) { st.c += g; editUser(u, x => { x.coins += g; }); }
@@ -11032,6 +11876,7 @@ function xwBoard(w, name, score, low) {
 }
 const xwLow = w => /^ob/.test(w);    // course times: the lowest wins; everything else the highest
 function xwTopMsg(w) {
+  if (w === 'pen') return { t: 'xwboard', w, rows: xwBoardGet('pen').slice(0, 10), low: 0 };   // the penalty duel rating board (v17)
   const P = xwParse(w); if (!P) return null;
   const rows = xwBoardGet(w).slice(0, 10), m = { t: 'xwboard', w, rows, low: xwLow(w) ? 1 : 0 };
   if (P.k === 'du') { DB.xl.r = DB.xl.r || {}; m.rate = Object.entries(DB.xl.r).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, r]) => ({ n, s: Math.round(r) })); }
@@ -11042,13 +11887,13 @@ function xwRank(w, name) { const b = xwBoardGet(w), k = key(name), i = b.findInd
 const xwIsArena = r => r.k === 'du' || r.k === 'sv' || r.k === 'tg';
 const xwHumans = r => r.ps.filter(p => p && !p.bot && p.c);
 const xwPlayers = r => r.ps.filter(Boolean);
-const xwCap = P => P.k === 'ob' ? XWC.MAXR : P.k === 'du' ? xdOf(P.n).mode.size : (P.k === 'sv' || P.k === 'tg') ? 10 : XWC.MAXI;
-function xwCode() { for (;;) { let s = ''; for (let i = 0; i < 4; i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]; if (![...xwRooms.values()].some(r => r.code === s)) return s; } }
+const xwCap = P => P.k === 'sp' ? 2 : P.k === 'fs' || P.k === 'lr' || P.k === 'er' || P.k === 'tm' ? xwRoomCap(P) : P.k === 'ob' ? XWC.MAXR : P.k === 'du' ? xdOf(P.n).mode.size : (P.k === 'sv' || P.k === 'tg') ? 10 : XWC.MAXI;
+function xwCode() { for (;;) { let s = ''; for (let i = 0; i < 4; i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]; if (![...xwRooms.values()].some(r => r.code === s) && ![...pdRooms.values()].some(d => d.code === s)) return s; } }
 function xwAudience(r) { const a = []; for (const p of r.ps) if (p && p.c && !p.bot) a.push(p.c); return a; }
 function xwSendAll(r, o, except) { const s = JSON.stringify(o); for (const c of xwAudience(r)) { if (c === except) continue; try { c.raw(s); } catch (_) { /* gone */ } } }
-function xwNewRoom(P, priv, hostName, solo) {
+function xwNewRoom(P, priv, hostName, solo, opt) {
   const r = { id: ++xwSeq, w: P.id, k: P.k, n: P.n, code: xwCode(), priv: priv ? 1 : 0, solo: solo ? 1 : 0, host: hostName || '', ps: [], mx: xwCap(P), ph: 'lobby', t0: Date.now(), tp: 0, pl: 0, fillAt: 0, seed: Math.floor(Math.random() * 1e9), dirty: true, snT: 0, round: 0, sc: [0, 0], created: Date.now(), evs: [] };
-  if (xwIsArena(r)) xwArenaInit(r);
+  if (xwIsArena(r)) xwArenaInit(r); else if (r.k === 'sp') xwSpInit(r, opt); else if (xwIsRoom(r)) xwRoomInit(r, opt);
   xwRooms.set(r.id, r); xwInfoSig = '';
   return r;
 }
@@ -11064,7 +11909,7 @@ function xwSeat(r, c) {
   if (r.ps.filter(Boolean).length >= r.mx) { const b = r.ps.findIndex(q => q && q.bot); if (b < 0) return null; p.i = b; p.team = r.ps[b].team; r.ps[b] = p; }
   else xwSlot(r, p);
   c.xw = { r, i: p.i, joinT: Date.now(), lastClaim: 0, saveAt: 0, statAt: 0 };
-  if (xwIsArena(r)) xwArenaSeated(r, p);
+  if (xwIsArena(r)) xwArenaSeated(r, p); else if (r.k === 'sp') xwSpSeated(r, p); else if (xwIsRoom(r)) { xwRoomSeated(r, p); }
   return p;
 }
 function xwRosMsg(r, c) {
@@ -11073,6 +11918,8 @@ function xwRosMsg(r, c) {
     ros: xwPlayers(r).map(p => ({ i: p.i, n: p.name, cls: p.cls, lk: p.lk, bot: p.bot ? 1 : 0, tm: p.team })) };
   if (r.k === 'si' || r.k === 'ty' || r.k === 'td') m.sv = xwUser(c.user).s[r.w] || '';
   if (xwIsArena(r)) { Object.assign(m, xwArenaInfo(r)); const q = r.ps[a.i]; if (q) { m.q = q.tpq; m.sp = [xwR2(q.x), xwR2(q.y), xwR2(q.z), xwR2(q.ry)]; m.mk = q.ws; m.hp = q.hp; m.alive = q.alive ? 1 : 0; } }
+  if (r.k === 'sp') xwSpInfo(r, c, m);
+  if (xwIsRoom(r)) xwRoomInfo(r, c, m);
   return m;
 }
 function xwRoomAll(r) { for (const c of xwAudience(r)) { try { c.send(xwRosMsg(r, c)); } catch (_) { /* gone */ } } r.dirty = true; xwInfoSig = ''; }
@@ -11081,23 +11928,25 @@ function r_snapNow(r) { r.snT = 0; r.dirty = true; }
 function xwFindRoom(P, m, c) {
   const code = String(m.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   if (code) return { r: [...xwRooms.values()].find(x => x.code === code) || null, byCode: true };
-  if (m.mode === 'solo') return { r: xwNewRoom(P, true, c.user.name, true) };
-  if (m.mode === 'new') return { r: xwNewRoom(P, true, c.user.name, false) };
-  const open = [...xwRooms.values()].filter(x => x.w === P.id && !x.priv && xwCanJoin(x));
+  const sp = P.k === 'sp', op = sp ? xwSpOpt(m.o, m.mode !== 'solo' && m.mode !== 'new') : (P.k === 'fs' ? { title: String((m.o && m.o.title) || '') } : null);   // (a quick match is always one game at the normal level)
+  if (m.mode === 'solo') return { r: xwNewRoom(P, true, c.user.name, true, op) };
+  if (m.mode === 'new') return { r: xwNewRoom(P, true, c.user.name, false, op) };
+  const open = [...xwRooms.values()].filter(x => x.w === P.id && !x.priv && xwCanJoin(x) && (!sp || (x.o && x.o.d === op.d)));
   open.sort((a, b) => xwHumans(b).length - xwHumans(a).length);
-  return { r: open[0] || xwNewRoom(P, false, c.user.name, false) };
+  return { r: open[0] || xwNewRoom(P, false, c.user.name, false, op) };
 }
-function xwCanJoin(r) { return xwPlayers(r).length < r.mx || xwPlayers(r).some(p => p.bot); }
+function xwCanJoin(r) { if (r.k === 'sp') return xwSpCanJoin(r); return xwPlayers(r).length < r.mx || xwPlayers(r).some(p => p.bot); }
 function xwJoin(c, m) {
   const u = c.user; if (!u) return;
   let P = xwParse(m.w);
   if (!P && !m.code) return c.send({ t: 'xwdeny', why: 'bad' });
+  if (P && P.k === 'sp' && !XSP_ENG[P.n]) return c.send({ t: 'xwdeny', why: 'bad' });
   if (c.xw) { if (P && c.xw.r.w === P.id && !m.code && m.mode !== 'new' && m.mode !== 'solo') { xwResend(c); return; } xwLeave(c, false); }
   if (c.room || c.queue || c.pen || c.spec || c.sp || c.soc || c.arc || c.wd || c.sq) leaveAll(c);
   tradeDrop(c, `${u.name} joined a world — trade cancelled.`);
   const f = P ? xwFindRoom(P, m, c) : xwFindRoom({ id: '' }, m, c);
   const r = f.r; if (!r) return c.send({ t: 'xwdeny', why: 'none' });
-  if (!xwCanJoin(r)) return c.send({ t: 'xwdeny', why: 'full' });
+  if (!xwCanJoin(r)) return c.send({ t: 'xwdeny', why: r.k === 'sp' && r.ph !== 'lobby' ? 'started' : 'full' });
   if (xwHumans(r).some(p => p.key === key(u.name))) { const o = xwHumans(r).find(p => p.key === key(u.name)); if (o.c && o.c !== c) { o.c.xw = null; try { o.c.send({ t: 'xwleft', why: 'You joined again somewhere else.' }); } catch (_) { /* gone */ } } r.ps[o.i] = null; }
   const p = xwSeat(r, c); if (!p) return c.send({ t: 'xwdeny', why: 'full' });
   if (!r.host || !xwHumans(r).some(q => key(q.name) === key(r.host))) r.host = u.name;
@@ -11109,7 +11958,9 @@ function xwLeave(c, tell) {
   const a = c.xw; if (!a) return; const r = a.r; c.xw = null;
   const p = r.ps[a.i];
   if (p && p.c === c) {
-    if (xwIsArena(r) && r.ph !== 'lobby' && xwHumans(r).length > 1 && !(r.ph === 'over')) { p.bot = true; p.c = null; p.name = p.name.replace(/ 🤖$/, '') + ' 🤖'; p.key = ''; p.lv = 1; xwArenaBotted(r, p); }
+    if (r.k === 'sp') xwSpLeft(r, p);
+    else if (xwIsRoom(r)) xwRoomLeft(r, p);
+    else if (xwIsArena(r) && r.ph !== 'lobby' && xwHumans(r).length > 1 && !(r.ph === 'over')) { p.bot = true; p.c = null; p.name = p.name.replace(/ 🤖$/, '') + ' 🤖'; p.key = ''; p.lv = 1; xwArenaBotted(r, p); }
     else r.ps[a.i] = null;
   }
   if (tell) { try { c.send({ t: 'xwleft' }); sendMe(c); } catch (_) { /* gone */ } }
@@ -11130,11 +11981,25 @@ function xwSnapIdle(r, now) {
   if (r.k === 'ob') xwSendAll(r, { t: 'xws', ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), p.st, p.fl]) });
   else xwSendAll(r, { t: 'xwr', ps: xwPlayers(r).map(p => [p.i, p.sc || 0]) });
 }
+H.spcode = (c, m) => {   // the code box of the SPORTS page: a friend's table tennis room or a penalty duel
+  const code = String((m && m.code) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  if (code.length !== 4) return toast(c, 'A room code has 4 letters.', 'bad');
+  if (pdFindCode(code)) return pdEnter(c, { mode: 'code', code });
+  if ([...xwRooms.values()].some(r => r.code === code)) return c.send({ t: 'spcode', k: 'sp0', code });
+  toast(c, 'No open room has that code. Check the letters, or ask your friend for a new one.', 'bad');
+};
 H.xwlist = c => { c.xwWatch = Date.now(); c.send(xwInfoMsg(c)); };
-H.xwjoin = (c, m) => { xwJoin(c, m || {}); };
+H.xwjoin = (c, m) => {
+  m = m || {};
+  if (m.mode === 'code') {   // a friend's PENALTY DUEL code works in the same box as the table tennis codes
+    const code = String(m.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    if (code.length === 4 && ![...xwRooms.values()].some(r => r.code === code) && pdFindCode(code)) return pdEnter(c, { mode: 'code', code });
+  }
+  xwJoin(c, m);
+};
 H.xwleave = c => { if (c.xw) xwLeave(c, true); };
-H.xwtop = (c, m) => { const t = xwTopMsg(String((m && m.w) || '')); if (!t) return; const P = xwParse(t.w), s = xwUser(c.user); t.you = { best: s.b[t.w] == null ? null : s.b[t.w], rank: xwRank(t.w, c.user.name), rating: Math.round(s.r), wins: s.wn[t.w] || 0 }; c.send(t); };
-H.xwpos = (c, m) => { if (!c.xw) return; if (xwIsArena(c.xw.r)) xwPosArena(c, m || {}); else xwPosIdle(c, m || {}); };
+H.xwtop = (c, m) => { const t = xwTopMsg(String((m && m.w) || '')); if (!t) return; const P = xwParse(t.w), s = xwUser(c.user); t.you = { best: s.b[t.w] == null ? null : s.b[t.w], rank: xwRank(t.w, c.user.name), rating: Math.round(t.w === 'pen' ? xspRating(c.user, 'pen') : P && P.k === 'sp' ? xspRating(c.user, P.id) : s.r), wins: t.w === 'pen' ? xspStat(c.user, 'pen').w : (s.wn[t.w] || 0) }; c.send(t); };
+H.xwpos = (c, m) => { if (!c.xw) return; if (xwIsArena(c.xw.r)) xwPosArena(c, m || {}); else if (xwIsRoom(c.xw.r)) xwPosRoom(c, m || {}); else xwPosIdle(c, m || {}); };
 H.xwstat = (c, m) => {   // "my simulator / tycoon is worth this much", "my best wave is this": it goes on the board and the list of players
   const a = c.xw; if (!a || !m) return; const r = a.r, p = r.ps[a.i]; if (!p || (r.k !== 'si' && r.k !== 'ty' && r.k !== 'td')) return;
   const now = Date.now(); if (now - a.statAt < 4000 && !m.f) return; a.statAt = now;
@@ -11174,9 +12039,10 @@ H.xwscore = (c, m) => {   // an obstacle course finished: the time is checked ag
 function xwInfoMsg() { const cnt = {}; for (const r of xwRooms.values()) { if (r.priv && r.solo) continue; const n = xwHumans(r).length; if (n) cnt[r.w] = (cnt[r.w] || 0) + n; } return { t: 'xwinfo', c: cnt, n: [...xwRooms.values()].reduce((s, r) => s + xwHumans(r).length, 0) }; }
 function xwTick() {
   const now = Date.now();
+  try { pdTick(); } catch (e) { console.error('duels', e); }
   for (const r of [...xwRooms.values()]) {
     if (!xwHumans(r).length) { xwRooms.delete(r.id); xwInfoSig = ''; continue; }
-    if (xwIsArena(r)) xwArenaTick(r, now); else xwSnapIdle(r, now);
+    if (xwIsArena(r)) xwArenaTick(r, now); else if (r.k === 'sp') xwSpTick(r, now); else if (xwIsRoom(r)) { try { xwRoomTick(r, now); } catch (e) { console.error('room', e); } } else xwSnapIdle(r, now);
   }
   if (now - xwInfoAt >= 2000) {
     xwInfoAt = now; const m = xwInfoMsg(), sig = JSON.stringify(m);
@@ -11202,14 +12068,15 @@ def('xwkick', 'xwkick <user>', 'Worlds', (c, a) => { const x = online.get(key(a[
    Shots are rewound a little (120 ms) so that what you saw is what counts.
    ===================================================================================================== */
 const xwTeamed = r => r.k === 'du' ? r.mode.teams === 2 : r.k === 'tg' ? (r.tgm.kind.id === 'ctf' || r.tgm.kind.id === 'turf') : false;
-const xwTarget = r => r.k === 'du' ? (r.mode.id === 'ffa' ? 6 : r.mode.size) : r.k === 'sv' ? 8 : ({ potato: 6, sumo: 6, koth: 6, coins: 6, turf: 6, ctf: 8, hide: 8 }[r.tgm.kind.id] || 8);
+const xwTarget = r => r.k === 'du' ? (r.mode.id === 'ffa' || r.mode.id === 'lffa' ? 6 : r.mode.size) : r.k === 'sv' ? 8 : ({ potato: 6, sumo: 6, koth: 6, coins: 6, turf: 6, ctf: 8, hide: 8 }[r.tgm.kind.id] || 8);
 function xwArenaInit(r) {
   if (r.k === 'du') { const o = xdOf(r.n); r.mode = o.mode; r.map = xwMap(o.map); }
-  else if (r.k === 'sv') { r.sv = xsOf(r.n); r.map = xsMapOf(r.sv.kind, r.sv.v); }
-  else { r.tgm = xtOf(r.n); r.map = xwMap(r.tgm.kind.map[r.tgm.v]); }
+  else if (r.k === 'sv') { r.sv = xsOf(r.n); r.map = xsMapOf(r.sv.kind, r.sv.v); r.sv.gone = new Uint8Array(256); }
+  else { r.tgm = xtOf(r.n); r.map = xwMap(xtMapOf(r.tgm)); }
   r.lastT = Date.now(); r.kit = null; r.tg = null; r.res = null;
 }
-function xwArenaInfo(r) { const m = { map: r.map.i, sc: r.sc, rd: r.round }; if (r.kit) m.kit = r.kit; return m; }
+function xwArenaInfo(r) { const m = { map: r.map.i, sc: r.sc, rd: r.round }; if (r.kit) m.kit = r.kit; if (r.sv && r.sv.kind.dig) m.gn = xwGoneList(r); return m; }
+function xwGoneList(r) { const o = [], g = r.sv && r.sv.gone; if (g) for (let i = 0; i < 256; i++) if (g[i]) o.push([i, g[i]]); return o; }
 function xwPickTeam(r) { const n = [0, 0]; for (const p of xwPlayers(r)) if (p.team === 0 || p.team === 1) n[p.team]++; return n[1] < n[0] ? 1 : 0; }
 function xwArenaSeated(r, p) {
   if (xwTeamed(r) && p.team < 0) p.team = xwPickTeam(r);
@@ -11241,8 +12108,11 @@ function xwSpawn(r, p, now, resp) {
   p.x = sp[0]; p.z = sp[1]; p.y = xwGround(M, p.x, p.z, 3, 0); p.ry = sp[2]; p.pit = 0; p.hist = []; p.hp = XWC.HP; p.alive = true; p.wait = false; p.nfz = 0; p.zt = 0; p.fl &= XF.IT | XF.BOT; p.resp = 0; p.mvT = now; p.out = 0;
   p.ws = []; p.am = []; p.cur = 0; p.rl = 0; p.rlS = -1; p.nf = now + 250;
   if (r.k === 'du') {
-    const kit = r.mode.rounds ? (r.kit || XW_KITS[0]) : XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
-    p.ws = [kit[0], kit[1], 'knife']; p.am = [XW_GUNS[kit[0]].mag, XW_GUNS[kit[1]].mag, 0]; p.kit = kit;
+    if (r.mode.gun) { const gm = r.mode.gun; p.ws = [gm]; p.am = [XW_GUNS[gm].mag]; p.kit = null; p.sw = 0; p.gd = false; p.gdCool = 0; p.gdUse = 0; p.zapUntil = 0; }   // laser tag, glow blade, dodgeball: everybody carries the same one thing
+    else {
+      const kit = r.mode.rounds ? (r.kit || XW_KITS[0]) : XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
+      p.ws = [kit[0], kit[1], 'knife']; p.am = [XW_GUNS[kit[0]].mag, XW_GUNS[kit[1]].mag, 0]; p.kit = kit;
+    }
     p.inv = r.mode.kills ? now + 1800 : 0;
   }
   p.tpq++;
@@ -11278,8 +12148,9 @@ const xwEv = (r, o) => xwSendAll(r, Object.assign({ t: 'xwev' }, o));
 function xwReload(p, now) { const g = XW_GUNS[p.ws[p.cur]]; if (!g || g.melee || p.rl > now || p.am[p.cur] >= g.mag) return false; p.rl = now + g.rel * 1000; p.rlS = p.cur; return true; }
 function xwShoot(r, p, now, ry, pit, lag) {
   const g = XW_GUNS[p.ws[p.cur]]; if (!g || !p.alive) return false;
+  if ((p.fl & XF.FZ) || g.blade) return false;   // powered down (laser tag) or staggered; the blade has its own message
   if (now < p.nf || now < p.rl) return false;
-  if (!g.melee) { if (p.am[p.cur] <= 0) { xwReload(p, now); return false; } p.am[p.cur] -= 1; if (p.am[p.cur] <= 0) xwReload(p, now + 80); }
+  if (!g.melee && !g.inf) { if (p.am[p.cur] <= 0) { xwReload(p, now); return false; } p.am[p.cur] -= 1; if (p.am[p.cur] <= 0) xwReload(p, now + 80); }
   p.nf = now + 1000 / g.rate - 35; p.inv = 0;
   const ex = p.x, ey = p.y + 1.55, ez = p.z, rays = (g.pel || 1) * (g.burst || 1), dmgTo = new Map(), tracers = [];
   for (let k = 0; k < rays; k++) {
@@ -11301,7 +12172,15 @@ function xwShoot(r, p, now, ry, pit, lag) {
   for (const [q, e] of dmgTo) xwDamage(r, q, e.d, p, p.ws[p.cur], e.h, now);
   return true;
 }
+function xwZap(r, q, by, w, now) {   // laser tag: a hit does not hurt — it powers the other player down for 3 seconds (and gives them a moment of peace afterwards)
+  if (!q.alive || q.inv > now || r.ph !== 'play' || (q.fl & XF.FZ)) return;
+  q.fl |= XF.FZ; q.zapUntil = now + 3000; q.inv = now + 4500; q.deaths++; q.hurtBy = by ? by.i : -1; q.lastHit = now;
+  if (by && by !== q) { by.kills++; if (r.mode.teams) r.sc[by.team]++; else by.pts++; }
+  xwEv(r, { k: 'zap', by: by ? by.i : -1, to: q.i, w, sc: r.sc });
+  r.dirty = true;
+}
 function xwDamage(r, q, dmg, by, w, head, now) {
+  if (r.k === 'du' && r.mode.tag) return xwZap(r, q, by, w, now);
   if (!q.alive || q.inv > now || r.ph !== 'play') return;
   dmg = Math.round(dmg); q.hp -= dmg; q.lastHit = now; q.hurtBy = by ? by.i : -1;
   xwEv(r, { k: 'hit', by: by ? by.i : -1, to: q.i, d: dmg, h: head ? 1 : 0, hp: Math.max(0, q.hp) });
@@ -11318,6 +12197,40 @@ H.xwfire = (c, m) => {
   if (!p || p.c !== c || !p.alive || p.wait || r.ph !== 'play') return;
   xwShoot(r, p, Date.now(), xwNum(m && m.ry, -7, 7), xwNum(m && m.pit, -1.5, 1.5), XWC.LAG);
 };
+/* ---------- the glow blade (v18): a swing lands a moment after it starts; holding the guard blocks what comes from the front, and a block in the first quarter second is a parry ---------- */
+const XWB = { WIND: 170, ARC: .57, REACH: 2.9, PARRY: 260, GUARD: 2400, STAG: 900 };
+function xwSwing(r, p, now) {
+  if (!p.alive || p.wait || r.ph !== 'play' || (p.fl & XF.FZ) || p.gd || now < p.nf || p.sw) return false;
+  p.nf = now + 1000 / XW_GUNS.blade.rate; p.sw = now + XWB.WIND; p.inv = 0;
+  xwEv(r, { k: 'swing', i: p.i }); return true;
+}
+function xwGuard(r, p, on, now) {
+  if (!p.alive || p.wait) return;
+  if (on) { if (!p.gd && now >= (p.gdCool || 0) && !p.sw && !(p.fl & XF.FZ)) { p.gd = true; p.gdT = now; p.gdUse = 0; p.fl |= XF.GD; r.dirty = true; } }
+  else if (p.gd) { p.gd = false; p.fl &= ~XF.GD; p.gdCool = now + 350; r.dirty = true; }
+}
+function xwBladeStrike(r, p, now) {
+  p.sw = 0; if (!p.alive || (p.fl & XF.FZ)) return;
+  const fx = Math.sin(p.ry), fz = Math.cos(p.ry);
+  for (const q of r.ps) {
+    if (!q || q === p || !q.alive || q.wait || q.team === p.team) continue;
+    const pos = xwPosAt(q, now - 70), dx = pos[0] - p.x, dz = pos[2] - p.z, d = Math.hypot(dx, dz);
+    if (d > XWB.REACH || Math.abs(pos[1] - p.y) > 1.7) continue;
+    if (d > .9 && (dx * fx + dz * fz) / d < XWB.ARC) continue;
+    if (!xwLos(r.map, p.x, p.y + 1.2, p.z, pos[0], pos[1] + 1.2, pos[2])) continue;
+    if (q.gd) {   // is the guard facing the attacker?
+      const qx = Math.sin(q.ry), qz = Math.cos(q.ry), toA = d > .01 ? (-dx * qx - dz * qz) / d : 1;
+      if (toA > .34) {
+        if (now - q.gdT <= XWB.PARRY) { xwEv(r, { k: 'parry', i: q.i, by: p.i }); p.fl |= XF.FZ; p.zapUntil = now + XWB.STAG; p.sw = 0; q.gdUse = 0; q.nf = Math.min(q.nf, now); }
+        else { xwEv(r, { k: 'block', i: q.i, by: p.i }); q.gdUse = (q.gdUse | 0) + 1; if (q.gdUse >= 3) { q.gd = false; q.fl &= ~XF.GD; q.gdCool = now + 2000; q.fl |= XF.FZ; q.zapUntil = now + 600; } }
+        r.dirty = true; continue;
+      }
+    }
+    xwDamage(r, q, XW_GUNS.blade.dmg, p, 'blade', false, now);
+  }
+}
+H.xwswing = c => { const a = c.xw; if (!a) return; const r = a.r; if (r.k !== 'du' || !r.mode.blade) return; const p = r.ps[a.i]; if (p && p.c === c) xwSwing(r, p, Date.now()); };
+H.xwguard = (c, m) => { const a = c.xw; if (!a) return; const r = a.r; if (r.k !== 'du' || !r.mode.blade) return; const p = r.ps[a.i]; if (p && p.c === c) xwGuard(r, p, !!(m && m.on), Date.now()); };
 H.xwreload = c => { const a = c.xw; if (!a || a.r.k !== 'du') return; const p = a.r.ps[a.i]; if (p && p.alive && a.r.ph === 'play') xwReload(p, Date.now()); };
 H.xwslot = (c, m) => {
   const a = c.xw; if (!a || a.r.k !== 'du') return; const p = a.r.ps[a.i]; if (!p || !p.alive) return;
@@ -11335,8 +12248,9 @@ function xwStart(r, now) {
 }
 function xwNextRound(r, now) {
   r.round++; r.seed = Math.floor(Math.random() * 1e9);
-  if (r.k === 'du' && r.mode.rounds) r.kit = XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
+  if (r.k === 'du' && r.mode.rounds) r.kit = r.mode.gun ? null : XW_KITS[Math.floor(Math.random() * XW_KITS.length)];
   if (r.k === 'tg') xwTgSetup(r);
+  if (r.sv && r.sv.gone) r.sv.gone.fill(0);
   for (const p of xwPlayers(r)) { p.wait = false; if (r.k !== 'tg' || r.tg.k !== 'potato' || !p.out || r.round === 1) p.out = 0; }
   xwSpawnAll(r, now);
   if (r.k === 'tg') xwTgAfterSpawn(r, now);
@@ -11363,9 +12277,9 @@ function xwArenaTick(r, now) {
 }
 function xwArenaSnap(r, now) {
   r.snT = now; r.dirty = false;
-  const play = r.ph === 'play', t = play ? (now - r.tp) / 1000 : 0;
+  const play = r.ph === 'play', t = play ? (now - r.tp) / 1000 : 0, cham = chamIs(r);
   const m = { t: 'xws', ph: r.ph, rd: r.round, tl: r.ph === 'count' || r.ph === 'rend' || r.ph === 'over' ? Math.max(0, Math.round((r.t0 + r.pl - now) / 100) / 10) : r.ph === 'lobby' && r.fillAt ? Math.max(0, Math.round((r.fillAt - now) / 100) / 10) : 0, rt: Math.round(t * 20) / 20, sd: r.seed, sc: r.sc,
-    ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), Math.max(0, Math.round(p.hp)), (p.alive ? XF.A : 0) | (p.fl & (XF.IT | XF.FZ | XF.CR | XF.IM)) | (p.inv > now ? XF.IM : 0) | (p.bot ? XF.BOT : 0) | (p.wait ? XF.W : 0), p.cur, p.am[p.cur] == null ? 0 : p.am[p.cur], p.pts | 0, p.kills | 0, p.deaths | 0, p.team]) };
+    ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), Math.max(0, Math.round(p.hp)), (p.alive ? XF.A : 0) | (p.fl & (XF.IT | XF.FZ | XF.CR | XF.IM | XF.GD)) | (p.inv > now && !(r.mode && r.mode.tag) ? XF.IM : 0) | (p.bot ? XF.BOT : 0) | (p.wait ? XF.W : 0), p.cur, p.am[p.cur] == null ? 0 : p.am[p.cur], p.pts | 0, p.kills | 0, p.deaths | 0, p.team].concat(cham ? [p.dg | 0] : [])) };
   if (r.k === 'tg' && r.tg) m.tg = xwTgSnap(r);
   if (r.k === 'sv' && play) m.zn = xsZone(r.sv.kind, r.sv.v, t);
   xwSendAll(r, m);
@@ -11373,11 +12287,16 @@ function xwArenaSnap(r, now) {
 /* ---------- the shooter duels ---------- */
 function xwPlayDu(r, now, dt) {
   const M = r.mode, t = (now - r.tp) / 1000;
+  for (const p of xwPlayers(r)) {   // powered down / staggered players wake up; blade swings land; a guard cannot be held for ever
+    if ((p.fl & XF.FZ) && p.zapUntil && now >= p.zapUntil) { p.fl &= ~XF.FZ; p.zapUntil = 0; r.dirty = true; }
+    if (p.sw && now >= p.sw) xwBladeStrike(r, p, now);
+    if (p.gd && now - p.gdT > XWB.GUARD) xwGuard(r, p, false, now), p.gdCool = now + 1500;
+  }
   if (M.kills) for (const p of xwPlayers(r)) if (!p.alive && !p.wait && p.resp && now >= p.resp) xwSpawn(r, p, now, true);
   if (M.rounds) {   // duel / 2v2: a round is over when a side has nobody left (or after 55 seconds: the side with more health wins)
     const alive = [0, 0], hp = [0, 0];
     for (const p of xwPlayers(r)) if (!p.wait && p.team >= 0) { if (p.alive) { alive[p.team]++; hp[p.team] += p.hp; } }
-    if (alive[0] && alive[1] && t < 55) return;
+    if (alive[0] && alive[1] && t < (M.rt || 55)) return;
     const win = alive[0] && !alive[1] ? 0 : alive[1] && !alive[0] ? 1 : alive[0] && alive[1] ? (hp[0] > hp[1] ? 0 : hp[1] > hp[0] ? 1 : -1) : -1;
     if (win >= 0) r.sc[win]++;
     xwEv(r, { k: 'round', win, sc: r.sc, rd: r.round });
@@ -11413,16 +12332,30 @@ function xwPlaySv(r, now, dt) {
     else {
       if (zone > 0) { if (Math.hypot(p.x, p.z) > zone + .3) p.zt = (p.zt || 0) + dt; else p.zt = Math.max(0, (p.zt || 0) - dt * 2); if (p.zt > 1.2) dead = 'zone'; }
       if (!dead && sdv === p) dead = 'zone';
-      if (!dead && xsFloor(K, sv.v, r.seed, t, p.x, p.z) < 0 && p.y < .4) { p.nfz += dt; if (p.nfz > .9) dead = 'fell'; } else if (!dead) p.nfz = 0;
+      if (!dead && xsFloor(K, sv.v, r.seed, t, p.x, p.z, sv.gone) < 0 && p.y < .4) { p.nfz += dt; if (p.nfz > .9) dead = 'fell'; } else if (!dead) p.nfz = 0;
       if (!dead && p.y < -4) dead = 'fell';
       if (!dead && t > 2.5 && xsHurt(K, sv.v, r.seed, t, p.x, p.y, p.z)) dead = 'hit';
     }
     if (dead) { xwSvOut(r, p, now, dead); continue; }
     alive++;
   }
-  const limit = K.id === 'lava' ? 115 : K.id === 'shrink' ? 125 : 100;
+  const limit = K.dig ? 170 : K.id === 'lava' ? 115 : K.id === 'shrink' ? 125 : 100;
   if ((total >= 2 && alive <= 1) || alive === 0 || t >= limit) xwOver(r, now, -2);
 }
+/* ---------- spleef (v18): you dig tiles out of the floor under the others ---------- */
+function xwDigTile(r, p, ti, tj, now) {
+  const sv = r.sv; if (!sv || !sv.kind.dig || r.ph !== 'play' || !p.alive || p.wait) return false;
+  const K = sv.kind, M = r.map, G = xsGridOf(K, sv.v, M), t = (now - r.tp) / 1000;
+  if (typeof ti !== 'number' || typeof tj !== 'number' || !isFinite(ti) || !isFinite(tj)) return false;   // a tile number is a number ("x" or null is not the first tile)
+  ti = ti | 0; tj = tj | 0;
+  if (ti < 0 || tj < 0 || ti >= G.n || tj >= G.n || now < (p.digAt || 0) || t < 1.5) return false;
+  const cx = -M.hw + (ti + .5) * G.s, cz = -M.hd + (tj + .5) * G.s, si = Math.floor((p.x + M.hw) / G.s), sj = Math.floor((p.z + M.hd) / G.s);
+  if (Math.hypot(cx - p.x, cz - p.z) > G.s * 1.45 + 5.2 || (ti === si && tj === sj)) return false;   // not too far away, and never the tile you stand on
+  if (xsDigState(K, sv.v, t, ti, tj, G.n, sv.gone) === 2) return false;
+  p.digAt = now + 380; const idx = ti * 16 + tj; sv.gone[idx] = Math.min(K.hits, sv.gone[idx] + 1);
+  xwEv(r, { k: 'dig', i: p.i, ti, tj, h: sv.gone[idx] }); return true;
+}
+H.xwdig = (c, m) => { const a = c.xw; if (!a || a.r.k !== 'sv') return; const p = a.r.ps[a.i]; if (p && p.c === c) xwDigTile(a.r, p, m && m.i, m && m.j, Date.now()); };
 /* ---------- the end of a match: results, rating, play coins ---------- */
 function xwRate(r, winTeam) {
   for (const p of xwHumans(r)) {
@@ -11475,6 +12408,7 @@ function xwTgSetup(r) {
   else if (k === 'infect') G.lim = v ? 80 : 100;
   else if (k === 'freeze') G.lim = 110;
   else if (k === 'hide') { G.lim = v ? 90 : 105; G.hold = v ? 9 : 15; }
+  else if (k === 'cham') { G.lim = 135; G.hold = 20; }
   else if (k === 'potato') G.lim = 260;
   else if (k === 'koth') { G.lim = 150; const rr = xwRng(r.seed), n = 5; G.hills = []; for (let i = 0; i < n; i++) { const a = rr() * 6.28, d = rr() * (Math.min(M.hw, M.hd) - 7); G.hills.push([Math.cos(a) * d, Math.sin(a) * d]); } G.hills[0] = [0, 0]; G.hill = [G.hills[0][0], G.hills[0][1], 4.4]; }
   else if (k === 'ctf') { G.lim = 180; const c = L => [L.reduce((s, q) => s + q[0], 0) / L.length, L.reduce((s, q) => s + q[1], 0) / L.length]; const a = c(M.spA), b = c(M.spB); G.flags = [{ x: a[0], z: a[1], hx: a[0], hz: a[1], by: -1 }, { x: b[0], z: b[1], hx: b[0], hz: b[1], by: -1 }]; }
@@ -11491,7 +12425,9 @@ function xwTgAfterSpawn(r, now) {   // pick the taggers, the infected, the seeke
   else if (k === 'infect') mark(n >= 8 ? 2 : 1);
   else if (k === 'freeze') mark(Math.max(1, Math.floor(n / 4)));
   else if (k === 'hide') mark(Math.max(1, Math.floor(n / 5)));
-  if (k === 'hide') for (const p of act) if (p.fl & XF.IT) { p.x = 0; p.z = 0; p.y = 0; p.tpq++; if (p.c) p.c.send({ t: 'xwtp', x: 0, y: 0, z: 0, ry: 0, q: p.tpq }); }
+  else if (k === 'cham') mark(Math.max(1, Math.floor(n / 4)));
+  if (k === 'cham') chamPrep(r, now);
+  if (k === 'hide' || k === 'cham') for (const p of act) if (p.fl & XF.IT) { p.x = 0; p.z = 0; p.y = 0; p.tpq++; if (p.c) p.c.send({ t: 'xwtp', x: 0, y: 0, z: 0, ry: 0, q: p.tpq }); }
 }
 function xwTgSnap(r) {
   const G = r.tg, t = r.ph === 'play' ? (Date.now() - r.tp) / 1000 : 0, m = { k: G.k, lim: Math.max(0, Math.round((G.lim - t) * 10) / 10), hold: Math.max(0, Math.round((G.hold - t) * 10) / 10), R: xwR2(G.R) };
@@ -11508,6 +12444,7 @@ function xwTgWinners(r, ps, set) {
   else if (k === 'infect') { const live = act.filter(p => !(p.fl & XF.IT) && p.alive); if (live.length) live.forEach(p => set.add(p)); else act.filter(p => p.fl & XF.IT).forEach(p => set.add(p)); }
   else if (k === 'freeze') { const runners = act.filter(p => !(p.fl & XF.IT)), allFrozen = runners.length && runners.every(p => p.fl & XF.FZ); (allFrozen ? act.filter(p => p.fl & XF.IT) : runners).forEach(p => set.add(p)); }
   else if (k === 'hide') { const hid = act.filter(p => !(p.fl & XF.IT)); (hid.length ? hid : act).forEach(p => set.add(p)); }
+  else if (k === 'cham') { const hid = act.filter(p => !(p.fl & XF.IT)); (hid.length ? hid : act.filter(p => p.fl & XF.IT)).forEach(p => set.add(p)); }
   else if (k === 'potato') { const live = act.filter(p => p.alive); if (live.length) live.forEach(p => set.add(p)); }
   else if (k === 'ctf' || k === 'turf') { const sc = k === 'ctf' ? r.sc : (() => { const c = [0, 0]; for (let i = 0; i < G.tiles.length; i++) if (G.tiles[i]) c[G.tiles[i] - 1]++; r.sc = c; return c; })(); if (sc[0] !== sc[1]) act.filter(p => p.team === (sc[0] > sc[1] ? 0 : 1)).forEach(p => set.add(p)); }
   else if (k === 'sumo') { const live = act.filter(p => p.alive); live.forEach(p => set.add(p)); }
@@ -11537,6 +12474,8 @@ function xwPlayTg(r, now, dt) {
     const sk = live.filter(p => p.fl & XF.IT), hid = live.filter(p => !(p.fl & XF.IT));
     for (const q of hid) { q.pts += dt; for (const a of sk) if (xwNear(a, q) < 1.6) { q.fl |= XF.IT; a.pts += 12; xwEv(r, { k: 'found', from: a.i, to: q.i }); break; } }
     if (!hid.length) return xwTgEnd(r, now);
+  } else if (k === 'cham') {
+    xwChamTick(r, live, now, dt, t);
   } else if (k === 'potato') {
     const h = live.find(p => p.fl & XF.IT);
     if (!h) { const q = live[0]; if (q) q.fl |= XF.IT; return; }
@@ -11621,13 +12560,33 @@ function xwBotUnstick(r, p, now, moved, wanted) {
 }
 function xwTurn(p, want, rate, dt) { let da = want - p.ry; while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832; p.ry += Math.max(-rate * dt, Math.min(rate * dt, da)); }
 const xwGauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / .75;
-function xwBotDuel(r, p, now, dt) {
+function xwBotBlade(r, p, now, dt) {   // the glow blade: close in, circle, swing when in reach, and sometimes raise the guard when the rival swings (a quick enough reaction is a parry)
   const M = r.map; let tg = null, bd = 1e9;
-  for (const q of r.ps) { if (!q || q === p || !q.alive || q.wait || (xwTeamed(r) && q.team === p.team)) continue; const d = xwNear(p, q); if (d < bd) { bd = d; tg = q; } }
+  for (const q of r.ps) { if (!q || q === p || !q.alive || q.wait || q.team === p.team) continue; const d = xwNear(p, q); if (d < bd) { bd = d; tg = q; } }
+  if (!tg) return;
+  const want = Math.atan2(tg.x - p.x, tg.z - p.z); xwTurn(p, want, 8, dt);
+  const los = xwLos(M, p.x, p.y + 1.2, p.z, tg.x, tg.y + 1.2, tg.z);
+  if (tg.sw && bd < 3.6 && !p.gd && !p.gdDec && now >= (p.gdCool || 0)) p.gdDec = now + 60 + Math.random() * (280 - p.sk * 150);   // how fast the bot reacts to a swing
+  if (p.gdDec && now >= p.gdDec) { p.gdDec = 0; if (Math.random() < .3 + p.sk * .5) { xwGuard(r, p, true, now); p.gdUntil = now + 450 + Math.random() * 450; } }
+  if (p.gd && now >= (p.gdUntil || 0)) xwGuard(r, p, false, now);
+  let mx = 0, mz = 0; const fx = Math.sin(want), fz = Math.cos(want);
+  if (now > (p.strT || 0)) { p.str = (p.str || 1) * -1; p.strT = now + 500 + Math.random() * 900; }
+  if (!los || bd > 2.5) { mx += fx; mz += fz; } else if (bd < 1.4 || now < (p.backT || 0)) { mx -= fx; mz -= fz; }
+  if (los) { mx += -fz * (p.str || 1) * .8; mz += fx * (p.str || 1) * .8; }
+  if (p.wpT > now && p.wp) { mx = p.wp[0] - p.x; mz = p.wp[1] - p.z; }
+  const moved = xwBotWalk(r, p, mx, mz, p.gd ? 2.2 : 5.2 + 1.2 * p.sk, dt);
+  xwBotUnstick(r, p, now, moved, Math.abs(mx) + Math.abs(mz) > .1);
+  if (los && !p.seeing) p.reactAt = now + 200 + Math.random() * 300; p.seeing = los;
+  if (los && bd < 2.5 && now >= p.reactAt && !p.gd && !p.sw && now >= p.nf && Math.random() < .08 + p.sk * .06) { if (xwSwing(r, p, now)) p.backT = now + 350 + Math.random() * 300; }
+}
+function xwBotDuel(r, p, now, dt) {
+  if (r.mode.blade) return xwBotBlade(r, p, now, dt);
+  const M = r.map; let tg = null, bd = 1e9;
+  for (const q of r.ps) { if (!q || q === p || !q.alive || q.wait || (xwTeamed(r) && q.team === p.team)) continue; if (r.mode.tag && (q.fl & XF.FZ)) continue; const d = xwNear(p, q); if (d < bd) { bd = d; tg = q; } }
   if (!tg) { if (r.ph === 'play') return; return; }
   const los = xwLos(M, p.x, p.y + 1.55, p.z, tg.x, tg.y + 1.1, tg.z), want = Math.atan2(tg.x - p.x, tg.z - p.z);
   xwTurn(p, want, 9, dt);
-  const prim = p.am[0] > 0 ? 0 : p.am[1] > 0 ? 1 : 2, wantSlot = bd < 3.4 ? 2 : (p.cur === 2 ? prim : (p.am[p.cur] > 0 ? p.cur : prim));
+  const one = !!r.mode.gun, prim = one ? 0 : p.am[0] > 0 ? 0 : p.am[1] > 0 ? 1 : 2, wantSlot = one ? 0 : bd < 3.4 ? 2 : (p.cur === 2 ? prim : (p.am[p.cur] > 0 ? p.cur : prim));
   if (wantSlot !== p.cur && now >= p.nf - 60) { p.cur = wantSlot; p.nf = Math.max(p.nf, now + 260); p.rl = 0; p.rlS = -1; }
   const gw = XW_GUNS[p.ws[p.cur]] || XW_GUNS.blaster, pref = gw.melee ? 1.2 : gw.rng > 100 ? 26 : gw.rng < 30 ? 8 : 15;
   if (now > (p.strT || 0)) { p.str = (p.str || 1) * -1; p.strT = now + 600 + Math.random() * 900; }
@@ -11645,7 +12604,29 @@ function xwBotDuel(r, p, now, dt) {
   const dx = tg.x - p.x, dy = (tg.y + 1.15) - (p.y + 1.55), dz = tg.z - p.z, hd = Math.hypot(dx, dz), err = p.aim * (1 + bd / 40);
   xwShoot(r, p, now, Math.atan2(dx, dz) + xwGauss() * err, Math.atan2(dy, hd) + xwGauss() * err * .6, 0);
 }
-function xwBotSurvive(r, p, now, dt, t) {   // lasers and cannonballs are low: the bots jump over them like a person does (they see them coming a quarter of a second ahead)
+function xwBotSpleef(r, p, now, dt, t) {   // spleef bots: keep to solid ground, hold a few metres from the nearest rival and dig the tile that rival (or the one in front of them) stands on
+  const sv = r.sv, K = sv.kind, v = sv.v, M = r.map, G = xsGridOf(K, v, M), seed = r.seed;
+  const solid = (x, z, tt) => xsFloor(K, v, seed, tt, x, z, sv.gone) >= 0;
+  let tg = null, bd = 1e9; for (const q of xwLive(r)) { if (q === p) continue; const d = xwNear(p, q); if (d < bd) { bd = d; tg = q; } }
+  let gx = 0, gz = 0;
+  if (tg) { if (bd > 7.5) { gx = tg.x - p.x; gz = tg.z - p.z; } else if (bd < 3.6) { gx = p.x - tg.x; gz = p.z - tg.z; } else { gx = -(tg.z - p.z) * .4; gz = (tg.x - p.x) * .4; } }
+  else { gx = -p.x; gz = -p.z; }
+  if (K.rim) { const ri = xsRimInfo(K, v, t + 2), ring = Math.min(Math.floor((p.x + M.hw) / G.s), Math.floor((p.z + M.hd) / G.s), G.n - 1 - Math.floor((p.x + M.hw) / G.s), G.n - 1 - Math.floor((p.z + M.hd) / G.s)); if (ring <= ri.gone) { gx = -p.x; gz = -p.z; } }
+  const L0 = Math.hypot(gx, gz) || 1, spd = 4.2 + p.sk * 1.6; let moved = false;
+  const tryDir = (a) => { const dx = Math.cos(a) * 1, dz = Math.sin(a) * 1; return solid(p.x + dx * 1.5, p.z + dz * 1.5, t + .3) && solid(p.x + dx * 3, p.z + dz * 3, t + .8) ? [dx, dz] : null; };
+  const base = Math.atan2(gz / L0, gx / L0);
+  if (!solid(p.x, p.z, t)) { for (let k = 0; k < 12 && !moved; k++) { const d = tryDir(k * .5236); if (d) { xwBotWalk(r, p, d[0], d[1], spd * 1.2, dt); moved = true; } } }
+  else if (L0 > .5 || !tg) { for (const off of [0, .6, -.6, 1.2, -1.2, 2]) { const d = tryDir(base + off); if (d) { xwBotWalk(r, p, d[0], d[1], spd, dt); moved = true; break; } } }
+  if (tg) p.ry = Math.atan2(tg.x - p.x, tg.z - p.z);
+  if (now >= (p.digAt || 0) && t > 4 && tg && solid(p.x, p.z, t)) {   // dig: first the tile under the rival, then one beside them
+    const picks = [[tg.x, tg.z], [tg.x + 2.8, tg.z], [tg.x - 2.8, tg.z], [tg.x, tg.z + 2.8], [tg.x, tg.z - 2.8]];
+    const o = picks[Math.floor(Math.random() * (bd < 5 ? 3 : 2))] || picks[0], ti = Math.floor((o[0] + M.hw) / G.s), tj = Math.floor((o[1] + M.hd) / G.s);
+    if (xwDigTile(r, p, ti, tj, now)) p.digAt = now + 1000 + Math.random() * 1400 - p.sk * 500;
+    else p.digAt = now + 250;
+  }
+}
+function xwBotSurvive(r, p, now, dt, t) {
+  if (r.sv.kind.dig) return xwBotSpleef(r, p, now, dt, t);   // lasers and cannonballs are low: the bots jump over them like a person does (they see them coming a quarter of a second ahead)
   const sv = r.sv, K = sv.kind;
   if (K.id !== 'laser' && K.id !== 'cannon') return xwBotSurvive0(r, p, now, dt, t);
   if (!(p.jT > 0) && t > 2.3 && !(K.id === 'laser' && Math.hypot(p.x, p.z) < 9)) {
@@ -11740,6 +12721,7 @@ function xwBotGoal(r, p, now, t) {
 }
 function xwBotTag(r, p, now, dt, t) {
   const G = r.tg; if (!G) return;
+  if (G.k === 'cham') return xwBotCham(r, p, now, dt, t);
   if (p.kx || p.kz) { const q = xwPush(r.map, p.x + p.kx * dt, p.z + p.kz * dt, 0, .4); if (r.tg.k !== 'sumo' || Math.hypot(q[0], q[1]) < 99) { p.x = q[0]; p.z = q[1]; } p.kx *= .88; p.kz *= .88; if (Math.abs(p.kx) < .3) p.kx = 0; if (Math.abs(p.kz) < .3) p.kz = 0; if (G.k === 'sumo') { p.x += 0; } }
   if (G.k === 'hide' && t < G.hold && (p.fl & XF.IT)) return;
   const goal = xwBotGoal(r, p, now, t); if (!goal) return;
@@ -11755,6 +12737,1598 @@ function xwBotTag(r, p, now, dt, t) {
   } else moved = xwBotWalk(r, p, mx, mz, spd, dt);
   xwBotUnstick(r, p, now, moved, true);
 }
+/* =====================================================================================================
+   v17 — SPORTS (server part 3): the table tennis referee and the bots. A match is a plain object (m) that is moved forward with ttmTick(m, seconds);
+   what happens comes out as events in m.ev (hit, bounce, net, point, game, end), which the room code turns into messages.
+   The server works out every flight and every call (the ball must bounce on your half before you may hit it, a serve must touch your half and then
+   the other, 2 bounces on your side, a ball that is out or in the net, 11 points with 2 clear, 2 serves each, doubles hit in turn).
+   Your screen tells the server where your paddle is and when you swing; the server decides if it was a hit, how good it was and where the ball goes.
+   ===================================================================================================== */
+const TTM = { COUNT: 3, PAUSE: 1.7, GAMEOVER: 3.2, SERVE_WAIT: 12, SWING: .27, SWING_CD: .34, RX: .66, RZ: .5, PSPD: 7.5, TARGET: (Number(process.env.XS_TARGET) | 0) || 11, DBL: { 1: 1.22, 2: 1, 3: .88 }, SK: { 1: .38, 2: .62, 3: .82 } };
+const ttmClamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const ttmGauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) * 1.2247; };
+const ttmR = v => Math.round(v * 1000) / 1000;
+const ttmB = b => [ttmR(b.x), ttmR(b.y), ttmR(b.z), ttmR(b.vx), ttmR(b.vy), ttmR(b.vz), ttmR(b.s)];
+function ttmNew(opt) {
+  const o = { d: opt && opt.d ? 1 : 0, g: opt && opt.g === 3 ? 3 : 1, l: opt && opt.l >= 1 && opt.l <= 3 ? opt.l | 0 : 2 };
+  return { opt: o, need: Math.ceil(o.g / 2), ph: 'wait', t: 0, seats: [], sc: [0, 0], gm: [0, 0], gno: 1, first: 0, blk: [0, 0], prevSrvT: -1, srvT: 0, srvI: -1, rcvI: -1, order: [], hit: 0, ball: ttBall(0, .3, 0), bn: [0, 0], last: -1, serving: false, rally: 0, best: 0, netT: 0, gw: -1, winner: -1, ev: [], pts: [0, 0], hits: 0, rt: 0, why: '', started: false, swings: 0 };
+}
+function ttmSeat(m, i, team, bot, lvl) {
+  const sk = ttmClamp(TTM.SK[lvl || m.opt.l] + (Math.random() - .5) * .12, .2, .95);
+  const s = { i, team, bot: !!bot, sk, pz: 0, d: .38, tz: 0, td: .38, sw: 0, cd: 0, ax: 0, ad: 0, ty: 'd', best: 9, inR: false, wait: 1, plan: null, touch: false, hits: 0, pts: 0 };
+  m.seats[i] = s; return s;
+}
+function ttmStart(m) { m.started = true; m.ph = 'count'; m.t = 0; m.ev.push({ k: 'ph', ph: 'count' }); }
+const ttmSide = s => s.team === 0 ? -1 : 1;
+const ttmPx = s => ttmSide(s) * (TT.L + .2 + s.d * .9);
+/* ---------- who serves ---------- */
+function ttmPickServer(m) {
+  const pts = m.sc[0] + m.sc[1];
+  const T = pts < 20 ? (m.first + Math.floor(pts / 2)) % 2 : (m.first + 10 + pts - 20) % 2;
+  if (m.prevSrvT !== T) { m.blk[T]++; m.prevSrvT = T; }
+  const mem = m.seats.filter(s => s && s.team === T), oth = m.seats.filter(s => s && s.team === 1 - T);
+  const sv = mem[(m.blk[T] - 1) % mem.length], rv = oth[m.blk[1 - T] % oth.length];
+  m.srvT = T; m.srvI = sv.i; m.rcvI = rv.i;
+  m.order = [sv.i, rv.i];
+  if (mem.length > 1) { const sp = mem.find(s => s !== sv), rp = oth.find(s => s !== rv); if (sp && rp) m.order.push(sp.i, rp.i); }
+}
+function ttmServeStart(m) {
+  ttmPickServer(m);
+  m.ph = 'serve'; m.t = 0; m.serving = false; m.bn = [0, 0]; m.last = -1; m.rally = 0; m.hit = 0; m.netT = 0; m.gw = -1;
+  const s = m.seats[m.srvI], side = ttmSide(s);
+  m.ball = ttBall(side * (TT.L - .12), .26, ttmClamp(s.pz, -.45, .45));
+  s.wait = .8 + Math.random() * .9;
+  for (const q of m.seats) { q.sw = 0; q.cd = 0; q.inR = false; q.best = 9; q.plan = null; }
+  m.ev.push({ k: 'srv', i: m.srvI, sc: m.sc.slice(), b: ttmB(m.ball) });
+}
+function ttmDoServe(m, s, o) {
+  const side = ttmSide(s), b = m.ball, tz = ttmClamp((o.ax || 0) * .6, -.62, .62), ta = .55 + .57 * ((ttmClamp(o.ad || 0, -1, 1) + 1) / 2);
+  let a = ttServe(b.x, b.y, b.z, s.team, -side * ta, tz);
+  if (!a) a = ttServe(b.x, b.y, b.z, s.team, -side * .8, 0);
+  if (!a) a = { vx: -side * 2, vy: 1.5, vz: 0 };
+  b.vx = a.vx; b.vy = a.vy; b.vz = a.vz; b.s = 0;
+  m.ph = 'rally'; m.t = 0; m.serving = true; m.last = s.team; m.hit = 1; m.bn = [0, 0]; m.rally = 0; m.rt = 0;
+  m.ev.push({ k: 'hit', i: s.i, ty: 'sv', q: 1, b: ttmB(b) });
+}
+/* ---------- the paddles and the swing ---------- */
+function ttmPaddle(m, i, pz, d, touch) {
+  const s = m.seats[i]; if (!s) return;
+  s.tz = ttmClamp(Number(pz) || 0, -1.2, 1.2); s.td = ttmClamp(Number(d) || 0, 0, 1); if (touch) s.touch = true;
+}
+function ttmSwing(m, i, o) {
+  const s = m.seats[i]; if (!s || s.cd > 0 || s.sw > 0) return false;
+  o = o || {};
+  s.ax = ttmClamp(Number(o.ax) || 0, -1, 1); s.ad = ttmClamp(Number(o.ad) || 0, -1, 1); s.ty = o.ty === 't' || o.ty === 'c' || o.ty === 's' ? o.ty : 'd';
+  if (m.ph === 'serve') { if (i === m.srvI) ttmDoServe(m, s, { ax: s.ax, ad: s.ad }); return true; }
+  s.sw = TTM.SWING; s.cd = TTM.SWING_CD + TTM.SWING; s.inR = false; s.best = 9; m.swings++;
+  m.ev.push({ k: 'sw', i, ty: s.ty });
+  return true;
+}
+function ttmReach(s, b) {   // 0 at the middle of the paddle, 1 at the edge of what it can reach (null if the ball is too high or low)
+  if (b.y < -.45 || b.y > .95) return null;
+  const k = s.touch ? 1.25 : 1;
+  return Math.hypot((b.x - ttmPx(s)) / (TTM.RX * k), (b.z - s.pz) / (TTM.RZ * k));
+}
+function ttmHittable(m, s) {
+  if (m.ph !== 'rally' || m.order[m.hit % m.order.length] !== s.i) return false;
+  const side = ttmSide(s); return m.bn[s.team] >= 1 && m.ball.vx * side > 0;
+}
+function ttmHit(m, s, q) {
+  const b = m.ball, side = ttmSide(s);
+  let ty = s.ty; if (ty === 's' && b.y < .18) ty = 't';
+  let T0 = ({ d: .5, t: .43, c: .64, s: .29 })[ty] * TTM.DBL[m.opt.l];
+  if (b.y < -.1) { T0 = Math.max(T0, .78); }
+  const spin = ({ d: 0, t: .8, c: -.8, s: .3 })[ty];
+  const err = (.03 + (1 - q) * (1 - q) * .3 + (s.bot ? (1 - s.sk) * .11 : 0)) * (ty === 's' ? 1.3 : 1);
+  const tz = ttmClamp(s.ax * .62 + ttmClamp((b.z - s.pz) * .5, -.2, .2) + ttmGauss() * err, -1.1, 1.1);
+  const ta = ttmClamp(.45 + .75 * ((s.ad + 1) / 2) + ttmGauss() * err * .8, .12, 1.7);
+  const a = ttShot(b, -side * ta, tz, T0, spin);
+  b.vx = a.vx; b.vy = a.vy; b.vz = a.vz; b.s = spin;
+  m.bn = [0, 0]; m.last = s.team; m.hit++; m.rally++; s.hits++; m.hits++; m.serving = false; m.rt = 0;
+  m.best = Math.max(m.best, m.rally);
+  m.ev.push({ k: 'hit', i: s.i, ty, q: ttmR(q), b: ttmB(b) });
+}
+/* ---------- the calls ---------- */
+function ttmPoint(m, w, why) {
+  if (m.ph !== 'rally' && m.ph !== 'serve') return;
+  m.sc[w]++; m.pts[w]++; m.ph = 'point'; m.t = 0; m.why = why;
+  for (const s of m.seats) if (s && s.team === w) s.pts++;
+  if (m.sc[w] >= TTM.TARGET && m.sc[w] - m.sc[1 - w] >= 2) m.gw = w;
+  m.ev.push({ k: 'pt', w, why, sc: m.sc.slice(), rally: m.rally, gw: m.gw });
+}
+function ttmEvent(m, ev) {
+  const b = m.ball;
+  if (ev === 'b0' || ev === 'b1') {
+    const side = ev === 'b0' ? 0 : 1; m.ev.push({ k: 'bnc', s: side, b: ttmB(b) });
+    if (m.serving) {
+      const n = m.bn[0] + m.bn[1];
+      if (n === 0) { if (side !== m.srvT) return ttmPoint(m, 1 - m.srvT, 'serve'); m.bn[side] = 1; return; }
+      if (side === m.srvT) return ttmPoint(m, 1 - m.srvT, 'serve');
+      m.serving = false; m.bn = [0, 0]; m.bn[side] = 1; return;
+    }
+    if (side === m.last) return ttmPoint(m, 1 - m.last, 'short');          // it touched the hitter's own half first
+    m.bn[side]++;
+    if (m.bn[side] >= 2) return ttmPoint(m, m.last, 'miss');               // twice on your half: you did not get to it
+    return;
+  }
+  if (ev === 'net') { m.netT = m.t; m.ev.push({ k: 'net', b: ttmB(b) }); return; }
+  if (ev === 'fl') {
+    if (m.serving) return ttmPoint(m, 1 - m.srvT, 'serve');
+    if (m.bn[1 - m.last] >= 1) return ttmPoint(m, m.last, 'miss');         // it bounced on their half and they never got it back
+    return ttmPoint(m, 1 - m.last, m.netT && m.t - m.netT < 1.5 ? 'net' : 'out');
+  }
+}
+/* ---------- bots ---------- */
+function ttmBot(m, s, dt) {
+  if (m.ph === 'serve' && s.i === m.srvI) {
+    if (m.t > s.wait) { s.ax = (Math.random() - .5) * 1.4; s.ad = Math.random() * 1.4 - .5; ttmDoServe(m, s, { ax: s.ax, ad: s.ad }); }
+    return;
+  }
+  if (m.ph !== 'rally') { s.tz += (0 - s.tz) * Math.min(1, dt * 1.5); return; }
+  if (m.order[m.hit % m.order.length] !== s.i) { s.plan = null; s.tz += (0 - s.tz) * Math.min(1, dt * 1.2); return; }
+  const side = ttmSide(s), b = m.ball;
+  if (b.vx * side <= 0) { s.plan = null; s.tz += (0 - s.tz) * Math.min(1, dt * 2); return; }
+  if (!s.plan || s.plan.at !== m.hit) {   // work out where the ball will be when it gets to the paddle (and how long this bot takes to react)
+    const c = { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz, s: b.s }; let t = 0, ev = '', bounced = m.bn[s.team] >= 1;
+    while (t < 2) { ev = ttStep(c, TT.DT); t += TT.DT; if (ev === 'b' + s.team) bounced = true; if (ev === 'net' || ev === 'fl') break; if (bounced && c.x * side >= TT.L + .55) break; }
+    const err = (1 - s.sk) * .22;
+    s.plan = { at: m.hit, x: c.x, y: c.y, z: c.z + ttmGauss() * err, t, rt0: m.rt, react: .06 + (1 - s.sk) * .3 + Math.random() * .06, miss: Math.random() < (1 - s.sk) * .14 };
+  }
+  const p = s.plan, el = m.rt - p.rt0, left = p.t - el;
+  if (el >= p.react) { s.tz = ttmClamp(p.z, -1.25, 1.25); s.td = ttmClamp((Math.abs(p.x) - (TT.L + .2)) / .9, 0, 1); }
+  if (!p.miss && el >= p.react && left < .1 && s.sw <= 0 && s.cd <= 0) {
+    const opp = m.seats.find(q => q && q.team !== s.team && q.i === m.order[(m.hit + 1) % m.order.length]) || m.seats.find(q => q && q.team !== s.team);
+    const high = b.y > .24;
+    s.ty = high && Math.random() < .25 + .5 * s.sk ? 's' : b.y < .05 && Math.random() < .35 ? 'c' : Math.random() < .3 + .25 * s.sk ? 't' : 'd';
+    const wide = Math.random() < .12 + .3 * s.sk;
+    const ax = opp ? -Math.sign(opp.pz || (Math.random() - .5)) * (wide ? .8 + Math.random() * .3 : .2 + Math.random() * .4) : (Math.random() - .5);
+    ttmSwing(m, s.i, { ax: ax + ttmGauss() * (1 - s.sk) * .3, ad: Math.random() * 1.3 - .3, ty: s.ty });
+  }
+}
+/* ---------- time ---------- */
+function ttmTick(m, dt) {
+  if (!m.started) return;
+  m.t += dt;
+  for (const s of m.seats) {
+    if (!s) continue;
+    const sp = (s.bot ? 2.4 + 3.6 * s.sk : TTM.PSPD) * dt;
+    s.pz += ttmClamp(s.tz - s.pz, -sp, sp); s.d += ttmClamp(s.td - s.d, -sp * .5, sp * .5);
+    s.sw = Math.max(0, s.sw - dt); s.cd = Math.max(0, s.cd - dt);
+    if (s.bot) ttmBot(m, s, dt);
+  }
+  if (m.ph === 'count') { if (m.t >= TTM.COUNT) ttmServeStart(m); }
+  else if (m.ph === 'serve') {
+    const s = m.seats[m.srvI]; if (s) m.ball.z = ttmClamp(s.pz, -.45, .45);
+    if (m.ph === 'serve' && m.t > TTM.SERVE_WAIT && s && !s.bot) ttmDoServe(m, s, { ax: 0, ad: 0 });
+  } else if (m.ph === 'rally') {
+    m.rt += dt;
+    const n = Math.max(1, Math.round(dt / TT.DT));
+    for (let k = 0; k < n && m.ph === 'rally'; k++) {
+      const ev = ttStep(m.ball, dt / n);
+      if (ev) ttmEvent(m, ev);
+      if (m.ph !== 'rally') break;
+      const s = m.seats[m.order[m.hit % m.order.length]];
+      if (s && (s.sw > 0 || s.inR) && ttmHittable(m, s)) {   // a swing is on: the ball is hit at the moment it is closest to the paddle
+        const d = ttmReach(s, m.ball);
+        if (d != null && d < 1) { s.inR = true; if (d < s.best) s.best = d; if (d > s.best + .02 || s.sw <= 0) { ttmHit(m, s, 1 - s.best); s.sw = 0; s.inR = false; s.best = 9; } }
+        else if (s.inR) { ttmHit(m, s, 1 - s.best); s.sw = 0; s.inR = false; s.best = 9; }
+      }
+    }
+    if (m.ph === 'rally' && m.rt > 40) ttmPoint(m, m.last >= 0 ? m.last : 0, 'time');
+  } else if (m.ph === 'point') {
+    if (m.t >= TTM.PAUSE) {
+      if (m.gw >= 0) {
+        const w = m.gw; m.gm[w]++; m.ev.push({ k: 'gm', w, gm: m.gm.slice(), sc: m.sc.slice() });
+        if (m.gm[w] >= m.need) { m.ph = 'over'; m.t = 0; m.winner = w; m.ev.push({ k: 'end', w, gm: m.gm.slice(), sc: m.sc.slice() }); }
+        else { m.ph = 'gameover'; m.t = 0; }
+      } else ttmServeStart(m);
+    }
+  } else if (m.ph === 'gameover') {
+    if (m.t >= TTM.GAMEOVER) { m.sc = [0, 0]; m.gno++; m.first = 1 - m.first; m.blk = [0, 0]; m.prevSrvT = -1; ttmServeStart(m); }
+  }
+}
+/* =====================================================================================================
+   v17 — SPORTS (server part 4): the rooms of the sports. One room = one match. Table tennis is sport 0 (sp0); more sports use the same rooms.
+   You can play against bots (VS BOTS), against a friend (a room code) or against whoever else wants a match (QUICK MATCH); bots fill every empty seat.
+   The match itself is refereed by the server (xw_e_tt.js). Here: options, seats and teams, the start, the messages, play coins, ratings, rematch.
+   Play coins only; no real money. A finished match pays a little (more for a win, more against people than against bots) up to a daily limit.
+   ===================================================================================================== */
+const XSP = { SOLO: 1500, PUB: (Number(process.env.XW_FILL) | 0) || 7000, PRIV: 120000, FULL: 2500, REMATCH: 12000, IDLE: 90000, DAYCAP: 3000, K: 28, WIN: 60, LOSS: 15, LVM: { 1: .45, 2: .6, 3: .8 } };
+const XSP_ENG = ['tt'];   // sport number -> engine (sp0 = table tennis)
+/* ---------- what is saved on an account ---------- */
+function xspUser(u) {
+  const s = xwUser(u); let q = s.sp; if (!q || typeof q !== 'object' || Array.isArray(q)) q = s.sp = {};
+  if (q.d !== xwDay()) { q.d = xwDay(); q.c = 0; }
+  if (!(q.c >= 0)) q.c = 0;
+  if (!q.rt || typeof q.rt !== 'object' || Array.isArray(q.rt)) q.rt = {};
+  if (!q.st || typeof q.st !== 'object' || Array.isArray(q.st)) q.st = {};
+  return q;
+}
+function xspBrief(u) { const q = xspUser(u); return { c: q.c, cap: XSP.DAYCAP, rt: q.rt, st: q.st }; }   // goes to the client with the rest of the account (the SPORTS page shows it)
+const xspRating = (u, w) => { const v = xspUser(u).rt[w]; return v > 0 ? v : 1000; };
+function xspStat(u, w) {
+  const q = xspUser(u); let t = q.st[w]; if (!t || typeof t !== 'object' || Array.isArray(t)) t = q.st[w] = {};
+  for (const k of ['p', 'w', 'l', 'pt', 'bs']) if (!(t[k] >= 0)) t[k] = 0;
+  return t;
+}
+function xspPay(u, n) {   // play coins from a sport (a daily limit of its own); returns how many were paid
+  const q = xspUser(u), room = Math.max(0, XSP.DAYCAP - q.c), g = Math.min(Math.max(0, Math.floor(n)), room);
+  if (g > 0) { q.c += g; editUser(u, x => { x.coins += g; }); }
+  return g;
+}
+/* ---------- options, seats, the lobby ---------- */
+function xwSpOpt(o, quick) {   // d: 0 singles / 1 doubles · g: 1 game or 3 (best of) · l: bot level 1 easy / 2 normal / 3 hard
+  o = o && typeof o === 'object' ? o : {};
+  const d = o.d ? 1 : 0;
+  if (quick) return { d, g: 1, l: 2 };
+  return { d, g: o.g === 3 ? 3 : 1, l: o.l >= 1 && o.l <= 3 ? o.l | 0 : 2 };
+}
+function xwSpInit(r, opt) {
+  r.o = xwSpOpt(opt, false); r.mx = r.o.d ? 4 : 2; r.m = null; r.rated = 0; r.first = Math.floor(Math.random() * 2); r.hist = []; r.lastT = Date.now(); r.fullAt = 0; r.rmAt = 0; r.fin = 0;
+}
+function xwSpSeated(r, p) {
+  p.team = p.i % 2; p.rm = 0;
+  if (r.ph === 'play' && r.m) {   // somebody takes over a bot's place right at the start of a match
+    const s = r.m.seats[p.i]; if (s) { s.bot = false; s.touch = false; s.tz = s.pz; }
+    r.rated = 0; p.hum0 = false; p.r0 = xspRating(p.c.user, r.w);
+  } else r.fullAt = 0;
+}
+function xwSpCanJoin(r) {
+  if (r.ph === 'lobby') return xwHumans(r).length < r.mx;
+  const m = r.m;
+  return !!(r.ph === 'play' && m && m.gm[0] + m.gm[1] === 0 && m.sc[0] + m.sc[1] === 0 && r.ps.some(p => p && p.bot));
+}
+function xwSpInfo(r, c, m) {   // what the sports room screen needs on top of the usual room message
+  const now = Date.now(), q = xspUser(c.user), t = xspStat(c.user, r.w);
+  m.o = r.o; m.fl = r.ph === 'lobby' && r.fillAt ? Math.max(0, r.fillAt - now) : 0; m.fu = r.fullAt ? Math.max(0, r.fullAt - now) : 0; m.rd = r.rated ? 1 : 0;
+  m.st = { c: q.c, cap: XSP.DAYCAP, r: Math.round(xspRating(c.user, r.w)), p: t.p, w: t.w, l: t.l, bs: t.bs };
+  for (const o of m.ros) { const p = r.ps[o.i]; o.rt = p && p.c ? Math.round(xspRating(p.c.user, r.w)) : 0; }
+  if (r.m) { m.sc = r.m.sc; m.gm = r.m.gm; m.gn = r.m.gno; }
+}
+function xwSpBegin(r) {   // fill the empty seats with bots and start the match
+  const o = r.o;
+  for (let i = 0; i < r.mx; i++) if (!r.ps[i]) { const b = xwMkPlayer(r, null, true, i + 1); b.i = i; r.ps[i] = b; }
+  const m = r.m = ttmNew(o); m.first = r.first; r.first = 1 - r.first;
+  r.rated = r.ps.every(p => p && !p.bot) ? 1 : 0;
+  r.hist = []; r.rmAt = 0;
+  for (const p of r.ps) { p.team = p.i % 2; p.rm = p.bot ? 1 : 0; p.hum0 = !p.bot; p.r0 = p.c ? xspRating(p.c.user, r.w) : 1000; ttmSeat(m, p.i, p.team, p.bot, o.l); }
+  ttmStart(m);
+  r.ph = 'play'; r.t0 = Date.now(); r.lastT = r.t0; r.fin = 0; r.fullAt = 0;
+  xwRoomAll(r);
+}
+/* ---------- leaving ---------- */
+function xspElo(ra, rb) { return 1 / (1 + Math.pow(10, (rb - ra) / 400)); }
+function xwSpRate(u, w, dr) {
+  const q = xspUser(u), t = xspStat(u, w), st = xwUser(u);
+  q.rt[w] = Math.max(100, Math.round(xspRating(u, w) + dr));
+  if (!(st.b[w] >= q.rt[w])) st.b[w] = q.rt[w];
+  xwBoard(w, u.name, q.rt[w], false);
+  return q.rt[w];
+}
+function xwSpLeft(r, p) {   // a person leaves a sports room: the seat is given to a bot while the match is going, otherwise it is just free
+  const m = r.m;
+  if (r.ph === 'play' && m && xwHumans(r).length > 1) {
+    if (r.rated && m.sc[0] + m.sc[1] + m.gm[0] + m.gm[1] > 0) {   // leaving a rated match is a loss (and a win for the people who stay)
+      const opp = r.ps.filter(q => q && q.hum0 && q.team !== p.team && q.c);
+      const ro = opp.length ? opp.reduce((a, q) => a + q.r0, 0) / opp.length : 1000;
+      if (opp.length) {
+        const dl = Math.round(XSP.K * (0 - xspElo(p.r0, ro))); xwSpRate(p.c.user, r.w, dl); xspStat(p.c.user, r.w).p++; xspStat(p.c.user, r.w).l++;
+        for (const q of opp) { const dw = Math.round(XSP.K * (1 - xspElo(q.r0, p.r0))); xwSpRate(q.c.user, r.w, dw); xspStat(q.c.user, r.w).p++; xspStat(q.c.user, r.w).w++; try { q.c.send({ t: 'xwev', k: 'ff', n: p.name, dr: dw, r: Math.round(xspRating(q.c.user, r.w)) }); } catch (_) { /* gone */ } }
+        saveSoon();
+      }
+    }
+    r.rated = 0;
+    p.bot = true; p.c = null; p.name = p.name.replace(/ 🤖$/, '') + ' 🤖'; p.key = ''; p.rm = 1;
+    const s = m.seats[p.i]; if (s) { s.bot = true; s.sk = Math.max(.2, Math.min(.95, TTM.SK[r.o.l] + (Math.random() - .5) * .12)); s.plan = null; }
+  } else { r.ps[p.i] = null; r.fullAt = 0; }
+}
+/* ---------- the match, in messages ---------- */
+function xwSpFlush(r) {   // the events and the state of the match, to everybody in the room (20 times a second while it is on)
+  const m = r.m; if (!m) return;
+  const ev = m.ev; m.ev = [];
+  for (const e of ev) if (e.k === 'gm') r.hist.push(e.sc.slice());   // (the last game also has an 'end' event: it is not counted twice)
+  const msg = { t: 'xws', k: 'sp', ph: m.ph, sc: m.sc, gm: m.gm, gn: m.gno, sv: m.srvI, nx: m.order.length ? m.order[m.hit % m.order.length] : -1, ps: m.seats.map(s => s ? [ttmR(s.pz), ttmR(s.d), s.sw > 0 ? 1 : 0] : 0) };
+  if (m.ph === 'count') msg.ct = Math.max(0, Math.ceil(TTM.COUNT - m.t));
+  if (m.ph === 'serve' || m.ph === 'rally') msg.b = ttmB(m.ball);
+  if (ev.length) msg.e = ev;
+  xwSendAll(r, msg);
+}
+function xwSpFinish(r) {   // the match is over: play coins, ratings, records, and what each person sees
+  const m = r.m, win = m.winner; r.ph = 'over'; r.t0 = Date.now(); r.rmAt = 0;
+  for (const p of r.ps) if (p) p.rm = p.bot ? 1 : 0;
+  const started = r.ps.filter(q => q && q.hum0), rated = r.rated && started.length === r.ps.filter(Boolean).length;
+  for (const p of xwHumans(r)) {
+    const u = p.c.user, s = m.seats[p.i], mine = p.team === win, st = xwUser(u), t = xspStat(u, r.w);
+    const opp = started.filter(q => q.team !== p.team);
+    const mult = opp.length ? 1 : XSP.LVM[r.o.l];
+    const want = Math.floor(((mine ? XSP.WIN : XSP.LOSS) + Math.min(s.pts, 30)) * mult);
+    const pay = xspPay(u, want);
+    let dr = 0, r1 = Math.round(xspRating(u, r.w));
+    if (rated && opp.length) {
+      const ro = opp.reduce((a, q) => a + q.r0, 0) / opp.length;
+      dr = Math.round(XSP.K * ((mine ? 1 : 0) - xspElo(p.r0, ro))); r1 = xwSpRate(u, r.w, dr);
+    }
+    t.p++; if (mine) { t.w++; st.w++; st.wn[r.w] = (st.wn[r.w] || 0) + 1; } else t.l++; t.pt += s.pts; if (m.best > t.bs) t.bs = m.best;
+    xwSpSend(p.c, { t: 'xwres', k: 'sp', w: r.w, win: mine ? 1 : 0, tm: p.team, gm: m.gm, hist: r.hist, pay, want, capped: pay < want ? 1 : 0, rated: rated ? 1 : 0, dr, r1, best: m.best, pts: s.pts, p: t.p, wins: t.w, cap: XSP.DAYCAP, left: Math.max(0, XSP.DAYCAP - xspUser(u).c) });
+  }
+  saveSoon();
+  xwRoomAll(r);
+}
+function xwSpSend(c, o) { try { c.send(o); sendMe(c); } catch (_) { /* gone */ } }
+function xwSpTick(r, now) {
+  const dt = Math.min(.12, Math.max(.005, (now - (r.lastT || now)) / 1000)); r.lastT = now;
+  if (r.ph === 'lobby') {
+    if (!r.fillAt) { r.fillAt = now + (r.solo ? XSP.SOLO : r.priv ? XSP.PRIV : XSP.PUB); xwRoomAll(r); }
+    if (xwHumans(r).length >= r.mx && !r.fullAt) { r.fullAt = now + XSP.FULL; xwRoomAll(r); }
+    if (now >= r.fillAt || (r.fullAt && now >= r.fullAt)) xwSpBegin(r);
+    return;
+  }
+  const m = r.m; if (!m) return;
+  if (r.ph === 'play') {
+    ttmTick(m, dt); xwSpFlush(r);
+    if (m.ph === 'over' && !r.fin) { r.fin = 1; xwSpFinish(r); }
+    return;
+  }
+  if (r.ph === 'over') {
+    const hs = xwHumans(r);
+    if (hs.length && hs.every(p => p.rm)) { xwSpBegin(r); return; }                // everybody wants another match
+    if (r.rmAt && now - r.rmAt >= XSP.REMATCH) {                                    // some did and some did not answer: the others go back
+      for (const p of hs) if (!p.rm && p.c) { const c = p.c; xwLeave(c, false); try { c.send({ t: 'xwleft', why: 'The others started another match.' }); sendMe(c); } catch (_) { /* gone */ } }
+      r.rmAt = 0; if (xwHumans(r).length) xwSpBegin(r);
+      return;
+    }
+    if (now - r.t0 > XSP.IDLE) xwCloseRoom(r);
+  }
+}
+/* ---------- what the screen sends ---------- */
+H.xwsp = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'sp') return;
+  const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  if (m.a === 'pos') { if (r.ph === 'play' && r.m) ttmPaddle(r.m, p.i, m.pz, m.d, m.tc ? 1 : 0); }
+  else if (m.a === 'sw') { if (r.ph === 'play' && r.m) ttmSwing(r.m, p.i, { ax: m.ax, ad: m.ad, ty: m.ty }); }
+  else if (m.a === 'pg') { const now = Date.now(); if (now - (a.pgAt || 0) < 700) return; a.pgAt = now; try { c.send({ t: 'xwev', k: 'pg', c: Number(m.c) || 0 }); } catch (_) { /* gone */ } }   // (screens measure the delay with this to follow the ball smoothly)
+  else if (m.a === 'rm') {
+    if (r.ph !== 'over' || p.rm) return;
+    p.rm = 1; if (!r.rmAt) r.rmAt = Date.now();
+    xwSendAll(r, { t: 'xwev', k: 'rm', i: p.i });
+  }
+};
+const xwStartArena = H.xwstart;
+H.xwstart = c => {   // the host of a room starts it now (the empty seats get bots)
+  const a = c.xw;
+  if (a && a.r.k === 'sp') { const r = a.r; if (r.ph === 'lobby' && key(r.host) === key(c.user.name)) xwSpBegin(r); return; }
+  xwStartArena(c);
+};
+/* =====================================================================================================
+   v17 — PENALTY DUEL (server part 5): the penalty shootout against another PERSON.
+   Two people take turns: one kicks, the other keeps goal, then they swap (five kicks each, then sudden death). Both choose AT THE SAME TIME
+   (the kicker aims and shoots, the keeper picks where to dive) and the server reveals the kick when both are in. There is no "tell" here: the other
+   side is a real person, so it is a guessing game with a power meter. If somebody is too slow (15 s) a quiet default is chosen for them, and two slow
+   kicks in a row end the duel. You can play a friend (a 4-letter code) or whoever else wants a duel (QUICK). Leaving in the middle is a forfeit.
+   Play coins only: a small prize under the same daily sports limit as the other sports, and a rating that only moves against people.
+   The legends (the shootout against the computer) are not changed.
+   ===================================================================================================== */
+const PD = { WAIT: Number(process.env.PD_WAIT) || 18000, FIRST: Number(process.env.PD_FIRST) || 30000, LOBBY: Number(process.env.PD_LOBBY) || 150000, REM: Number(process.env.PD_REM) || 60000, ANIM: process.env.PD_ANIM != null ? Number(process.env.PD_ANIM) : 4000, WIN: 60, LOSS: 15, GOAL: 6, MAXG: 36, MINK: 4, AFK: 2 };   // (the PD_* settings only make the waits shorter for tests)
+const pdRooms = new Map();
+let pdSeq = 0;
+const pdSt = () => ({ goals: 0, saves: 0, tops: 0, perfect: 0, shots: 0, savedBy: 0 });
+const pdNum = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+const pdKicker = D => ((D.kicks[0] + D.kicks[1]) % 2 === 0 ? D.fk : 1 - D.fk);
+function pdCode() {
+  for (;;) {
+    let s = ''; for (let i = 0; i < 4; i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)];
+    if (![...pdRooms.values()].some(d => d.code === s) && ![...xwRooms.values()].some(r => r.code === s)) return s;
+  }
+}
+function pdFindCode(code) { for (const d of pdRooms.values()) if (d.code === code && d.phase === 'wait' && !d.p[1]) return d; return null; }
+function pdNew(c, priv) {
+  const u = c.user;
+  const D = { pvp: true, id: ++pdSeq, code: pdCode(), priv: priv ? 1 : 0, p: [c, null], nm: [u.name, ''], lk: [u.look || {}, {}], r0: [Math.round(xspRating(u, 'pen')), 1000], phase: 'wait', created: Date.now(), fk: 0, round: 1, score: [0, 0], kicks: [0, 0], seq: 0,
+    pick: [null, null], dl: 0, miss: [0, 0], lastFor: null, over: false, win: -1, again: [false, false], gone: [0, 0], exp: 0, rew: [null, null], streak: [0, 0], best: [0, 0], st: [pdSt(), pdSt()], fresh: 1, endAt: 0, why: '', nobody: 0 };
+  pdRooms.set(D.id, D);
+  return D;
+}
+/* ---------- what each of the two people is told (always from THEIR side: "you" and "opp") ---------- */
+function pdView(D, k) {
+  const o = 1 - k, shoot = pdKicker(D) === k;
+  return {
+    t: 'pen', pvp: 1, i: 0, code: D.code, priv: D.priv, fresh: D.fresh ? 1 : 0, why: D.why,
+    legend: { id: 'pvp', n: D.nm[o] || 'Waiting…', e: '🧑', sub: D.phase === 'wait' ? 'waiting for another player' : 'a real player', kit: '#e63946', lk: D.lk[o] || {} },
+    round: D.round, you: D.score[k], opp: D.score[o], phase: D.phase === 'wait' ? 'wait' : shoot ? 'shoot' : 'save',
+    skill: 0, last: D.lastFor ? D.lastFor[k] : null, log: [], over: D.over, win: D.over ? D.win === k : false, rew: D.rew[k], sd: D.round > 5, kicks: [D.kicks[k], D.kicks[o]],
+    tell: 0, th: 0, pwr: 0, streak: D.streak[k], st: D.st[k], seq: D.seq, tl: D.dl && !D.over ? Math.max(0, D.dl - Date.now()) : 0,
+    rq: [D.again[k] ? 1 : 0, D.again[o] ? 1 : 0], gone: D.nobody ? 3 : D.exp ? 2 : D.gone[o] ? 1 : 0, wt: D.phase === 'wait' ? Math.max(0, PD.LOBBY - (Date.now() - D.created)) : 0
+  };
+}
+function pdSendAll(D) { for (let k = 0; k < 2; k++) { const c = D.p[k]; if (c && !D.gone[k]) { try { c.send(pdView(D, k)); } catch (_) { /* gone */ } } } }
+/* ---------- coming in: a new duel, a friend's code, or the next person who wants one ---------- */
+function pdEnter(c, m) {
+  const u = c.user; if (!u) return;
+  const mode = m.mode === 'code' ? 'code' : m.mode === 'new' ? 'new' : 'quick';
+  let D = null;
+  if (mode === 'code') {
+    const code = String(m.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+    D = code.length === 4 ? pdFindCode(code) : null;
+    if (!D) return toast(c, 'No open penalty duel has that code. Ask your friend to make one (or it has already started).', 'bad');
+  } else if (mode === 'quick') {
+    for (const d of pdRooms.values()) { if (d.phase === 'wait' && !d.priv && !d.p[1] && d.p[0] && d.p[0].user) { D = d; break; } }   // the one waiting longest
+  }
+  if (D && D.p[0] && D.p[0].user && key(D.p[0].user.name) === key(u.name)) D = null;   // never against yourself
+  if (mode === 'code' && !D) return toast(c, 'That duel is your own: give the code to a friend.', 'bad');
+  leaveAll(c);
+  if (D && (D.p[1] || D.phase !== 'wait' || !pdRooms.has(D.id))) D = null;               // it filled up while we were leaving something else
+  if (!D) { if (mode === 'code') return toast(c, 'That duel has just started or closed.', 'bad'); D = pdNew(c, mode === 'new'); c.pen = D; c.send(pdView(D, 0)); return; }
+  D.p[1] = c; D.nm[1] = u.name; D.lk[1] = u.look || {}; c.pen = D;
+  pdStart(D);
+}
+function pdStart(D) {
+  D.phase = 'play'; D.fresh = 1; D.over = false; D.win = -1; D.score = [0, 0]; D.kicks = [0, 0]; D.round = 1; D.seq = 0; D.lastFor = null; D.again = [false, false]; D.miss = [0, 0];
+  D.streak = [0, 0]; D.best = [0, 0]; D.st = [pdSt(), pdSt()]; D.rew = [null, null]; D.endAt = 0; D.why = ''; D.exp = 0;
+  D.r0 = D.p.map(c => (c && c.user ? Math.round(xspRating(c.user, 'pen')) : 1000));
+  pdStep(D); pdSendAll(D); D.fresh = 0;
+}
+function pdStep(D) { D.pick = [null, null]; D.dl = Date.now() + (D.kicks[0] + D.kicks[1] === 0 ? PD.FIRST : PD.WAIT + PD.ANIM); }   // (after a kick the screens need a few seconds to play it)
+/* ---------- the kick: the server decides everything once both choices are in ---------- */
+function pdKickCalc(D, kk, sh, dv) {
+  const pw = pdNum(sh.pow, 0, 1, 0.6), cv = pdNum(sh.cv, -1, 1, 0), ax = pdNum(sh.ax, -1.6, 1.6, 0), ay = pdNum(sh.ay, -0.25, 1.6, 0.5);
+  const dx = pdNum(dv.dx, -1.2, 1.2, 0), dy = pdNum(dv.dy, 0, 1.2, 0.42);
+  const pressure = (D.round > 5 || (D.kicks[kk] >= 4 && D.score[kk] <= D.score[1 - kk])) ? 1.18 : 1;
+  const wild = pw > 0.9 ? (pw - 0.9) * 10 : 0;
+  const sg = (0.04 + 0.28 * wild * wild + 0.045 * Math.abs(cv) + (pw < 0.3 ? 0.04 : 0)) * pressure;
+  const bx = ax + gauss() * sg, by = clampF(ay + gauss() * sg * 0.8, 0.02, 2);
+  const tb = Math.abs(bx) > 0.74 && by > 0.66;                                   // the top bins: very hard to reach
+  const rx = 0.44 * (pw < 0.32 ? 1.5 : pw > 0.8 ? 0.9 : 1) * (tb ? 0.55 : 1), ry = 0.5 * (tb ? 0.6 : 1);
+  let res, goal = false;
+  if (by > 1.08) res = 'over';
+  else if (Math.abs(bx) > 1.07) res = 'wide';
+  else if (Math.abs(bx) > 0.965 || by > 0.95) { res = Math.abs(bx) > 0.965 ? 'post' : 'bar'; goal = Math.random() < 0.38; }
+  else { const sv = Math.abs(dx - bx) < rx && Math.abs(dy - by) < ry && Math.random() < 0.97 - 0.2 * Math.max(0, pw - 0.55); res = sv ? 'save' : 'goal'; goal = !sv; }
+  return { res, goal, tb, perfect: goal && res === 'goal' && pw >= 0.66 && pw <= 0.9, bx, by, dx, dy, pw, cv };
+}
+function pdResolve(D) {
+  const kk = pdKicker(D), ko = 1 - kk, x = pdKickCalc(D, kk, D.pick[kk] || {}, D.pick[ko] || {});
+  D.kicks[kk] += 1; D.seq += 1; D.st[kk].shots += 1;
+  if (x.goal) { D.score[kk] += 1; D.st[kk].goals += 1; D.streak[kk] += 1; D.best[kk] = Math.max(D.best[kk], D.streak[kk]); if (x.tb && x.res === 'goal') D.st[kk].tops += 1; if (x.perfect) D.st[kk].perfect += 1; } else D.streak[kk] = 0;
+  if (x.res === 'save') { D.st[ko].saves += 1; D.st[kk].savedBy += 1; }
+  const base = { dir: penZone(x.bx), h: x.by > 0.55 ? 1 : 0, kdir: penZone(x.dx), goal: x.goal, saved: x.res === 'save', miss: x.res === 'over' || x.res === 'wide' || ((x.res === 'post' || x.res === 'bar') && !x.goal), res: x.res, bx: r2(x.bx), by: r2(x.by), kx: r2(x.dx), ky: r2(x.dy), pw: r2(x.pw), cv: r2(x.cv), tb: x.tb, pf: x.perfect };
+  D.lastFor = [null, null]; D.lastFor[kk] = Object.assign({ who: 'you' }, base); D.lastFor[ko] = Object.assign({ who: 'opp' }, base);
+  D.round = Math.floor((D.kicks[0] + D.kicks[1]) / 2) + 1;
+  const e = penCheckEnd(D);
+  if (e) return pdFinish(D, e - 1, '');
+  pdStep(D); pdSendAll(D);
+}
+function pdAuto(D, k) {   // a quiet default for somebody who is too slow: a plain middle-power shot, or a dive to a random side
+  if (pdKicker(D) === k) { const z = Math.floor(Math.random() * 3); return { ax: PEN_ZX[z] * 0.9, ay: 0.2 + Math.random() * 0.55, pow: 0.6, cv: 0 }; }
+  return { dx: PEN_ZX[Math.floor(Math.random() * 3)] * 1.1, dy: 0.42 };
+}
+function pdFinish(D, w, why) {
+  if (D.over) return;
+  D.over = true; D.win = w; D.phase = 'over'; D.dl = 0; D.why = why || ''; D.endAt = Date.now(); D.again = [false, false];
+  const played = D.kicks[0] + D.kicks[1] >= PD.MINK;       // a duel that ends before a few kicks were taken changes nothing (no coins, no rating)
+  for (let k = 0; k < 2; k++) {
+    const c = D.p[k]; if (!c || !c.user) continue;
+    const u = c.user, mine = k === w, t = xspStat(u, 'pen'), s = D.st[k];
+    let dr = 0, r1 = Math.round(xspRating(u, 'pen')), pay = 0, want = 0;
+    if (played) {
+      dr = Math.round(XSP.K * ((mine ? 1 : 0) - xspElo(D.r0[k], D.r0[1 - k])));
+      r1 = xwSpRate(u, 'pen', dr);
+      want = (mine ? PD.WIN : PD.LOSS) + Math.min(s.goals * PD.GOAL, PD.MAXG);
+      pay = D.why && !mine ? 0 : xspPay(u, want);          // somebody who walks away (or sleeps) gets no coins
+      t.p++; if (mine) t.w++; else t.l++; t.pt += s.goals; if (D.best[k] > t.bs) t.bs = D.best[k];
+    }
+    D.rew[k] = { coins: pay, xp: 0, want, capped: !(D.why && !mine) && pay < want ? 1 : 0, dr, r1, rated: played ? 1 : 0, left: Math.max(0, XSP.DAYCAP - xspUser(u).c) };
+  }
+  saveSoon();
+  for (let k = 0; k < 2; k++) { const c = D.p[k]; if (c && !D.gone[k]) { try { c.send(pdView(D, k)); sendMe(c); } catch (_) { /* gone */ } } }
+}
+/* ---------- messages from the two people ---------- */
+function pdMsg(c, D, m) {
+  const k = D.p.indexOf(c); if (k < 0) return;
+  if (m.a === 'quit') return pdLeave(c);
+  if (D.phase === 'wait') return;
+  if (m.a === 'again') {
+    if (!D.over || D.exp || D.gone[1 - k] || !D.p[1 - k]) return;
+    D.again[k] = true;
+    if (D.again[0] && D.again[1]) { D.fk = 1 - D.fk; return pdStart(D); }
+    for (let j = 0; j < 2; j++) { try { D.p[j].send(pdView(D, j)); } catch (_) { /* gone */ } }
+    return;
+  }
+  if (D.phase !== 'play' || D.over || D.pick[k]) return;
+  const kk = pdKicker(D);
+  if (m.a === 'shoot' && k === kk) D.pick[k] = { ax: pdNum(m.ax, -1.6, 1.6, 0), ay: pdNum(m.ay, -0.25, 1.6, 0.5), pow: pdNum(m.pow, 0, 1, 0.6), cv: pdNum(m.cv, -1, 1, 0) };
+  else if (m.a === 'dive' && k !== kk) D.pick[k] = { dx: pdNum(m.dx, -1.2, 1.2, 0), dy: pdNum(m.dy, 0, 1.2, 0.42) };
+  else return;
+  D.miss[k] = 0;
+  if (D.pick[0] && D.pick[1]) pdResolve(D);
+}
+function pdLeave(c) {
+  const D = c.pen; if (!D || !D.pvp) return;
+  const k = D.p.indexOf(c); c.pen = null; if (k < 0) return;
+  if (D.phase === 'wait') { pdRooms.delete(D.id); D.p[k] = null; return; }
+  D.gone[k] = 1;
+  if (D.phase === 'play' && !D.over) pdFinish(D, 1 - k, 'forfeit');       // walking away in the middle of a duel loses it
+  else { const o = D.p[1 - k]; if (o && !D.gone[1 - k]) { try { o.send(pdView(D, 1 - k)); } catch (_) { /* gone */ } } }
+  D.p[k] = null;
+  if (!D.p[0] && !D.p[1]) pdRooms.delete(D.id);
+}
+function pdTick() {
+  if (!pdRooms.size) return;
+  const now = Date.now();
+  for (const D of [...pdRooms.values()]) {
+    if (D.phase === 'wait') {
+      if (now - D.created > PD.LOBBY) {      // nobody came
+        const h = D.p[0]; pdRooms.delete(D.id); D.nobody = 1; D.over = true;
+        if (h) { h.pen = null; try { h.send(pdView(D, 0)); } catch (_) { /* gone */ } }
+      }
+    } else if (D.phase === 'play' && !D.over) {
+      if (D.dl && now >= D.dl) {             // somebody is too slow: a default is chosen for them, and two in a row end the duel
+        for (let k = 0; k < 2; k++) if (!D.pick[k]) { D.miss[k] += 1; D.pick[k] = pdAuto(D, k); }
+        const asleep = [0, 1].filter(k => D.miss[k] >= PD.AFK);
+        if (asleep.length) { const w = asleep.length === 2 ? (D.score[0] >= D.score[1] ? 0 : 1) : 1 - asleep[0]; pdFinish(D, w, 'slow'); }
+        else pdResolve(D);
+      }
+    } else if (D.over && now - D.endAt > PD.REM) {   // the rematch window closes
+      pdRooms.delete(D.id); D.exp = 1;
+      for (let k = 0; k < 2; k++) { const c = D.p[k]; if (c && c.pen === D) { c.pen = null; if (!D.gone[k]) { try { c.send(pdView(D, k)); } catch (_) { /* gone */ } } } }
+    }
+  }
+}
+/* =====================================================================================================
+   v18 — WORLDS (server part 5): the room worlds — laser rooms (lr), escape rooms (er), three monkeys (tm) and the fun server (fs).
+   Where you stand is told by your own screen (the server only lets you move as fast as a person can); what a puzzle needs, who may see or hear what,
+   and every record and every play-coin payout is decided here. The secrets of the puzzles (codes, orders) are made fresh for every match and are only
+   told to the player who really could read or hear them. Play coins only. Everything is original.
+   ===================================================================================================== */
+const xwIsRoom = r => r.k === 'lr' || r.k === 'er' || r.k === 'tm' || r.k === 'fs';
+const xwIsPuzzle = r => r.k === 'er' || r.k === 'tm';
+const XRS = { ESC_MAX: 14 * 60 * 1000, OVER: 14000, ACT_R: 3.8, SAY_GAP: 700, SAY_MAX: 140, TROLL_GAP: 650, PROPS_MAX: 400, EVT_GAP: 40000 };
+const xwRoomCap = P => P.k === 'lr' ? 8 : P.k === 'er' ? 4 : P.k === 'tm' ? 6 : 12;
+const xwNow = () => Date.now();
+/* ---------- making a room ---------- */
+function xwRoomInit(r, opt) {
+  const now = Date.now(); r.lastT = now; r.title = ''; r.os = {}; r.cs = []; r.sec = []; r.fx = null; r.props = []; r.evt = null; r.startAt = 0; r.esc = null; r.res = null; r.chat = [];
+  if (r.k === 'lr') { r.R = xlRoom(r.n); r.map = r.R.M; r.ph = 'play'; r.tp = now; }
+  else if (xwIsPuzzle(r)) { r.R = xeRoom(r.k, r.n); r.ph = 'lobby'; xwEReset(r); }
+  else { r.sp = xfSpace(r.n); const B = xwMap(r.sp.map); r.map = Object.assign({}, B, { boxes: B.boxes.slice() }); r.ph = 'play'; r.tp = now; xwFunInit(r, opt); }
+  if (opt && opt.title) r.title = String(opt.title).replace(/[<>&"\\]/g, '').slice(0, 24);
+}
+function xwRoomSpawn(r, p, now, at) {
+  const M = r.map, L = M.spA, sp = L[(at == null ? p.i : at) % L.length];
+  p.x = sp[0]; p.z = sp[1]; p.y = xwGround(M, p.x, p.z, 3, 0); p.ry = sp[2] || 0; p.pit = 0; p.alive = true; p.wait = false; p.mvT = now; p.fl = 0; p.tpq++;
+  if (p.c) p.c.send({ t: 'xwtp', x: xwR2(p.x), y: xwR2(p.y), z: xwR2(p.z), ry: xwR2(p.ry), q: p.tpq });
+}
+function xwRoomSeated(r, p) {
+  const now = Date.now(); p.role = -1; p.inv = 0; p.chatAt = 0; p.trT = 0; p.trCd = {}; p.fxA = -1; p.fxUntil = 0; p.lrT0 = 0; p.actAt = 0; p.sc = 0;
+  xwRoomSpawn(r, p, now);
+  if (xwIsPuzzle(r) && r.ph === 'lobby' && !r.startAt) r.startAt = now + (r.solo ? 1500 : r.priv ? XWC.FILLP : XWC.FILL);
+  if (r.k === 'fs' && r.fx) xwFunSeated(r, p);
+}
+function xwRoomLeft(r, p) { r.ps[p.i] = null; if (r.k === 'fs') xwFunLeft(r, p); }
+function xwRoomInfo(r, c, m) {
+  const a = c.xw || {}, q = r.ps[a.i], s = xwUser(c.user); m.rk = r.k; m.title = r.title; m.tl = xwRoomTl(r, Date.now()); m.ph = r.ph;
+  if (q) { m.q = q.tpq; m.sp = [xwR2(q.x), xwR2(q.y), xwR2(q.z), xwR2(q.ry)]; m.alive = 1; m.hp = 100; }
+  if (r.k === 'lr') m.best = s.b[r.w] == null ? null : s.b[r.w];
+  else if (xwIsPuzzle(r)) { m.os = r.R.objs.map(o => r.os[o.id] | 0); m.role = q ? q.role : -1; m.key = q && q.inv ? 1 : 0; m.solved = r.cs.map(x => x.solved ? 1 : 0); m.ms = r.esc ? r.esc.ms : 0; m.best = s.b[r.w] == null ? null : s.b[r.w]; }
+  else xwFunInfo(r, c, m);
+}
+function xwRoomTl(r, now) { return xwIsPuzzle(r) && r.ph === 'lobby' && r.startAt ? Math.max(0, Math.round((r.startAt - now) / 100) / 10) : xwIsPuzzle(r) && (r.ph === 'count' || r.ph === 'over') ? Math.max(0, Math.round((r.t0 + r.pl - now) / 100) / 10) : 0; }
+/* ---------- where people are ---------- */
+function xwPosRoom(c, m) {
+  const a = c.xw, r = a.r, p = r.ps[a.i]; if (!p || p.c !== c || r.ph === 'count') return;
+  if ((m.q | 0) < p.tpq) return;
+  const now = Date.now(); if (now - p.mvT < 28) return;
+  const dt = Math.max(.03, Math.min(1, (now - p.mvT) / 1000)); let x = xwNum(m.x, -120, 120), y = xwNum(m.y, -40, 60), z = xwNum(m.z, -120, 120);
+  if (r.k !== 'lr') {
+    if (Math.hypot(x - p.x, z - p.z) > XWC.SPD * 1.6 * dt + 2.2) { p.tpq++; try { c.send({ t: 'xwtp', x: xwR2(p.x), y: xwR2(p.y), z: xwR2(p.z), ry: xwR2(p.ry), q: p.tpq }); } catch (_) { /* gone */ } return; }
+    y = Math.min(y, p.y + 10 * dt + 2.2);
+    const q = xwPush(r.map, x, z, y, .4); x = q[0]; z = q[1];
+  }
+  const M = r.map; x = Math.max(-M.hw + .3, Math.min(M.hw - .3, x)); z = Math.max(-M.hd + .3, Math.min(M.hd - .3, z));
+  if (r.k === 'fs' && r.fx && r.fx.v2d) z = Math.max(-1.2, Math.min(1.2, z));
+  p.x = x; p.y = y; p.z = z; p.mvT = now; p.ry = xwNum(m.ry, -7, 7); p.pit = xwNum(m.pit, -1.5, 1.5);
+  if (r.k === 'lr') { if (!p.lrT0 && z > r.R.startZ) p.lrT0 = now; else if (p.lrT0 && z < r.R.startZ - 3) p.lrT0 = 0; }
+  r.dirty = true;
+}
+/* ---------- the snapshot everybody gets (same shape as the arenas', so the screens can share their code) ---------- */
+function xwRoomSnap(r, now) {
+  r.snT = now; r.dirty = false;
+  const m = { t: 'xws', ph: r.ph, rd: 0, tl: xwRoomTl(r, now), rt: Math.round(((r.ph === 'play' ? now - r.tp : 0) / 1000) * 20) / 20, sd: r.seed, sc: [0, 0],
+    ps: xwPlayers(r).map(p => [p.i, xwR2(p.x), xwR2(p.y), xwR2(p.z), xwR2(p.ry), 100, (p.alive ? XF.A : 0) | (p.bot ? XF.BOT : 0) | (p.fl & XF.IT) | (p.wait ? XF.W : 0), p.fxUntil > now ? p.fxA + 1 : 0, p.role + 1, p.sc | 0, 0, 0, -1]) };
+  if (r.k === 'fs') xwFunSnap(r, m, now);
+  xwSendAll(r, m);
+}
+function xwRoomTick(r, now) {
+  const dt = Math.min(.12, Math.max(.01, (now - r.lastT) / 1000)); r.lastT = now;
+  for (const p of r.ps) if (p && p.fxUntil && now >= p.fxUntil) { p.fxUntil = 0; p.fxA = -1; r.dirty = true; }
+  if (xwIsPuzzle(r)) xwEscTick(r, now, dt); else if (r.k === 'fs') xwFunTick(r, now, dt);
+  const gap = r.k === 'lr' ? 110 : 100;
+  if (r.dirty ? now - r.snT >= gap : now - r.snT >= 400) xwRoomSnap(r, now);
+}
+/* ---------- chat, pings, trolls ---------- */
+const xwCanSee = (r, p) => !(r.k === 'tm' && p.role === 0), xwCanHear = (r, p) => !(r.k === 'tm' && p.role === 1), xwCanSpeak = (r, p) => !(r.k === 'tm' && p.role === 2);
+H.xwsay = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (!xwIsRoom(r) || r.k === 'lr') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  const text = String(m.m || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, XRS.SAY_MAX), now = Date.now();
+  if (!text || now - p.chatAt < XRS.SAY_GAP) return; if (DB.mutes.includes(key(c.user.name))) return toast(c, 'You are muted.');
+  if (chatLock && !c.user.admin) return toast(c, 'Chat is locked by an admin.');
+  if (!xwCanSpeak(r, p)) return c.send({ t: 'xwev', k: 'note', txt: '🙊 You are the mute monkey: you cannot talk or type. Use the pings!' });
+  p.chatAt = now; xwSay(r, p, text, 'chat');
+};
+function xwSay(r, p, text, vis) {   // vis 'chat' = spoken (a deaf monkey cannot read it) · 'sign' = shown over the head (a blind monkey cannot see it)
+  const o = { t: 'xwev', k: 'say', i: p.i, m: text, v: vis };
+  for (const q of xwPlayers(r)) { if (!q.c) continue; if (vis === 'chat' && !xwCanHear(r, q)) continue; if (vis === 'sign' && !xwCanSee(r, q)) continue; try { q.c.send(o); } catch (_) { /* gone */ } }
+}
+H.xwping = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (!xwIsRoom(r) || r.k === 'lr') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  const i = m.a | 0, now = Date.now(); if (i < 0 || i >= XR_PINGS.length || now - (p.pingAt || 0) < 500) return; p.pingAt = now;
+  const o = { t: 'xwev', k: 'ping', i: p.i, a: i };
+  for (const q of xwPlayers(r)) if (q.c) { try { q.c.send(o); } catch (_) { /* gone */ } }
+};
+function xwTroll(r, p, ai, to, now, free) {   // returns '' when it worked, otherwise why not
+  const T = XR_TROLLS[ai]; if (!T) return 'bad';
+  if (!free) { if (now - p.trT < XRS.TROLL_GAP) return 'fast'; if (now < (p.trCd[ai] || 0)) return 'cool'; }
+  const q = r.ps[to | 0]; if (T[0] !== 'lights' && (!q || !q.alive || q === p)) return 'target';
+  if (T[0] !== 'lights' && Math.hypot(q.x - p.x, q.z - p.z) > T[4] + 1) return 'far';
+  p.trT = now; p.trCd[ai] = now + T[5] * 1000; if (q) { q.fxA = ai; q.fxUntil = now + T[6] * 1000; }
+  if (q && T[7] === 'knock' && q.bot) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1, k = 4.5; const P2 = xwPush(r.map, q.x + dx / d * k, q.z + dz / d * k, q.y, .4); q.x = P2[0]; q.z = P2[1]; }
+  p.sc = (p.sc | 0); xwEv(r, { k: 'troll', a: ai, by: p.i, to: q ? q.i : -1, d: T[6] });
+  if (r.evt) xwFunTroll(r, p, q, ai); r.dirty = true; return '';
+}
+H.xwtroll = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'tm') return; const p = r.ps[a.i]; if (!p || p.c !== c || !p.alive || r.ph !== 'play') return;   // (the pranks are only for the three monkeys)
+  const why = xwTroll(r, p, m.a | 0, m.to, Date.now(), false);
+  if (why === 'far') c.send({ t: 'xwev', k: 'note', txt: 'They are too far away for that one. Walk closer!' }); else if (why === 'cool') c.send({ t: 'xwev', k: 'note', txt: 'That one needs a moment to recharge.' });
+};
+/* ---------- laser rooms: the clock and the board ---------- */
+H.xwlfin = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'lr') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  const R = r.R, now = Date.now(), claimed = xwNum(m.ms, 0, 36e5), seen = p.lrT0 ? now - p.lrT0 : 0;
+  if (claimed < R.minMs || seen < R.minMs - 900 || p.z < R.exitZ - 6) return c.send({ t: 'xwres', k: 'lr', w: r.w, ms: claimed, pay: 0, bad: 1 });
+  const ms = Math.max(claimed, seen), u = c.user, s = xwUser(u), day = xwDay(), first = s.ob[r.w] !== day; let pay = 0;
+  if (first) { s.ob[r.w] = day; pay = xwPay(u, 25 + r.n * 8); }
+  const old = s.b[r.w], best = old == null || ms < old; if (best) s.b[r.w] = ms;
+  xwBoard(r.w, u.name, ms, true); saveSoon(); p.lrT0 = 0;
+  c.send({ t: 'xwres', k: 'lr', w: r.w, ms, pay, best: best ? 1 : 0, bestMs: s.b[r.w], rank: xwRank(r.w, u.name), capped: first && pay < 25 + r.n * 8 ? 1 : 0 }); sendMe(c);
+  xwSendAll(r, { t: 'xwev', k: 'fin', i: a.i, ms }, c);
+};
+/* =====================================================================================================
+   ESCAPE ROOMS and THREE MONKEYS
+   ===================================================================================================== */
+function xwEReset(r) {
+  const R = r.R; r.os = {}; r.cs = []; r.sec = [];
+  for (const ch of R.chs) {
+    const sh = [0, 1, 2, 3]; for (let i = 3; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sh[i], sh[j]] = [sh[j], sh[i]]; }
+    r.sec.push({ order: sh, code: [0, 0, 0].map(() => 1 + Math.floor(Math.random() * 9)), seq: [0, 0, 0, 0, 0].map(() => Math.floor(Math.random() * 4)) });
+    r.cs.push({ solved: false, prog: 0, until: 0, att: 0, plate: 0 });
+  }
+  for (const o of R.objs) if (o.k !== 'deco') r.os[o.id] = 0;
+  r.esc = null; xwEMap(r);
+}
+function xwEMap(r) { const open = {}; for (const id of r.R.doors) if (r.os[id] === 1) open[id] = 1; r.map = Object.assign({}, r.R.M, { boxes: xeBoxes(r.R, open) }); }
+function xwEStart(r, now) {
+  xwEReset(r); const hs = xwHumans(r);
+  for (let i = hs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [hs[i], hs[j]] = [hs[j], hs[i]]; }
+  if (r.k === 'tm') {
+    hs.forEach((p, k) => { p.role = k % 3; });
+    const have = new Set(hs.map(p => p.role)); let bi = 0;   // a missing role is played by a helper monkey (a robot): it follows you and tells you what its senses tell it
+    for (let rl = 0; rl < 3 && hs.length < 3; rl++) if (!have.has(rl)) { const b = xwMkPlayer(r, null, true, bi++ + r.id); b.role = rl; b.name = ['Bongo', 'Coco', 'Mango'][rl] + ' 🤖'; b.alive = true; b.wait = false; b.sk = .5; b.tmT = now + 4000; b.gdT = now + 7000; b.trollAt = now + 12000 + Math.random() * 8000; xwSlot(r, b); xwRoomSpawn(r, b, now, 2 + rl); have.add(rl); }
+  }
+  for (const p of xwPlayers(r)) { p.inv = 0; xwRoomSpawn(r, p, now); }
+  r.ph = 'count'; r.t0 = now; r.pl = 3500; r.res = null; xwRoomAll(r); r.dirty = true;
+}
+function xwNote(r, o) {   // what a note, poster, sign or radio says (the texts that carry the puzzle's secrets)
+  const sec = r.sec[o.c], tpl = r.R.chs[o.c].tpl, n = i => XE_COLN[sec.order[i]];
+  if (o.k === 'radio') return tpl === 'lever' ? `📻 "…and then ${n(2)}… and last of all ${n(3)}. I repeat: third ${n(2)}, fourth ${n(3)}."` : `📻 "…the last digit of the code is ${sec.code[2]}. I repeat: the last digit is ${sec.code[2]}."`;
+  if (tpl === 'lever') return `📜 Pull the four levers in the right order. FIRST ${n(0)}, SECOND ${n(1)}. (The rest of the order comes over the radio.)`;
+  if (tpl === 'code') return `📜 The code has three digits. The first digit is ${sec.code[0]}. The second digit is ${sec.code[1]}. (The last one comes over the radio.)`;
+  if (tpl === 'simon') return '🖼️ The lamp shows a pattern of coloured lights. Copy it on the four pads (red, blue, yellow, green, from left to right). A wrong pad starts you over!';
+  if (tpl === 'key') return '📜 The big button wakes up the chest. The chest keeps a key. The key opens the door. Only the one who holds the key can open it.';
+  return '🪧 Step on the plate: the door opens for a few seconds. Then RUN through it!';
+}
+function xwEAct(r, p, o, m, now) {
+  const R = r.R, ch = R.chs[o.c], cs = r.cs[o.c], sec = r.sec[o.c], c = p.c; if (!c) return;
+  const say = txt => { try { c.send({ t: 'xwev', k: 'note', txt }); } catch (_) { /* gone */ } };
+  const setO = (id, v) => { r.os[id] = v; xwEv(r, { k: 'obj', id, st: v }); };
+  const open = () => { if (cs.solved) return; cs.solved = true; setO(ch.door, 1); xwEMap(r); xwEv(r, { k: 'solved', ch: o.c, by: p.i }); r.dirty = true; };
+  if (o.k === 'note' || o.k === 'radio') {
+    if (o.k === 'note' && !xwCanSee(r, p)) return say('📜 You feel a sheet of paper on the wall — but you are the blind monkey and cannot see what is written on it. Ask somebody to read it to you!');
+    if (o.k === 'radio' && !xwCanHear(r, p)) return say('📻 There is a radio here. You are the deaf monkey, so you cannot hear what it says. Ask somebody to tell you (or show you)!');
+    return c.send({ t: 'xwev', k: 'read', id: o.id, txt: xwNote(r, o) });
+  }
+  if (cs.solved && o.k !== 'chest') return say('This part is already done.');
+  if (o.k === 'lever') {
+    if (r.os[o.id]) return;
+    if (sec.order[cs.prog] === o.i) { setO(o.id, 1); cs.prog++; if (cs.prog >= 4) open(); else xwEv(r, { k: 'click', ch: o.c, i: o.i }); }
+    else { cs.prog = 0; cs.att++; for (const id of ch.objs) if (r.R.objs[id].k === 'lever' && r.os[id]) setO(id, 0); xwEv(r, { k: 'buzz', ch: o.c, by: p.i }); }
+  } else if (o.k === 'pad') {
+    const code = String(m.code || '').replace(/[^0-9]/g, '').slice(0, 3);
+    if (code.length === 3 && code === sec.code.join('')) { setO(o.id, 1); open(); } else { cs.att++; xwEv(r, { k: 'buzz', ch: o.c, by: p.i }); if (code.length === 3) say('❌ Wrong code.'); }
+  } else if (o.k === 'lamp') {
+    if (now < (cs.showAt || 0)) return; cs.showAt = now + 5200 + sec.seq.length * 600;
+    for (const q of xwPlayers(r)) if (q.c) { try { q.c.send({ t: 'xwev', k: 'seq', ch: o.c, seq: sec.seq.slice(0, 4), v: xwCanSee(r, q) ? 1 : 0, a: xwCanHear(r, q) ? 1 : 0 }); } catch (_) { /* gone */ } }
+    cs.prog = 0;
+  } else if (o.k === 'pad4') {
+    const good = sec.seq[cs.prog] === o.i; xwEv(r, { k: 'tone', ch: o.c, i: o.i, by: p.i, ok: good ? 1 : 0 });
+    if (good) { cs.prog++; if (cs.prog >= 4) open(); } else { cs.prog = 0; cs.att++; xwEv(r, { k: 'buzz', ch: o.c, by: p.i }); }
+  } else if (o.k === 'button') {
+    const chest = ch.objs.map(id => R.objs[id]).find(x => x.k === 'chest'); if (r.os[o.id]) return say('The button is already pressed.');
+    setO(o.id, 1); if (chest && !r.os[chest.id]) setO(chest.id, 1);
+  } else if (o.k === 'chest') {
+    if (r.os[o.id] === 0) return say('The chest is locked. There must be a way to wake it up…'); if (r.os[o.id] === 2) return say('The chest is empty now.');
+    setO(o.id, 2); p.inv = 1; try { c.send({ t: 'xwev', k: 'key', have: 1 }); } catch (_) { /* gone */ } say('🔑 You found a key! Take it to the door.');
+  }
+}
+function xwEDoorUse(r, p, o, now) {
+  const cs = r.cs[o.c]; if (cs.solved) return;
+  if (!o.lock) return p.c && p.c.send({ t: 'xwev', k: 'note', txt: 'This door opens when the puzzle in this room is solved.' });
+  if (!p.inv) return p.c && p.c.send({ t: 'xwev', k: 'note', txt: '🔒 The door is locked. You need a key!' });
+  p.inv = 0; cs.solved = true; r.os[o.id] = 1; xwEv(r, { k: 'obj', id: o.id, st: 1 }); xwEMap(r); xwEv(r, { k: 'solved', ch: o.c, by: p.i }); try { p.c.send({ t: 'xwev', k: 'key', have: 0 }); } catch (_) { /* gone */ } r.dirty = true;
+}
+const xwActPrev = H.xwact;   // (the sumo dash of the tag games)
+H.xwact = (c, m) => {
+  const a = c.xw; if (!a) return; if (!xwIsPuzzle(a.r)) { if (xwActPrev) xwActPrev(c, m); return; } if (!m) return; const r = a.r; if (r.ph !== 'play') return; const p = r.ps[a.i]; if (!p || p.c !== c || !p.alive) return;
+  const now = Date.now(); if (now - p.actAt < 220) return; p.actAt = now;
+  const o = r.R.objs[m.id | 0]; if (!o || o.k === 'deco') return; if (Math.hypot(p.x - o.x, p.z - o.z) > XRS.ACT_R + (o.k === 'door' ? 1 : 0)) return;
+  if (o.k === 'door') xwEDoorUse(r, p, o, now); else xwEAct(r, p, o, m, now);
+};
+const xwStartPrev = H.xwstart;   // (the arenas and the sports rooms start their own way)
+H.xwstart = c => { const a = c.xw; if (!a) return; const r = a.r; if (!xwIsPuzzle(r)) { if (xwStartPrev) xwStartPrev(c); return; } if (r.ph !== 'lobby' || !r.host || key(r.host) !== key(c.user.name)) return; xwEStart(r, Date.now()); };
+function xwEscTick(r, now, dt) {
+  const R = r.R;
+  switch (r.ph) {
+    case 'lobby': if (r.startAt && now >= r.startAt && xwHumans(r).length) xwEStart(r, now); break;
+    case 'count': if (now >= r.t0 + r.pl) { r.ph = 'play'; r.tp = now; r.t0 = now; r.pl = 0; for (const p of xwPlayers(r)) if (p.bot && r.k === 'tm') { p.tmT = now + 3000; p.gdT = now + 6000; } xwEv(r, { k: 'go' }); xwRoomAll(r); r.dirty = true; } break;
+    case 'play': {
+      const humans = xwHumans(r);
+      // the plate of a "run" chamber: step on it and the door opens for a few seconds
+      for (const ch of R.chs) if (ch.tpl === 'run') {
+        const cs = r.cs[ch.c]; if (cs.solved) continue; const plate = R.objs[ch.objs.find(id => R.objs[id].k === 'plate')], door = R.objs[ch.door];
+        const on = xwPlayers(r).some(q => q.alive && Math.hypot(q.x - plate.x, q.z - plate.z) < 1.3);
+        if (on && !r.os[door.id]) { r.os[plate.id] = 1; r.os[door.id] = 1; cs.until = now + 6500; xwEMap(r); xwEv(r, { k: 'obj', id: plate.id, st: 1 }); xwEv(r, { k: 'obj', id: door.id, st: 1, t: 6.5 }); }
+        if (r.os[door.id] && xwPlayers(r).some(q => q.alive && q.z > door.z + 1.2 && Math.abs(q.x - door.x) < 2.2)) { cs.solved = true; xwEv(r, { k: 'solved', ch: ch.c, by: -1 }); r.dirty = true; }
+        else if (r.os[door.id] && now >= cs.until) { r.os[door.id] = 0; r.os[plate.id] = 0; xwEMap(r); xwEv(r, { k: 'obj', id: door.id, st: 0 }); xwEv(r, { k: 'obj', id: plate.id, st: 0 }); }
+      }
+      if (r.k === 'tm') xwTmBots(r, now, dt);
+      if (r.cs.every(x => x.solved) && xwPlayers(r).some(q => q.alive && Math.hypot(q.x - R.exit.x, q.z - R.exit.z) < R.exit.r)) xwEEscaped(r, now, true);
+      else if (now - r.tp > XRS.ESC_MAX) xwEEscaped(r, now, false);
+      break;
+    }
+    case 'over': if (now >= r.t0 + r.pl) { r.ph = 'lobby'; r.startAt = now + 12000; xwEReset(r); r.ps = r.ps.map(p => p && p.bot ? null : p); for (const p of xwPlayers(r)) { p.inv = 0; p.role = -1; xwRoomSpawn(r, p, now); } xwRoomAll(r); } break;
+  }
+}
+function xwEEscaped(r, now, won) {
+  r.ph = 'over'; r.t0 = now; r.pl = XRS.OVER; const ms = now - r.tp; r.esc = { ms, won: won ? 1 : 0 };
+  const day = xwDay(); xwEv(r, { k: 'esc', ms, won: won ? 1 : 0 });
+  if (won) for (const p of xwHumans(r)) {
+    const u = p.c.user, s = xwUser(u), first = s.ob[r.w] !== day; let pay = 0; const base = r.k === 'tm' ? 60 + r.R.nCh * 12 : 35 + r.R.nCh * 10;
+    if (first) { s.ob[r.w] = day; pay = xwPay(u, base); } s.w++;
+    const old = s.b[r.w], best = old == null || ms < old; if (best) s.b[r.w] = ms; xwBoard(r.w, u.name, ms, true);
+    try { p.c.send({ t: 'xwres', k: r.k, w: r.w, ms, pay, best: best ? 1 : 0, bestMs: s.b[r.w], rank: xwRank(r.w, u.name), capped: first && pay < base ? 1 : 0 }); sendMe(p.c); } catch (_) { /* gone */ }
+  }
+  saveSoon(); xwRoomAll(r); r.dirty = true;
+}
+/* ---------- the helper monkeys (three monkeys with fewer than three people): they follow you, tell you what their senses tell them, and sometimes troll you ---------- */
+function xwTmBots(r, now, dt) {
+  const R = r.R, hs = xwHumans(r).filter(p => p.alive); if (!hs.length) return;
+  for (const b of xwPlayers(r)) {
+    if (!b.bot || b.role < 0) continue;
+    let tg = null, bd = 1e9; for (const h of hs) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < bd) { bd = d; tg = h; } }
+    if (tg) {   // stay a few metres from the nearest person
+      const dx = tg.x - b.x, dz = tg.z - b.z, d = bd || 1; if (d > 4.2) { const k = Math.min(5.2 * dt, d - 3.5); const q = xwPush(r.map, b.x + dx / d * k, b.z + dz / d * k, b.y, .4); b.x = q[0]; b.z = q[1]; b.ry = Math.atan2(dx, dz); r.dirty = true; } else if (d < 2.2) { b.ry = Math.atan2(dx, dz); }
+    }
+    // relay what this monkey can see or hear but the person next to it cannot
+    if (tg && now >= b.tmT) {
+      const near = R.objs.filter(o => (o.k === 'note' || o.k === 'radio') && Math.hypot(o.x - tg.x, o.z - tg.z) < 4.2 && !r.cs[o.c].solved);
+      const o = near.find(x => (x.k === 'note' ? tg.role === 0 && b.role !== 0 : tg.role === 1 && b.role !== 1) && !(b.told && b.told[x.id] > now - 30000));
+      if (o) { b.told = b.told || {}; b.told[o.id] = now; b.tmT = now + 5000; xwSay(r, b, (o.k === 'note' ? '👀 I can read the note: ' : '👂 I can hear the radio: ') + xwNote(r, o).replace(/^[^\w"“]*/, ''), o.k === 'note' ? 'chat' : 'sign'); }
+      else b.tmT = now + 1200;
+    }
+    // for a blind person: say where the nearest thing to touch is
+    if (tg && tg.role === 0 && now >= b.gdT && b.role !== 0) {
+      let bo = null, bdd = 1e9; for (const o of R.objs) { if (o.k === 'deco' || o.k === 'door' || o.k === 'plate' || r.cs[o.c].solved) continue; const d = Math.hypot(o.x - tg.x, o.z - tg.z); if (d < bdd && d > 1.4) { bdd = d; bo = o; } }
+      if (bo) { const dx = bo.x - tg.x, dz = bo.z - tg.z, fw = dx * Math.sin(tg.ry) + dz * Math.cos(tg.ry), rt = -dx * Math.cos(tg.ry) + dz * Math.sin(tg.ry), st = Math.max(1, Math.round(bdd / .8)); b.gdT = now + 9000; xwSay(r, b, `I see something to touch: ${st} steps ${Math.abs(fw) > Math.abs(rt) ? (fw >= 0 ? 'straight ahead' : 'behind you') : (rt >= 0 ? 'to your right' : 'to your left')}.`, 'chat'); } else b.gdT = now + 3000;
+    }
+    // and now and then a harmless troll
+    if (tg && now >= b.trollAt) { b.trollAt = now + 14000 + Math.random() * 16000; const opts = [0, 1, 2, 5, 7, 11, 15, 16, 17, 18, 19].filter(a => bd < XR_TROLLS[a][4]); if (opts.length) xwTroll(r, b, opts[Math.floor(Math.random() * opts.length)], tg.i, now, true); }
+  }
+}
+/* =====================================================================================================
+   v18 — CHAMELEON HIDE & SEEK (server): the referee and the bots.
+   Hiders scan a prop (E) and become a copy of it; a disguise "locks" after about a second of standing still. They can taunt for points (and give their place away),
+   and walk around in disguise if they must (a sliding crate is easy to spot). Seekers wait with their eyes shut, then walk up to a suspect, face it and TAG.
+   A wrong guess costs health (and at zero health the seeker is dizzy for a few seconds). A hider that is tagged becomes a seeker. Play coins only.
+   ===================================================================================================== */
+const XCHS = { REACH: 3.3, COS: .5, POKE_HP: 7, POKE_GAP: 650, TAUNT_GAP: 18000, PING_GAP: 24000, PING_R: 9.5, DG_GAP: 800, LOCK_MS: 1100, STUN_MS: 4000, BLIND_MS: 6500, SCAN_R: 3.8 };
+const chamIs = r => r && r.k === 'tg' && r.tg && r.tg.k === 'cham';
+function chamPrep(r, now) {   // a fresh round: nobody is disguised, nobody is dizzy
+  for (const p of xwPlayers(r)) { p.dg = 0; p.dgAt = 0; p.mvAt = now; p.rx = p.x; p.rz = p.z; p.tnAt = 0; p.pgAt = 0; p.pkAt = 0; p.stunU = 0; p.hp = XWC.HP; p.bs = ''; p.tgt = null; p.tp = -1; }
+}
+function chamDisguise(r, p, j, now) {
+  const pr = r.map.props[j]; if (!pr || !p.alive || (p.fl & XF.IT)) return false;
+  if (Math.hypot(pr[1] - p.x, pr[2] - p.z) > XCHS.SCAN_R || now < p.dgAt + XCHS.DG_GAP) return false;
+  p.dg = xchPack(pr[0], pr[4], pr[3]); p.dgAt = now; p.mvAt = now; p.rx = p.x; p.rz = p.z; p.fl &= ~XF.GD; r.dirty = true;
+  xwEv(r, { k: 'dg', i: p.i, x: xwR2(p.x), z: xwR2(p.z), ty: pr[0] });
+  return true;
+}
+function chamUndo(r, p, now) {
+  if (!p.dg) return false; p.dg = 0; p.dgAt = now; p.fl &= ~XF.GD; r.dirty = true;
+  xwEv(r, { k: 'dg', i: p.i, x: xwR2(p.x), z: xwR2(p.z), ty: -1 }); return true;
+}
+function chamTaunt(r, p, now) {
+  if (now < p.tnAt || !p.alive || (p.fl & XF.IT)) return false;
+  p.tnAt = now + XCHS.TAUNT_GAP; p.pts += 8; xwEv(r, { k: 'taunt', i: p.i, x: xwR2(p.x), z: xwR2(p.z) }); return true;
+}
+function chamPing(r, p, now) {
+  if (now < p.pgAt || !p.alive || !(p.fl & XF.IT)) return false;
+  p.pgAt = now + XCHS.PING_GAP; const ids = [];
+  for (const q of xwLive(r)) if (q !== p && !(q.fl & XF.IT) && xwNear(p, q) <= XCHS.PING_R) ids.push(q.i);
+  xwEv(r, { k: 'ping', i: p.i, x: xwR2(p.x), z: xwR2(p.z), ids }); return true;
+}
+/* TAG: the thing in front of you that is closest to where you face. A chameleon wins a tie with a real prop; a real prop costs you health. */
+function chamTag(r, p, now, ry) {
+  const G = r.tg, t = (now - r.tp) / 1000; if (t < G.hold || !p.alive || !(p.fl & XF.IT) || now < p.pkAt || (p.fl & XF.FZ)) return false;
+  p.pkAt = now + XCHS.POKE_GAP; if (ry != null) p.ry = ry;
+  const fx = Math.sin(p.ry), fz = Math.cos(p.ry), M = r.map; let best = null, bs = 1e9;
+  const score = (x, z, bonus) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > XCHS.REACH || d < .01) return -1; const c = (dx * fx + dz * fz) / d; if (c < XCHS.COS) return -1; return d * (1.9 - c) - bonus; };
+  for (const q of xwLive(r)) { if (q === p || (q.fl & XF.IT)) continue; const s = score(q.x, q.z, .2); if (s >= 0 && s < bs) { bs = s; best = { h: q }; } }
+  for (let j = 0; j < M.props.length; j++) { const pr = M.props[j], s = score(pr[1], pr[2], 0); if (s >= 0 && s < bs) { bs = s; best = { j }; } }
+  if (!best) { xwEv(r, { k: 'swing', i: p.i }); return true; }
+  if (best.h) {
+    const q = best.h; q.fl |= XF.IT | XF.FZ; q.fl &= ~XF.GD; q.dg = 0; q.tgt = null; q.bs = 'search'; q.deaths++; p.kills++; p.pts += 20; q.stunU = now + XCHS.BLIND_MS; q.hp = XWC.HP;   // a found hider becomes a seeker, but counts with eyes shut first
+    xwEv(r, { k: 'found', from: p.i, to: q.i, x: xwR2(q.x), z: xwR2(q.z) }); r.dirty = true; return true;
+  }
+  const pr = M.props[best.j]; p.hp = Math.max(0, p.hp - XCHS.POKE_HP);
+  xwEv(r, { k: 'miss', i: p.i, x: pr[1], z: pr[2], ty: pr[0], hp: p.hp });
+  if (p.hp <= 0) { p.stunU = now + XCHS.STUN_MS; p.fl |= XF.FZ; xwEv(r, { k: 'dizzy', i: p.i }); }
+  r.dirty = true; return true;
+}
+function chamAct(r, p, a, m, now) {
+  if (r.ph !== 'play' || !p.alive || p.wait) return;
+  const it = !!(p.fl & XF.IT), t = (now - r.tp) / 1000, G = r.tg;
+  if (a === 'dg' && !it) chamDisguise(r, p, m.id | 0, now);
+  else if (a === 'un' && !it) chamUndo(r, p, now);
+  else if (a === 'tn' && !it && t >= G.hold) chamTaunt(r, p, now);
+  else if (a === 'tag' && it) chamTag(r, p, now, xwNum(m.ry, -7, 7));
+  else if (a === 'pg' && it && t >= G.hold) chamPing(r, p, now);
+}
+H.xwcham = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (!chamIs(r)) return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  chamAct(r, p, String(m.a || '').slice(0, 3), m, Date.now());
+};
+/* the clock of a round: locks, points, dizzy seekers, the end */
+function xwChamTick(r, live, now, dt, t) {
+  const G = r.tg, hid = live.filter(p => !(p.fl & XF.IT)), sk = live.filter(p => p.fl & XF.IT);
+  for (const q of hid) {
+    if (Math.hypot(q.x - q.rx, q.z - q.rz) > .12) { q.rx = q.x; q.rz = q.z; q.mvAt = now; }
+    const lock = q.dg > 0 && now - q.mvAt > XCHS.LOCK_MS;
+    if (lock !== !!(q.fl & XF.GD)) { q.fl = lock ? (q.fl | XF.GD) : (q.fl & ~XF.GD); r.dirty = true; }
+    if (t >= G.hold) q.pts += dt * (lock ? 1.3 : .8);
+  }
+  for (const a of sk) if (a.stunU && now >= a.stunU) { a.stunU = 0; a.fl &= ~XF.FZ; a.hp = Math.max(a.hp, 70); r.dirty = true; }
+  if (t >= G.hold && !hid.length) return xwTgEnd(r, now);
+}
+/* ---------- the bots ---------- */
+function chamFreeSpot(r, x, z) { const q = xwPush(r.map, x, z, 0, .45); return Math.abs(q[0] - x) < .02 && Math.abs(q[1] - z) < .02 && Math.abs(x) < r.map.hw - 1 && Math.abs(z) < r.map.hd - 1; }
+function chamPickSpot(r, p) {   // somewhere a chameleon would blend in: next to a prop that has several of its own kind close by
+  const M = r.map; let best = null, bs = -1e9;
+  for (let k = 0; k < 20; k++) {
+    const j = Math.floor(Math.random() * M.props.length), pr = M.props[j]; if (!pr) continue;
+    const a = Math.random() * 6.283, d = XCH_T[pr[0]].r + .85 + Math.random() * .5, x = pr[1] + Math.cos(a) * d, z = pr[2] + Math.sin(a) * d;
+    if (!chamFreeSpot(r, x, z)) continue;
+    let same = 0; for (const o of M.props) if (o[0] === pr[0] && Math.hypot(o[1] - x, o[2] - z) < 6) same++;
+    const sc = same * 1.2 - Math.hypot(x - p.x, z - p.z) * .3 + Math.random() * 1.5;
+    if (sc > bs) { bs = sc; best = { x, z, j }; }
+  }
+  return best || { x: p.x, z: p.z, j: xchNearest(M, p.x, p.z, 99) };
+}
+function chamWalk(r, p, mx, mz, spd, dt, now) {   // a step towards (mx, mz); when something is in the way, slide along it for a moment (and give up on the spot after a few tries)
+  let vx = mx, vz = mz;
+  if ((p.sideT || 0) > now) { vx = -mz * p.sideD + mx * .35; vz = mx * p.sideD + mz * .35; }
+  const moved = xwBotWalk(r, p, vx, vz, spd, dt);
+  if (!moved) { p.stk = (p.stk || 0) + dt; if (p.stk > .3) { p.stk = 0; p.sideT = now + 600 + Math.random() * 600; p.sideD = Math.random() < .5 ? 1 : -1; p.blk = (p.blk || 0) + 1; } } else p.stk = Math.max(0, (p.stk || 0) - dt);
+  return moved;
+}
+function chamBotHider(r, p, now, dt, t) {
+  const M = r.map, G = r.tg, seekers = xwLive(r).filter(q => q.fl & XF.IT);
+  if (!p.bs || p.bs === 'search') { p.bs = 'seek'; p.hsp = null; }
+  let near = null, nd = 1e9; for (const s of seekers) { const d = xwNear(p, s); if (d < nd) { nd = d; near = s; } }
+  if (p.bs === 'seek') {
+    if (!p.hsp || now > p.hspT || p.blk > 4) { p.hsp = chamPickSpot(r, p); p.hspT = now + 9000; p.blk = 0; p.sideT = 0; }
+    const sp = p.hsp, mx = sp.x - p.x, mz = sp.z - p.z, d = Math.hypot(mx, mz);
+    if (d < .6) { if (sp.j >= 0 && chamDisguise(r, p, sp.j, now)) { p.bs = 'still'; p.bsT = now + 32000 + Math.random() * 40000; } else p.hsp = null; return; }
+    xwTurn(p, Math.atan2(mx, mz), 10, dt); chamWalk(r, p, mx, mz, 5.4 + p.sk * 1.3, dt, now);
+  } else if (p.bs === 'still') {
+    if (near && nd < 2.2 && t >= G.hold && Math.random() < dt * (.5 + .5 * (1 - p.sk))) { p.bs = 'flee'; p.fT = now + 1400 + Math.random() * 1200; return; }
+    if (t >= G.hold + 6 && Math.random() < dt * .006 && now >= (p.tnAt || 0)) chamTaunt(r, p, now);
+    if (now > p.bsT && t >= G.hold) { p.bs = 'seek'; p.hsp = null; }
+  } else if (p.bs === 'flee') {
+    if (!near || now > p.fT) { p.bs = 'seek'; p.hsp = null; return; }
+    const mx = p.x - near.x, mz = p.z - near.z; xwTurn(p, Math.atan2(mx, mz), 12, dt); chamWalk(r, p, mx, mz, 6.3, dt, now);
+  }
+}
+function chamBotSeeker(r, p, now, dt, t) {
+  const M = r.map, G = r.tg; if (p.stunU > now || (p.fl & XF.FZ)) return;
+  const hid = xwLive(r).filter(q => !(q.fl & XF.IT));
+  if (now >= (p.nzT || 0)) {   // every so often: does anything look wrong?
+    p.nzT = now + 360;
+    if (!p.tgt) for (const q of hid) {
+      const d = xwNear(p, q); if (d > 11 || !xwLos(M, p.x, p.y + 1.4, p.z, q.x, q.y + 1, q.z)) continue;
+      let pr = (q.fl & XF.GD) ? .011 : .045; if (q.dg && now - q.mvAt < 700) pr = .3; if (!q.dg) pr = .9;
+      pr *= (.4 + p.sk) * (d < 4 ? 2 : d < 7 ? 1.2 : .6);
+      if (Math.random() < pr * .4) { p.tgt = q; p.tgtT = now + 7000; break; }
+    }
+  }
+  if (p.tgt && (!p.tgt.alive || (p.tgt.fl & XF.IT) || now > p.tgtT)) p.tgt = null;
+  if (p.tgt) {
+    const q = p.tgt, mx = q.x - p.x, mz = q.z - p.z, d = Math.hypot(mx, mz);
+    xwTurn(p, Math.atan2(mx, mz), 12, dt);
+    if (d < 2.4) { if (now >= (p.tgN || 0)) { p.tgN = now + 650 + Math.random() * 500; p.ry = Math.atan2(mx, mz); chamTag(r, p, now); } return; }
+    chamWalk(r, p, mx, mz, 5.6 + p.sk * 1.4, dt, now); return;
+  }
+  /* patrol: walk to a spot beside a prop, look around, and now and then poke the wrong thing */
+  if (p.pause && now < p.pause) { p.ry += dt * 1.6; if (now >= (p.pokeAt || 0)) { p.pokeAt = now + 1e9; if (Math.random() < .3 * (1 - .5 * p.sk)) { const j = xchNearest(M, p.x, p.z, 2.6); if (j >= 0) { p.ry = Math.atan2(M.props[j][1] - p.x, M.props[j][2] - p.z); chamTag(r, p, now); } } } return; }
+  if (!p.wp || now > p.wpT || Math.hypot(p.wp[0] - p.x, p.wp[1] - p.z) < .9) {
+    if (p.wp && Math.hypot(p.wp[0] - p.x, p.wp[1] - p.z) < 1.2) { p.pause = now + 700 + Math.random() * 900; p.pokeAt = now + 400; p.wp = null; return; }
+    for (let k = 0; k < 8; k++) { const pr = M.props[Math.floor(Math.random() * M.props.length)]; if (!pr) break; const a = Math.random() * 6.283, x = pr[1] + Math.cos(a) * 1.9, z = pr[2] + Math.sin(a) * 1.9; if (chamFreeSpot(r, x, z)) { p.wp = [x, z]; p.wpT = now + 9000; break; } }
+    if (!p.wp) p.wp = [(Math.random() * 2 - 1) * (M.hw - 3), (Math.random() * 2 - 1) * (M.hd - 3)], p.wpT = now + 6000;
+  }
+  const mx = p.wp[0] - p.x, mz = p.wp[1] - p.z; xwTurn(p, Math.atan2(mx, mz), 8, dt);
+  const moved = xwBotWalk(r, p, mx, mz, 5 + p.sk * 1.5, dt); xwBotUnstick(r, p, now, moved, true);
+}
+function xwBotCham(r, p, now, dt, t) {
+  if (!(p.fl & XF.IT)) return chamBotHider(r, p, now, dt, t);
+  if (t < r.tg.hold) return;
+  chamBotSeeker(r, p, now, dt, t);
+}
+/* =====================================================================================================
+   v18.2 — the FUN ROOM (server): hangout rooms with 4-letter codes, and the BUILDER BOT.
+   The Builder Bot is NOT an online AI. It is a small rule-based helper that lives in this file: it reads plain English, looks every word up in the tables the game
+   already has (70 things to build, 17 colours, scenes, skies, floors, weather) and places things. It cannot invent a new kind of thing, and when it does not understand
+   a word it says so and gives examples. Everything it does is checked here (limits, who may change what), so nobody can break a room.
+   Part 1 of this file is pure (words in, plan out); part 2 is the room (props, undo, games, saves).
+   ===================================================================================================== */
+/* ---------------------------------------------------------------------------------- PART 1: the words */
+const XFS = { PER: 160, ALL: 400, CMD: 60, GAP: (Number(process.env.XF_GAP) | 0) || 700, TXT: 160, UNDO: 40, PARTY_GAP: (Number(process.env.XF_PARTY) | 0) || 15000, GAME_GAP: 90000, PAY_GAP: 120000, MAXSAVE: 3, HEAD: 3000, COIN_N: 22, GAME_MS: (Number(process.env.XF_GAME_MS) | 0) || 60000 };   // (the three environment settings only make the waits shorter for tests)
+const FB = (() => {
+  const W = Object.create(null);   // a word (or two words) → what it means: { t: 'p' (prop) | 'c' (colour) | 'sky' | 'flo' | 'wx' | 'scene', i }
+  const ENV = { sky: 1, flo: 1, wx: 1, scene: 1, theme: 1 };
+  const put = (w, v) => {   // the first meaning wins for things and colours; the words of the scenery (sky, floor, weather, scene, theme) can keep several meanings and the sentence decides
+    w = String(w || '').toLowerCase().trim(); if (!w) return; const o = W[w];
+    if (!o) W[w] = v;
+    else if (Array.isArray(o)) { if (ENV[v.t] && !o.some(x => x.t === v.t && x.i === v.i)) o.push(v); }
+    else if (ENV[o.t] && ENV[v.t] && (o.t !== v.t || o.i !== v.i)) W[w] = [o, v];
+  };
+  const forms = w => {   // a word with its plurals (tree → trees, bench → benches, party → parties, shelf → shelves)
+    const o = [w]; if (w.length < 3) return o;
+    if (/(s|x|z|ch|sh)$/.test(w)) o.push(w + 'es'); else if (/[^aeiou]y$/.test(w)) o.push(w.slice(0, -1) + 'ies'); else if (/(f|fe)$/.test(w)) o.push(w.replace(/fe?$/, 'ves'), w + 's'); else o.push(w + 's');
+    if (/man$/.test(w)) o.push(w.replace(/man$/, 'men'));
+    return o;
+  };
+  const addWords = (name, extra, v, plural) => {
+    for (const raw of (name + ' ' + (extra || '')).split(/\s+/)) {
+      if (!raw) continue; const base = raw.toLowerCase(), alts = [base]; if (base.includes('-')) alts.push(base.replace(/-/g, ' '), base.replace(/-/g, ''));
+      for (const a of alts) { if (plural) for (const f of forms(a)) put(f, v); else put(a, v); }
+    }
+  };
+  XR_PROPS.forEach((p, i) => addWords(p[0], p[1], { t: 'p', i }, true));
+  XR_COLS.forEach((c, i) => addWords(c[0], c[1], { t: 'c', i }, false));
+  XF_SKIES.forEach((s, i) => addWords(s[0], s[1], { t: 'sky', i }, false));
+  XF_FLOORS.forEach((s, i) => addWords(s[0], s[1], { t: 'flo', i }, false));
+  XF_WEATHER.forEach((s, i) => { if (i) addWords(s[0], s[1], { t: 'wx', i }, false); });
+  return { W, forms, addWords, put };
+})();
+/* whole moods: a sky, a floor and some weather together ("make it winter") — name, other words, sky, floor, weather */
+const FB_THEMES = [
+  ['winter', 'wintery frozen snowy', 'snow', 'snow', 'snowfall'], ['lava', 'volcanic hellish hell', 'lava', 'lava', ''], ['candy', 'sweets sugar candyland sweet', 'candy', 'candy', ''], ['space', 'galaxy cosmos outer-space', 'space', 'metal', ''],
+  ['neon', 'neon-lights glowing-floor', 'night', 'neon', ''], ['desert', 'dunes', 'day', 'sand', ''], ['ocean', 'sea underwater', 'day', 'water', 'bubbles']
+];
+FB_THEMES.forEach((t, i) => FB.addWords(t[0], t[1], { t: 'theme', i }, false));
+function fbPick(a, ctx) {   // a word of the scenery with several meanings: the rest of the sentence decides
+  const by = t => a.find(v => v.t === t);
+  if (ctx.floor && by('flo')) return by('flo');
+  if (ctx.sky && by('sky')) return by('sky');
+  return by('theme') || by('wx') || by('scene') || by('sky') || by('flo') || a[0];
+}
+/* numbers and amounts */
+const FB_NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100, dozen: 12, couple: 2, pair: 2, few: 3, several: 5, some: 4, many: 8, lots: 12, loads: 12, tons: 15, bunch: 10, handful: 5, bunches: 10, ton: 15, load: 12, lot: 12 };
+/* sizes (a number to multiply the normal size by) */
+const FB_SIZE = { tiny: .5, mini: .5, miniature: .5, small: .7, little: .7, smaller: .7, short: .75, big: 1.5, large: 1.5, bigger: 1.5, larger: 1.5, tall: 1.5, taller: 1.5, long: 1.4, wide: 1.4, huge: 2.2, giant: 2.2, enormous: 2.5, massive: 2.5, gigantic: 3, colossal: 3, humongous: 3, normal: 1, regular: 1 };
+const FB_FILL = new Set('a an the some please pls can could would will you me i we us my our let lets let\'s want need like to for of with and then also plus just now really very quite it its that this these those there here is are be in on at by up out over into onto from as so ok okay hey hi hello bot builder build make create add place put spawn give bring generate draw summon construct setup set get have has got new another more other one-more everything all every each whole entire everywhere'.split(/\s+/));
+const FB_INTENT = {
+  help: /\b(help|what can you (build|do|make)|how do (i|you)|commands?|examples?|instructions?|what do you know|list)\b|^\?+$/,
+  undo: /\b(undo|take (it|that) back|oops|revert|go back|never ?mind)\b/,
+  clear: /\b(clear|wipe|empty|reset|start over|destroy everything|delete everything|remove everything|remove all|delete all|get rid of everything|erase)\b/,
+  del: /\b(remove|delete|destroy|erase|get rid of|take away|take down|knock down|bulldoze|demolish)\b/,
+  paint: /\b(paint|recolou?r|dye|colou?r|tint|turn (it|them|the|all|everything)|change the colou?r)\b/,
+  game: /\b(start|play|begin|launch|run|stop|end|cancel)\b.*\b(coin|coins|grab|tag|game|games)\b|\b(coin grab|play tag|game of tag|tag game|coin game)\b/,
+  party: /\b(party|confetti|celebrat\w*|fireworks?|disco time|let'?s dance)\b/
+};
+const FB_ARR = [   // how a group is arranged: [words, name]
+  [/\b(in|into|as|like) an? (circle|ring|round|loop)\b|\b(circle|ring|loop) of\b|\bcircular\b|\bin (a )?circles?\b/, 'circle'],
+  [/\b(in|into|as|like) an? (line|row|queue|column|path|straight line)\b|\b(line|row|column|queue|path) of\b|\bin (a )?rows?\b|\bin a line\b/, 'line'],
+  [/\b(in|into|as|like) an? (grid|square|matrix|checkerboard|checker board)\b|\b(grid|field|garden|patch) of\b|\bin (a )?grids?\b|\bgrid\b/, 'grid'],
+  [/\b(in|into|as|like) an? (pyramid|triangle)\b|\bpyramid of\b|\bpyramid\b/, 'pyramid'],
+  [/\b(in|into|as|like) an? (spiral|swirl)\b|\bspiral of\b|\bspiral\b/, 'spiral'],
+  [/\b(stacked|stack of|a stack|in a stack|on top of each other|pile of|piled|in a pile|tower of|vertical)\b/, 'stack'],
+  [/\b(wall of|walls of|as a wall)\b/, 'wall'],
+  [/\b(scattered|scatter|randomly|random|everywhere|all over( the (room|place|floor|map))?|across the (room|floor|map)|spread (out|around)|sprinkled)\b/, 'scatter']
+];
+const FB_POS = [   // where: [words, name]
+  [/\b(on|to|at) my left\b|\bleft of me\b|\bto the left\b|\bon the left\b/, 'left'],
+  [/\b(on|to|at) my right\b|\bright of me\b|\bto the right\b|\bon the right\b/, 'right'],
+  [/\b(around|surrounding) (me|us|you|here|the player)\b|\baround myself\b/, 'ringme'],
+  [/\b(in front of me|in front of you|in front|ahead of me|ahead|forwards?)\b/, 'front'],
+  [/\b(behind me|behind you|behind|backwards?|at my back)\b/, 'back'],
+  [/\b(next to me|beside me|near me|by me|close to me|right here|over here|here|nearby|beside you|next to you)\b/, 'near'],
+  [/\b(in the (middle|center|centre)( of the (room|floor|map|place))?|middle of the (room|floor|map)|center of the (room|floor|map)|centre of the (room|floor|map)|in the middle|at the center|at the centre)\b/, 'mid'],
+  [/\b(in|at) (the |each |every |all |all four )?corners?\b|\bin all four corners\b/, 'corner'],
+  [/\b(around|along|at|on) the (edges?|walls?|borders?|outside|perimeter|sides)\b|\baround the room\b|\balong the edge\b/, 'edge'],
+  [/\b(far away|far off|far|in the distance|over there|away from me)\b/, 'far'],
+  [/\b(up high|high up|in the sky|in the air|floating|flying|above me|overhead|up in the air|high in the sky)\b/, 'high']
+];
+const FB_REL = /\b(next to|beside|near|close to|by|around|on top of|on|above|atop|over|inside|at|in front of|behind|under|beneath)\s+(?:the |a |an |that |this |my |our |those |these |some )?([a-z-]+)\b/g;
+/* names of the scenes (their builders are in part 2) */
+const FB_SCENE_WORDS = {
+  village: 'village town hamlet neighbourhood neighborhood', city: 'city downtown skyline metropolis', park: 'park', garden: 'garden gardens', forest: 'forest woods woodland', jungle: 'jungle rainforest',
+  playground: 'playground playpark play-area', campsite: 'campsite camp camping campground', beach: 'beach seaside coast', farm: 'farm ranch farmyard', fairground: 'fairground carnival funfair fun-fair theme-park amusement-park',
+  skatepark: 'skatepark skate-park skate-plaza', obstaclecourse: 'obstacle-course obstacle-run obby parkour assault-course obstacles', maze: 'maze labyrinth', raceway: 'raceway race racing speedway race-course',
+  spacebase: 'spacebase space-base moon-base space-station spaceport', snowland: 'snowland snow-land winter-wonderland snow-village winterland', haunted: 'haunted spooky haunted-house graveyard', dancefloor: 'dance-floor dance-party nightclub club', pyramid: 'pyramid pyramids', stadium: 'stadium arena sports-field'
+};
+const FB_SCENES = Object.keys(FB_SCENE_WORDS);
+FB_SCENES.forEach((k, i) => FB.addWords(k, FB_SCENE_WORDS[k], { t: 'scene', i }, false));
+/* ---------------------------------------------------------------------------------- reading a sentence */
+function fbClean(s) { return String(s || '').toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9'\s,;&-]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function fbTokens(s) { return s.split(/[\s]+/).filter(Boolean); }
+/* find a word or two-word name at position i of the tokens: returns [meaning, how many tokens] */
+function fbLook(tk, i) {
+  for (let n = 3; n >= 1; n--) { if (i + n > tk.length) continue; const w = tk.slice(i, i + n).join(' '); const v = FB.W[w] || (n === 1 ? null : FB.W[tk.slice(i, i + n).join('-')]); if (v) return [v, n]; }
+  return null;
+}
+function fbNumber(w) { if (/^\d{1,4}$/.test(w)) return Math.min(999, Number(w)); if (/^\d{1,3}x$/.test(w)) return Number(w.slice(0, -1)); if (/^x\d{1,3}$/.test(w)) return Number(w.slice(1)); if (w in FB_NUM) return FB_NUM[w]; return null; }
+/* one clause ("3 big red houses in a circle") → what to build */
+function fbClause(txt) {
+  const out = { items: [], cols: [], arr: '', pos: '', rel: null, sc: 0, high: false, sky: -1, flo: -1, wx: -1, scene: -1, theme: -1, words: [], unknown: [], text: txt };
+  let s = ' ' + txt + ' '; const ctx = { floor: /\b(floor|ground|carpet|tiles?|surface|terrain)\b/.test(s), sky: /\b(sky|skies|skyline|lighting|time of day)\b/.test(s) };
+  // 1) the arrangement and the place (these are phrases; they are taken out of the sentence first)
+  for (const [re, nm] of FB_ARR) { const m = s.match(re); if (m) { out.arr = out.arr || nm; s = s.replace(re, ' '); } }
+  for (const [re, nm] of FB_POS) { const m = s.match(re); if (m) { if (nm === 'high') out.high = true; else out.pos = out.pos || nm; s = s.replace(re, ' '); } }
+  // 2) "next to the pool": the thing after the little word is a place to stand next to, not something to build
+  const relRe = new RegExp(FB_REL.source, 'g'); let mm;
+  while ((mm = relRe.exec(s))) {
+    const w = mm[2], v = FB.W[w] || FB.W[w.replace(/s$/, '')] || FB.W[(w.endsWith('es') ? w.slice(0, -2) : w)];
+    if (v && v.t === 'p') { const prep = mm[1]; out.rel = { pi: v.i, how: /on top of|atop|^on$|above|over/.test(prep) ? 'on' : /around/.test(prep) ? 'around' : /in front of/.test(prep) ? 'front' : /behind/.test(prep) ? 'behind' : /inside|^at$/.test(prep) ? 'at' : 'next' }; s = s.slice(0, mm.index) + ' ' + s.slice(mm.index + mm[0].length); relRe.lastIndex = 0; if (out.rel) break; }
+  }
+  // 3) the words
+  const tk = fbTokens(s.replace(/[,;&]/g, ' ')); let pn = null, psc = 0, pcols = [];
+  for (let i = 0; i < tk.length;) {
+    const w = tk[i], num = fbNumber(w);
+    if (num != null && !(w in FB.W)) { pn = num; i++; continue; }
+    if (w in FB_SIZE) { psc = FB_SIZE[w]; i++; continue; }
+    const f = fbLook(tk, i);
+    if (f) {
+      let v = f[0]; i += f[1]; if (Array.isArray(v)) v = fbPick(v, ctx);
+      if (v.t === 'p') { const last = tk[i - 1] || ''; out.items.push({ pi: v.i, n: pn == null ? 1 : pn, cols: pcols.slice(), sc: psc || 0, pl: (/[^s]s$/.test(last) && !/(us|is)$/.test(last)) || /^(snowmen|cacti|shelves|clouds|stars)$/.test(last) }); pn = null; psc = 0; pcols = []; }
+      else if (v.t === 'c') { pcols.push(v.i); out.cols.push(v.i); }
+      else if (v.t === 'sky') out.sky = v.i; else if (v.t === 'flo') out.flo = v.i; else if (v.t === 'wx') out.wx = v.i; else if (v.t === 'scene') out.scene = v.i; else if (v.t === 'theme') out.theme = v.i;
+      continue;
+    }
+    i++; if (num == null && !FB_FILL.has(w) && !(w in FB_NUM) && w.length > 2) out.unknown.push(w);
+  }
+  // colours and sizes said before the prop apply to it; ones said after ("houses red") apply to items that have none
+  for (const it of out.items) { if (!it.cols.length && out.cols.length) it.cols = out.cols.slice(); }
+  if (psc && out.items.length && !out.items.some(x => x.sc)) out.items[out.items.length - 1].sc = psc;
+  out.sc = psc; out.words = tk;
+  return out;
+}
+/* a whole sentence → a plan: { intent, clauses, ... } */
+function fbParse(text) {
+  const raw = String(text || '').slice(0, XFS.TXT), s = fbClean(raw), P = { intent: 'build', clauses: [], raw, s, mine: /\b(mine|my own|my stuff|my things|what i (built|made)|my builds?)\b/.test(s), all: /\b(all|every|everything|each|whole|entire)\b/.test(s), stop: /\b(stop|end|cancel)\b/.test(s) };
+  if (!s) { P.intent = 'empty'; return P; }
+  if (FB_INTENT.help.test(s) && !/\b(house|tree|castle)\b/.test(s.replace(/\bhelp\b/, ''))) P.intent = 'help';
+  else if (FB_INTENT.undo.test(s)) P.intent = 'undo';
+  else if (FB_INTENT.game.test(s)) P.intent = 'game';
+  else if (FB_INTENT.party.test(s) && !/\b(build|make|create|add)\b.*\b(cake|balloon|present|disco)/.test(s)) P.intent = 'party';
+  else if (FB_INTENT.clear.test(s)) P.intent = 'clear';
+  else if (FB_INTENT.del.test(s)) P.intent = 'del';
+  else if (/\b(paint|recolou?r|dye|tint)\b/.test(s) || /\b(make|turn|change|colou?r)\b.*\b(the|all|every|everything|them|it)\b.*\b(red|orange|yellow|green|blue|purple|pink|white|black|gold|silver|brown|cyan|teal|rainbow|neon|natural|crimson|scarlet|lime|violet|magenta|grey|gray|golden|turquoise)\b/.test(s) && /\b(the|all|every|everything|them|it)\b/.test(s) && !/\b(a|an|\d+|one|two|three|four|five|six|seven|eight|nine|ten|some|few|many)\s+(?:[a-z-]+\s+){0,2}(?:red|orange|yellow|green|blue|purple|pink|white|black|gold|silver|brown|cyan|teal|rainbow|neon)\b/.test(s)) P.intent = 'paint';
+  else if (/\b(bigger|larger|enlarge|grow|taller|shrink|smaller|resize|make .* (bigger|smaller|larger|taller|huge|tiny|giant))\b/.test(s) && /\b(the|all|every|everything|them|it)\b/.test(s)) P.intent = 'size';
+  // clauses: "a red house and 2 palm trees, then a pool"
+  const parts = s.split(/\s*(?:,|;|&|\band then\b|\bthen\b|\bplus\b|\band\b|\balso\b)\s*/).map(x => x.trim()).filter(Boolean);
+  const cl = parts.map(fbClause);
+  // a clause that only has colours ("red" in "red and blue houses") lends them to the clause after it
+  for (let i = 0; i < cl.length - 1; i++) { const a = cl[i]; if (!a.items.length && a.cols.length && a.scene < 0 && a.sky < 0 && a.flo < 0 && a.wx < 0 && a.theme < 0) { const b = cl[i + 1]; b.cols = a.cols.concat(b.cols); for (const it of b.items) if (!it.cols.length || it.cols.length === 1) it.cols = a.cols.concat(it.cols); a.merged = true; } }
+  // a place said only in the last clause ("a house and a tree next to the pool") counts for the ones before it
+  const lastPos = [...cl].reverse().find(c => c.pos || c.rel);
+  if (lastPos) for (const c of cl) if (!c.pos && !c.rel) { c.pos = lastPos.pos; c.rel = lastPos.rel; }
+  P.clauses = cl.filter(c => !c.merged);
+  if (P.intent === 'clear' && P.clauses.some(c => c.items.length) && !/\b(everything|whole|entire|the room|the place|all of it|it all|start over|reset)\b/.test(s)) { P.intent = 'del'; P.all = true; }
+  if (P.intent === 'build' && !P.clauses.some(c => c.items.length || c.scene >= 0 || c.sky >= 0 || c.flo >= 0 || c.wx >= 0 || c.theme >= 0) && /\b(dark|darker|darkness|lights out|lights off)\b/.test(s)) { P.clauses = [fbClause('night')]; }
+  return P;
+}
+/* ---------------------------------------------------------------------------------- PART 2: where things go */
+const xfCI = n => XR_COLS.findIndex(c => c[0] === n), xfPI = n => XR_PROPS.findIndex(p => p[0] === n);
+const xfSky = n => XF_SKIES.findIndex(c => c[0] === n), xfFlo = n => XF_FLOORS.findIndex(c => c[0] === n), xfWx = n => XF_WEATHER.findIndex(c => c[0] === n);
+const XF_Q = [[0, 1], [1, 0], [0, -1], [-1, 0]], XF_R = [[-1, 0], [0, 1], [1, 0], [0, -1]];   // forward and right, for a quarter turn (the same turn the game uses: forward = (sin, cos))
+const xfPlural = (n, k) => k === 1 ? n : /(s|x|ch|sh)$/.test(n) ? n + 'es' : /[^aeiou]y$/.test(n) ? n.slice(0, -1) + 'ies' : n === 'snowman' ? 'snowmen' : n === 'cactus' ? 'cacti' : n === 'discoball' ? 'disco balls' : n === 'halfpipe' ? 'half-pipes' : n === 'ufo' ? 'UFOs' : n === 'tv' ? 'TVs' : n + 's';
+const xfFlat = n => n === 'court' || n === 'pitch' || n === 'track' || n === 'pool' || n === 'flower' || n === 'cloud' || n === 'star' || n === 'heart' || n === 'balloon' || n === 'ufo' || n === 'discoball' || n === 'flag' || n === 'umbrella' || n === 'trampoline' || n === 'bush';   // these may overlap other things
+function xfFoot(pi, sc, q) { const T = XR_PROPS[pi]; let w = T[2] * sc, d = T[4] * sc; if (q & 1) { const t = w; w = d; d = t; } return [w, d]; }
+function xfTop(pr) { let t = 0; const T = XR_PROPS[pr[1]]; const bx = xfPropBoxes(pr); for (const b of bx) t = Math.max(t, (b[5] || 0) + b[4]); return bx.length ? t : (pr[3] || 0) + T[3] * (pr[7] || 1) * .5; }
+/* is there room for a thing at x, z (width w, depth d)? — inside the floor, off the starting spots, not on top of anybody or any other solid thing */
+function xfInside(M, x, z, w, d) { return M.shape === 'circle' ? Math.hypot(Math.abs(x) + w / 2, Math.abs(z) + d / 2) <= M.hw - .5 : Math.abs(x) + w / 2 <= M.hw - .5 && Math.abs(z) + d / 2 <= M.hd - .5; }
+function xfFree(r, x, z, w, d, flat) {
+  const M = r.map;
+  if (!xfInside(M, x, z, w, d)) return false;
+  for (const sp of M.spA) if (Math.hypot(sp[0] - x, sp[1] - z) < 1.8 + Math.max(w, d) / 2) return false;
+  for (const p of xwPlayers(r)) if (p.alive && Math.abs(p.x - x) < w / 2 + 1 && Math.abs(p.z - z) < d / 2 + 1) return false;
+  if (flat) return true;
+  for (const b of M.boxes) { if (b[4] < .5 || (b[5] || 0) > 1.2) continue; if (Math.abs(x - b[0]) < (w + b[2]) / 2 + .1 && Math.abs(z - b[1]) < (d + b[3]) / 2 + .1) return false; }
+  return true;
+}
+function xfFind(r, x, z, w, d, flat) {   // here, or the closest free place (up to 7 metres away)
+  if (xfFree(r, x, z, w, d, flat)) return [x, z];
+  for (let rad = 1; rad <= 9; rad += 1) for (let k = 0, K = Math.ceil(rad * 4.5); k < K; k++) { const a = k / K * 6.283 + rad, nx = x + Math.cos(a) * rad, nz = z + Math.sin(a) * rad; if (xfFree(r, nx, nz, w, d, flat)) return [nx, nz]; }
+  return null;
+}
+function xfFrame(p) { const q = ((Math.round((p.ry || 0) / 1.5708) % 4) + 4) % 4; return { q, f: XF_Q[q], u: XF_R[q] }; }
+const xfFaceC = (u, f) => Math.abs(f) >= Math.abs(u) ? (f > 0 ? 2 : 0) : (u > 0 ? 1 : 3);   // the way a thing at (u, f) faces to look at the middle (0, 0): 0 = away from you, 1 = to your right … see xfWorldQ
+/* the offsets of a group (u = to the right, f = forward, dy = up) */
+const XF_DEFN = { circle: 8, line: 5, grid: 9, pyramid: 10, spiral: 12, stack: 5, wall: 8, scatter: 8 };
+function xfLayout(arr, n, s, hs, rr) {
+  const o = [];
+  if (arr === 'circle') { const R = n < 2 ? 0 : Math.max(2.4, s / (2 * Math.sin(Math.PI / n))); for (let i = 0; i < n; i++) { const a = i / n * 6.283; o.push([Math.sin(a) * R, Math.cos(a) * R, 0]); } }
+  else if (arr === 'line') { for (let i = 0; i < n; i++) o.push([(i - (n - 1) / 2) * s, 0, 0]); }
+  else if (arr === 'wall') { const lv = n > 10 ? 3 : 2, per = Math.ceil(n / lv); for (let i = 0; i < n; i++) o.push([((i % per) - (per - 1) / 2) * s, 0, Math.floor(i / per) * hs]); }
+  else if (arr === 'grid') { const c = Math.ceil(Math.sqrt(n)), rw = Math.ceil(n / c); for (let i = 0; i < n; i++) o.push([((i % c) - (c - 1) / 2) * s, (Math.floor(i / c) - (rw - 1) / 2) * s, 0]); }
+  else if (arr === 'pyramid') { let m = 1; while (m * (m + 1) / 2 < n) m++; let i = 0; for (let lv = 0; lv < m && i < n; lv++) { const k = m - lv; for (let j = 0; j < k && i < n; j++, i++) o.push([(j - (k - 1) / 2) * s, 0, lv * hs]); } }
+  else if (arr === 'spiral') { for (let i = 0; i < n; i++) { const a = i * .95, R = s * (.5 + a / 6.283 * .9); o.push([Math.sin(a) * R, Math.cos(a) * R, 0]); } }
+  else if (arr === 'stack') { for (let i = 0; i < n; i++) o.push([0, 0, i * hs]); }
+  else { const R = Math.max(3.5, Math.sqrt(n) * s * .8); for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = Math.sqrt(rr()) * R; o.push([Math.sin(a) * d, Math.cos(a) * d, 0]); } }   // scatter
+  return o;
+}
+/* ---------------------------------------------------------------------------------- the scenes */
+function xfKit(rr) {   // what a scene collects: things at (u, f) in its own little frame (u to the right, f forward), the way each one faces, and what the sky / floor / weather should be
+  const K = { L: [], fx: {}, R: 14, along: 0, rr,
+    put(name, u, f, lq, col, sc, dy) { K.L.push({ n: name, u, f, lq: lq | 0, col: col == null ? XF_NAT : (typeof col === 'string' ? xfCI(col) : col), sc: sc || 1, dy: dy || 0 }); },
+    ring(name, n, R, col, sc, ph, face) { for (let i = 0; i < n; i++) { const a = (ph || 0) + i / n * 6.283, u = Math.sin(a) * R, f = Math.cos(a) * R; K.put(name, u, f, face === 0 ? 0 : xfFaceC(u, f), Array.isArray(col) ? col[i % col.length] : col, sc, 0); } },
+    scatter(name, n, R, col, sc, minR) { for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = (minR || 0) + Math.sqrt(rr()) * (R - (minR || 0)); K.put(name, Math.sin(a) * d, Math.cos(a) * d, Math.floor(rr() * 4), Array.isArray(col) ? col[i % col.length] : col, sc ? sc * (.85 + rr() * .4) : 1 + (rr() - .5) * .4, 0); } },
+    row(name, n, u0, f0, du, df, col, sc, lq) { for (let i = 0; i < n; i++) K.put(name, u0 + du * i, f0 + df * i, lq, Array.isArray(col) ? col[i % col.length] : col, sc, 0); }
+  };
+  return K;
+}
+const XF_PAL = ['red', 'yellow', 'blue', 'white', 'pink', 'orange', 'purple', 'cyan'];
+const XF_SCENE = {
+  village(K) { K.R = 20; K.put('fountain', 0, 0, 0, 'cyan'); K.ring('house', 6, 11, XF_PAL.slice(0, 6), 1, .3); K.ring('lamp', 4, 5.6, 'gold', 1, .8); K.put('bench', -3.4, 3.2, 0, 'brown'); K.put('bench', 3.4, -3.2, 2, 'brown'); K.ring('tree', 8, 17, 'green', 1, .2); K.ring('flower', 6, 8, ['red', 'yellow', 'pink'], 1, .5); },
+  city(K) { K.R = 24; K.along = 1; K.put('track', 0, 0, 0, 'black', 1); for (let i = 0; i < 6; i++) { K.put('tower', -9, -17 + i * 7, 3, ['silver', 'blue', 'white'][i % 3], 1.5 + K.rr() * 1.2); K.put('tower', 9, -17 + i * 7, 1, ['blue', 'silver', 'cyan'][i % 3], 1.5 + K.rr() * 1.2); } K.put('car', -1.5, -10, 0, 'red', 1); K.put('car', 1.5, 2, 2, 'yellow', 1); K.put('car', -1.5, 12, 0, 'blue', 1); K.ring('lamp', 6, 14, 'gold', 1, .3, 0); },
+  park(K) { K.R = 18; K.put('fountain', 0, 0, 0, 'cyan'); K.ring('bench', 4, 5.6, 'brown', 1, .8); K.ring('lamp', 4, 8, 'gold', 1, 0); K.ring('flower', 12, 10, ['red', 'yellow', 'pink', 'purple'], 1, .2); K.ring('tree', 10, 16, 'green', 1, .1); K.scatter('bush', 6, 14, 'green', 1, 8); },
+  garden(K) { K.R = 12; K.put('fountain', 0, 0, 0, 'cyan'); for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283 * 2.5, R = 3.4 + i * .22; K.put('flower', Math.sin(a) * R, Math.cos(a) * R, 0, ['red', 'yellow', 'pink', 'purple', 'orange', 'white'][i % 6], 1, 0); } K.ring('bush', 8, 11, 'green', 1, .3); K.put('bench', 0, -8.5, 2, 'white'); K.put('bench', 8.5, 0, 1, 'white'); },
+  forest(K) { K.R = 22; K.scatter('tree', 28, 21, 'green', 1.1, 2); K.scatter('bush', 8, 20, 'green', 1, 2); K.scatter('rock', 6, 20, 'natural', 1, 3); K.scatter('mushroom', 6, 18, ['red', 'white'], 1, 3); K.scatter('flower', 6, 16, ['yellow', 'pink', 'purple'], 1, 2); },
+  jungle(K) { K.R = 22; K.fx = { sky: 'tropical', flo: 'grass' }; K.scatter('palm', 16, 21, 'green', 1.2, 3); K.scatter('mushroom', 8, 18, ['red', 'purple', 'orange'], 1.8, 3); K.scatter('rock', 6, 20, 'natural', 1.2, 3); K.scatter('bush', 10, 20, 'green', 1.3, 2); K.put('pool', 0, 6, 0, 'cyan', 1.2); K.put('dragon', -9, -9, 1, 'green', 1); },
+  playground(K) { K.R = 13; K.put('slide', -5, 3, 0, 'red', 1); K.put('swing', 4, 4, 0, 'blue', 1); K.put('swing', 4, -2, 0, 'orange', 1); K.put('trampoline', -4, -6, 0, 'pink', 1); K.put('trampoline', 4, -8, 0, 'cyan', 1); K.put('ramp', 0, 9, 0, 'yellow', 1); K.ring('bench', 3, 10.5, 'brown', 1, 3.6); K.put('ball', -1, 0, 0, 'red', 1); K.put('ball', 1.4, 1, 0, 'blue', 1); K.put('ball', 0, -2, 0, 'yellow', 1); K.ring('flower', 8, 12, ['yellow', 'pink', 'white'], 1, .4); },
+  campsite(K) { K.R = 15; K.put('campfire', 0, 0, 0, 'orange'); K.ring('bench', 4, 3.2, 'brown', 1, .8); K.ring('tent', 3, 8.5, ['orange', 'green', 'blue'], 1, .4); K.ring('tree', 8, 14, 'green', 1.1, .1); K.scatter('rock', 4, 12, 'natural', 1, 5); K.put('lamp', 5, 5, 0, 'gold'); K.put('lamp', -5, -5, 0, 'gold'); },
+  beach(K) { K.R = 22; K.fx = { sky: 'day', flo: 'sand' }; K.put('pool', 0, 13, 0, 'cyan', 3); K.ring('umbrella', 4, 7, ['red', 'yellow', 'blue', 'pink'], 1, .6, 0); K.scatter('palm', 6, 20, 'green', 1.2, 8); K.put('boat', 8, 9, 3, 'white', 1); K.put('ball', 2, 0, 0, 'red', 1); K.put('ball', -2, 2, 0, 'yellow', 1); K.put('tent', -8, -4, 0, 'orange', 1); },
+  farm(K) { K.R = 20; K.fx = { sky: 'day', flo: 'grass' }; for (let i = 0; i < 5; i++) { K.put('fence', -8 + i * 4, 10, 0, 'brown'); K.put('fence', -8 + i * 4, -10, 0, 'brown'); K.put('fence', -10, -8 + i * 4, 1, 'brown'); K.put('fence', 10, -8 + i * 4, 1, 'brown'); } K.put('house', -4, 3, 0, 'red', 1.5); K.put('house', 5, -3, 2, 'white', 1); K.put('windmill', 14, 10, 0, 'white', 1); K.row('crate', 6, -6, -6, 1.3, 0, 'yellow', 1, 0); K.scatter('tree', 6, 19, 'green', 1, 12); K.scatter('flower', 8, 8, ['yellow', 'pink'], 1, 3); },
+  fairground(K) { K.R = 20; K.put('discoball', 0, 0, 0, 'rainbow', 1.5, 3); K.ring('tent', 4, 11, ['red', 'blue', 'yellow', 'green'], 1, .6); K.put('slide', -6, 4, 0, 'pink', 1); K.put('swing', 6, 4, 0, 'orange', 1); K.put('trampoline', -4, -5, 0, 'purple', 1); K.put('trampoline', 4, -6, 0, 'cyan', 1); K.ring('balloon', 10, 7, 'rainbow', 1, .2, 0); K.put('cake', 0, -9, 0, 'pink', 1.5); K.ring('target', 3, 14, 'red', 1, 2.5, 0); K.ring('lamp', 6, 16, 'gold', 1, .1, 0); K.ring('flag', 6, 13, ['red', 'yellow', 'blue'], 1, 1.1, 0); },
+  skatepark(K) { K.R = 16; K.fx = { flo: 'stone' }; K.put('halfpipe', -6, 5, 0, 'natural', 1); K.put('halfpipe', 6, -5, 2, 'natural', 1); K.put('ramp', -8, -6, 0, 'yellow', 1); K.put('ramp', 8, 6, 2, 'orange', 1); K.put('ramp', 0, 10, 0, 'cyan', 1); K.put('stairs', 0, -9, 0, 'natural', 1); K.put('platform', 0, 1, 0, 'blue', 1.2); K.row('crate', 4, -3, 4, 2, 0, ['red', 'green'], 1, 0); K.ring('lamp', 4, 14, 'gold', 1, .8, 0); K.put('sign', -12, 0, 1, 'natural', 1); },
+  obstaclecourse(K) { K.R = 24; K.along = 1; K.put('stairs', 0, -19, 0, 'natural', 1); const dy = [.8, 1.3, 1.9, 2.5, 3.1, 2.4, 3.0, 3.7, 4.3, 3.6, 4.4, 5.0]; for (let i = 0; i < 12; i++) K.put('platform', Math.sin(i * 1.4) * 2.6, -15 + i * 3.1, 0, ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'][i % 8], .62, dy[i]); K.put('flag', 0, 22.5, 0, 'red', 1, 5.4); K.put('star', 0, 22.5, 0, 'gold', 1, 7); K.put('sign', -3, -19.5, 0, 'natural', 1); },
+  maze(K) {   // a new random maze every time (4 × 4 rooms of 6 metres), with a way in and a way out
+    K.R = 14; const rr = K.rr, N = 4, C = 6, open = []; for (let i = 0; i <= N; i++) { open.push([]); for (let j = 0; j <= N; j++) open[i].push(0); }
+    const seen = new Set(), pass = new Set(), st = [[0, 0]]; seen.add('0,0');   // a depth-first walk makes the passages
+    const nb = (a, b) => [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < N && y < N);
+    while (st.length) { const [a, b] = st[st.length - 1], c = nb(a, b).filter(([x, y]) => !seen.has(x + ',' + y)); if (!c.length) { st.pop(); continue; } const [x, y] = c[Math.floor(rr() * c.length)]; seen.add(x + ',' + y); pass.add(a + ',' + b + '|' + x + ',' + y); pass.add(x + ',' + y + '|' + a + ',' + b); st.push([x, y]); }
+    for (let k = 0; k < 3; k++) { const a = Math.floor(rr() * N), b = Math.floor(rr() * N), c = nb(a, b); const [x, y] = c[Math.floor(rr() * c.length)]; pass.add(a + ',' + b + '|' + x + ',' + y); pass.add(x + ',' + y + '|' + a + ',' + b); }   // a few shortcuts
+    const o = -N * C / 2;
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      const cu = o + a * C + C / 2, cf = o + b * C + C / 2;
+      if (b === 0 && a !== 0) K.put('wall', cu, o, 0, 'green', 1); if (b === N - 1 && a !== N - 1) K.put('wall', cu, o + N * C, 0, 'green', 1);   // the outside: a gap at the first and last room
+      if (a === 0) K.put('wall', o, cf, 1, 'green', 1); if (a === N - 1) K.put('wall', o + N * C, cf, 1, 'green', 1);
+      if (a < N - 1 && !pass.has(a + ',' + b + '|' + (a + 1) + ',' + b)) K.put('wall', o + (a + 1) * C, cf, 1, 'green', 1);
+      if (b < N - 1 && !pass.has(a + ',' + b + '|' + a + ',' + (b + 1))) K.put('wall', cu, o + (b + 1) * C, 0, 'green', 1);
+    }
+    K.put('star', o + C / 2 + (N - 1) * C, o + C / 2 + (N - 1) * C, 0, 'gold', 1, 3); K.put('flag', o + C / 2, o + C / 2, 0, 'red', 1);
+  },
+  raceway(K) { K.R = 24; K.along = 1; K.fx = { flo: 'stone' }; K.put('track', -4.5, 0, 0, 'black', 1); K.put('track', 4.5, 0, 0, 'black', 1); K.row('flag', 4, -7, -18, 4.7, 0, ['red', 'white'], 1, 0); K.put('sign', -9, -18, 1, 'natural', 1); K.put('goal', 0, 19, 0, 'white', 1.6); K.put('car', -4.5, -15, 0, 'red', 1); K.put('car', 4.5, -15, 0, 'blue', 1); K.ring('lamp', 6, 12, 'gold', 1, .3, 0); K.put('platform', -12, 0, 0, 'natural', 1.4); K.put('platform', 12, 0, 0, 'natural', 1.4); },
+  spacebase(K) { K.R = 18; K.fx = { sky: 'space', flo: 'metal' }; K.put('rocket', -8, 4, 0, 'white', 1.3); K.put('rocket', 8, 4, 0, 'red', 1.1); K.put('ufo', 0, 0, 0, 'silver', 1.6, 6); K.ring('robot', 3, 6, ['silver', 'cyan', 'white'], 1, .5); K.ring('crystal', 6, 13, ['cyan', 'purple', 'pink'], 1, .2); K.put('igloo', -10, -8, 0, 'silver', 1.3); K.put('igloo', 10, -8, 0, 'silver', 1.3); K.put('tower', 0, -12, 0, 'silver', 1.3); },
+  snowland(K) { K.R = 20; K.fx = { sky: 'snow', flo: 'snow', wx: 'snowfall' }; K.scatter('snowman', 5, 12, 'white', 1.1, 4); K.put('igloo', -10, 6, 1, 'white', 1.2); K.put('igloo', 10, -6, 3, 'white', 1.2); K.ring('tree', 10, 17, 'green', 1.1, .3); K.put('campfire', 0, 0, 0, 'orange'); K.put('bench', 3, 2, 0, 'brown'); K.put('bench', -3, -2, 2, 'brown'); },
+  haunted(K) { K.R = 18; K.fx = { sky: 'night', flo: 'stone', wx: 'fireflies' }; K.put('house', 0, 8, 2, 'black', 1.8); K.put('tower', -8, 6, 0, 'black', 1.2); K.ring('tree', 6, 15, 'black', 1.1, .5); K.scatter('statue', 3, 10, 'silver', 1, 3); K.ring('lamp', 4, 8, 'gold', 1, .8, 0); K.row('fence', 6, -10, -9, 4, 0, 'black', 1, 0); },
+  dancefloor(K) { K.R = 12; K.fx = { sky: 'night', flo: 'neon' }; K.put('discoball', 0, 0, 0, 'rainbow', 1.6, 4); K.put('platform', 0, 0, 0, 'neon', 2.4); K.ring('lamp', 6, 8, ['neon', 'pink', 'cyan', 'purple'], 1, .2, 0); K.put('tv', -6, 9, 0, 'black', 1.4); K.put('tv', 6, 9, 0, 'black', 1.4); K.put('piano', 0, 10, 0, 'black', 1); },
+  pyramid(K) { K.R = 12; const n = 21; let i = 0; for (let lv = 0; lv < 6; lv++) { const k = 6 - lv; for (let j = 0; j < k; j++, i++) K.put('crate', (j - (k - 1) / 2) * 1.35, 0, 0, 'gold', 1.1, lv * 1.32); } },
+  stadium(K) { K.R = 26; K.along = 1; K.fx = { flo: 'grass' }; K.put('pitch', 0, 0, 0, 'green', 1); K.put('goal', 0, -19, 0, 'white', 1); K.put('goal', 0, 19, 2, 'white', 1); K.put('ball', 0, 0, 0, 'white', 1); K.ring('lamp', 4, 21, 'gold', 1, .78, 0); K.row('bench', 3, -3, -14, 3, 0, 'brown', 1, 0); K.row('bench', 3, -3, 14, 3, 0, 'brown', 1, 2); }
+};
+/* ---------------------------------------------------------------------------------- PART 2b: the room itself */
+function xwFunInit(r, opt) {
+  r.pid = 0; r.props = []; r.pm = new Map(); r.pby = new Map(); r.undo = []; r.base = r.map.boxes.slice();
+  r.fx = { open: true, sky: -1, flo: -1, wx: 0, v2d: false }; r.game = null; r.gameAt = 0; r.partyAt = 0; r.evt = null;
+  for (const d of xfDecor(r.n)) xwFunAdd(r, [0, d.p, d.x, d.y, d.z, xfQ(d.ry), d.col, d.sc], '');
+  xwFunBoxes(r);
+}
+function xwFunAdd(r, pr, by) { pr[0] = ++r.pid; r.props.push(pr); r.pm.set(pr[0], pr); r.pby.set(pr[0], by || ''); return pr; }
+function xwFunDel(r, id) { const pr = r.pm.get(id); if (!pr) return null; r.pm.delete(id); r.pby.delete(id); const k = r.props.indexOf(pr); if (k >= 0) r.props.splice(k, 1); return pr; }
+function xwFunBoxes(r) { const b = r.base.slice(); for (const pr of r.props) for (const x of xfPropBoxes(pr)) b.push(x); r.map.boxes = b; }
+const xfFxView = r => ({ open: r.fx.open ? 1 : 0, sky: r.fx.sky, flo: r.fx.flo, wx: r.fx.wx });
+const xfStaff = (r, c) => Boolean(c.user.admin) || Boolean(r.host && key(r.host) === key(c.user.name));
+function xfSaves(c) { const s = xwUser(c.user); if (!Array.isArray(s.fs)) s.fs = []; const o = []; for (let i = 0; i < XFS.MAXSAVE; i++) { const v = s.fs[i]; o.push(v && typeof v === 'object' ? { n: String(v.n || '').slice(0, 20), c: Array.isArray(v.pr) ? v.pr.length : 0, t: v.t | 0 } : null); } return o; }
+function xwFunInfo(r, c, m) {
+  m.map = r.sp.map; m.pr = r.props; m.fx = xfFxView(r); m.cap = XFS.ALL; m.per = XFS.PER; m.mine = xfMineCount(r, key(c.user.name)); m.saves = xfSaves(c); m.staff = xfStaff(r, c) ? 1 : 0; m.sp0 = r.n;
+  if (r.game) { m.gm = xfGameView(r, Date.now()); if (r.game.k === 'coin') m.coins = r.game.coins; }
+}
+function xfMineCount(r, k) { let n = 0; for (const v of r.pby.values()) if (v === k) n++; return n; }
+function xwFunSeated(r, p) { p.fbAt = 0; p.emAt = 0; if (r.game && r.game.k === 'coin') r.game.sc[p.i] = r.game.sc[p.i] | 0; }
+function xwFunLeft(r, p) {
+  const g = r.game; if (!g) return;
+  if (g.k === 'tag') { const hs = xwHumans(r).filter(q => q !== p && q.alive); if (hs.length < 2) { xfGameEnd(r, Date.now(), true); return; } if (g.it === p.i) { const q = hs[Math.floor(Math.random() * hs.length)]; g.it = q.i; q.fl |= XF.IT; xwEv(r, { k: 'tag', from: p.i, to: q.i }); } }
+}
+function xwFunTroll() { /* (the little pranks belong to the three monkeys: the fun room has none) */ }
+function xfGameView(r, now) { const g = r.game; return { k: g.k, l: Math.max(0, Math.round((g.t1 - now) / 100) / 10), sc: Object.keys(g.sc).map(i => [Number(i), g.k === 'tag' ? Math.round(g.sc[i] * 10) / 10 : g.sc[i]]), it: g.it }; }
+function xwFunSnap(r, m, now) { m.n = r.props.length; if (r.game) m.gm = xfGameView(r, now); }
+/* ---------- the two little games ---------- */
+function xfCoinSpawn(r, g, forceGold) {
+  for (let k = 0; k < 40; k++) {
+    const M = r.map, x = (Math.random() * 2 - 1) * (M.hw - 3), z = (Math.random() * 2 - 1) * (M.hd - 3);
+    if (!xfFree(r, x, z, .8, .8, false)) continue;
+    const c = [++g.cid, xwR2(x), xwR2(z), (forceGold || g.cid % 7 === 0) ? 3 : 1]; g.coins.push(c); return c;
+  }
+  return null;
+}
+function xfGameStart(r, kind, p, now) {
+  if (r.game) return 'A game is already running. Say "stop game" to end it.';
+  if (now < r.gameAt + 8000) return 'Give it a moment — the last game just ended.';
+  const hs = xwHumans(r).filter(q => q.alive);
+  if (kind === 'tag' && hs.length < 2) return 'Tag needs at least two people in the room. Share the room code with a friend!';
+  const g = r.game = { k: kind, t0: now, t1: now + XFS.GAME_MS, sc: {}, coins: [], cid: 0, it: -1, imm: {}, by: p.i };
+  for (const q of hs) g.sc[q.i] = 0;
+  if (kind === 'coin') { for (let i = 0; i < XFS.COIN_N; i++) xfCoinSpawn(r, g, false); xwEv(r, { k: 'game', g: 'coin', dur: XFS.GAME_MS / 1000, by: p.i, coins: g.coins }); }
+  else { const it = hs[Math.floor(Math.random() * hs.length)]; g.it = it.i; it.fl |= XF.IT; g.imm[it.i] = Date.now() + XFS.HEAD; xwEv(r, { k: 'game', g: 'tag', dur: XFS.GAME_MS / 1000, by: p.i, it: it.i }); }
+  r.dirty = true; return '';
+}
+function xfGameEnd(r, now, stopped) {
+  const g = r.game; if (!g) return; r.game = null; r.gameAt = now;
+  for (const q of xwPlayers(r)) q.fl &= ~XF.IT;
+  const hs = xwHumans(r), solo = hs.length < 2, played = now - g.t0 >= Math.min(25000, XFS.GAME_MS * .4);
+  const rows = hs.map(q => ({ i: q.i, n: q.name, pts: g.k === 'coin' ? (g.sc[q.i] | 0) : Math.max(0, Math.round(XFS.GAME_MS / 1000 - (g.sc[q.i] || 0))), pay: 0 })).sort((a, b) => b.pts - a.pts);
+  if (played && !stopped) rows.forEach((row, k) => {
+    const q = r.ps[row.i]; if (!q || !q.c || row.pts <= 0) return; const s = xwUser(q.c.user);
+    if (now - (s.fz | 0) < XFS.PAY_GAP) return;
+    let n = (k === 0 ? 12 : 3) + Math.min(g.k === 'coin' ? row.pts : Math.floor(row.pts / 4), 15); if (solo) n = Math.ceil(n / 2);
+    row.pay = xwPay(q.c.user, n); if (row.pay > 0) { s.fz = now; saveSoon(); sendMe(q.c); }
+  });
+  xwEv(r, { k: 'gameend', g: g.k, stopped: stopped ? 1 : 0, rows, win: rows.length && rows[0].pts > 0 ? rows[0].i : -1 });
+  r.dirty = true;
+}
+function xwFunTick(r, now, dt) {
+  if (r.evt && now >= r.evt.until) r.evt = null;
+  const g = r.game; if (!g) return;
+  if (g.k === 'coin') {
+    for (const p of xwHumans(r)) {
+      if (!p.alive) continue;
+      for (let j = g.coins.length - 1; j >= 0; j--) {
+        const cn = g.coins[j]; if (Math.hypot(p.x - cn[1], p.z - cn[2]) >= 1.5 || p.y > 3) continue;
+        g.coins.splice(j, 1); g.sc[p.i] = (g.sc[p.i] | 0) + cn[3]; const nc = xfCoinSpawn(r, g, false); r.dirty = true;
+        xwEv(r, { k: 'coin', i: p.i, id: cn[0], v: cn[3], pts: g.sc[p.i], nc: nc || null });
+      }
+    }
+  } else {
+    const it = r.ps[g.it]; if (!it || !it.c) { const hs = xwHumans(r).filter(q => q.alive); if (hs.length >= 2) { const q = hs[Math.floor(Math.random() * hs.length)]; g.it = q.i; q.fl |= XF.IT; } else return xfGameEnd(r, now, true); }
+    else {
+      g.sc[g.it] = (g.sc[g.it] || 0) + dt;
+      for (const q of xwHumans(r)) {
+        if (q === it || !q.alive || now < (g.imm[q.i] || 0) || now < (g.imm[it.i] || 0)) continue;
+        if (Math.hypot(q.x - it.x, q.z - it.z) < 1.8 && Math.abs(q.y - it.y) < 2) { it.fl &= ~XF.IT; q.fl |= XF.IT; g.imm[it.i] = now + 1800; g.it = q.i; xwEv(r, { k: 'tag', from: it.i, to: q.i }); r.dirty = true; break; }
+      }
+    }
+  }
+  if (now >= g.t1 || (g.k === 'tag' && xwHumans(r).length < 2)) xfGameEnd(r, now, false);
+}
+/* ---------------------------------------------------------------------------------- what the bot does */
+function xfNewBatch(c) { return { by: key(c.user.name), add: [], added: [], del: [], delBy: [], mod: [], modNew: [], fx: null }; }
+function xfCanTouch(r, c, id) { if (xfStaff(r, c)) return true; const by = r.pby.get(id); return by === key(c.user.name) || (by === '' && r.fx.open); }
+function xfCommit(r, B, p, say) {
+  const ch = B.added.length || B.del.length || B.mod.length || B.fx; if (!ch) return false;
+  xwFunBoxes(r); r.undo.push(B); if (r.undo.length > XFS.UNDO) r.undo.shift();
+  const o = { k: 'pr', by: p.i, n: r.props.length };
+  if (B.added.length) o.add = B.added; if (B.del.length) o.del = B.del.map(x => x[0]); if (B.modNew.length) o.mod = B.modNew; if (B.fx) o.fx = xfFxView(r); if (say) o.say = say;
+  xwEv(r, o); r.dirty = true; return true;
+}
+function xfEnv(r, B, o) {   // o: { sky, flo, wx } as numbers (or -2 = leave)
+  const old = { sky: r.fx.sky, flo: r.fx.flo, wx: r.fx.wx }; let ch = false;
+  for (const k of ['sky', 'flo', 'wx']) if (o[k] != null && o[k] !== -2 && o[k] !== r.fx[k]) { r.fx[k] = o[k]; ch = true; }
+  if (ch) B.fx = B.fx || old; return ch;
+}
+function xfPickBudget(r, c, k) { const room = XFS.ALL - r.props.length, mine = (xfStaff(r, c) ? XFS.ALL : XFS.PER) - xfMineCount(r, k); return Math.max(0, Math.min(XFS.CMD, room, mine)); }
+function xfNear(r, x, z, pi) { let best = null, bd = 1e9; for (const pr of r.props) { if (pr[1] !== pi) continue; const d = Math.hypot(pr[2] - x, pr[4] - z); if (d < bd) { bd = d; best = pr; } } return best; }
+/* the main thing: put things in the room */
+function xfPlaceGroup(r, c, p, B, inst, o) {   // inst: [{ pi, col, sc }] · o: { arr, pos, rel, high, cx, cz (a fixed middle) }
+  const fr = xfFrame(p), F = fr.f, R = fr.u, n = inst.length; if (!n) return { placed: 0, skipped: 0 };
+  const names = inst.map(x => XR_PROPS[x.pi][0]), flatAll = names.every(xfFlat);
+  let s = 0, hs = 0; for (const x of inst) { const T = XR_PROPS[x.pi]; s = Math.max(s, Math.max(T[2], T[4]) * x.sc); hs = Math.max(hs, T[3] * x.sc); }
+  s += xfFlat(names[0]) && flatAll ? .6 : 1.1;
+  const nat = names.every(nm => ['tree', 'palm', 'rock', 'bush', 'flower', 'mushroom', 'cactus', 'cloud', 'star', 'heart', 'balloon', 'snowman', 'crystal', 'present'].includes(nm));
+  let arr = o.arr || (o.pos === 'ringme' ? 'circle' : n === 1 ? '' : nat ? 'scatter' : n <= 5 ? 'line' : 'grid');
+  let offs = n === 1 && !o.arr ? [[0, 0, 0]] : xfLayout(arr || 'line', n, s, hs, Math.random);
+  if (o.pos === 'ringme' && arr === 'circle') { const Rr = Math.max(4.5, n < 2 ? 0 : s / (2 * Math.sin(Math.PI / n))); offs = offs.map((q, i) => { const a = i / n * 6.283; return [Math.sin(a) * Rr, Math.cos(a) * Rr, 0]; }); }
+  let mu = 0, mf = 0; for (const q of offs) { mu = Math.max(mu, Math.abs(q[0])); mf = Math.max(mf, Math.abs(q[1])); }
+  let halfMax = 0; for (const x of inst) { const T = XR_PROPS[x.pi]; halfMax = Math.max(halfMax, Math.max(T[2], T[4]) * x.sc / 2); }
+  const ext = mf + halfMax + .8, extU = mu + halfMax + .8;
+  let ax = p.x, az = p.z, rel = o.rel, how = '', note = '';
+  const T0 = XR_PROPS[inst[0].pi];
+  if (rel) {
+    const tg = xfNear(r, p.x, p.z, rel.pi);
+    if (!tg) { note = 'I could not find a ' + XR_PROPS[rel.pi][0] + ' to put it next to, so I used the place in front of you.'; rel = null; }
+    else {
+      const tT = XR_PROPS[tg[1]], tr = Math.max(tT[2], tT[4]) * (tg[7] || 1) / 2; let dx = p.x - tg[2], dz = p.z - tg[4]; const dd = Math.hypot(dx, dz) || 1; dx /= dd; dz /= dd;
+      if (rel.how === 'on') { ax = tg[2]; az = tg[4]; o.baseY = xfTop(tg); }
+      else if (rel.how === 'around') { ax = tg[2]; az = tg[4]; if (!o.arr) { arr = 'circle'; const Rr = Math.max(tr + s * .9, (n < 2 ? 0 : s / (2 * Math.sin(Math.PI / n))) + tr * .4); offs = xfLayout('circle', n, s, hs, Math.random).map((q, i) => { const a = i / n * 6.283; return [Math.sin(a) * Rr, Math.cos(a) * Rr, 0]; }); } }
+      else if (rel.how === 'behind') { ax = tg[2] - dx * (tr + ext); az = tg[4] - dz * (tr + ext); }
+      else { const sdx = Math.abs(dx) > Math.abs(dz) ? Math.sign(dx) : 0, sdz = Math.abs(dx) > Math.abs(dz) ? 0 : Math.sign(dz); ax = tg[2] + sdx * (tr + extU + .3); az = tg[4] + sdz * (tr + ext + .3); }
+    }
+  }
+  if (!rel) {
+    switch (o.pos) {
+      case 'back': ax = p.x - F[0] * (1.6 + ext); az = p.z - F[1] * (1.6 + ext); break;
+      case 'left': ax = p.x - R[0] * (1.6 + extU); az = p.z - R[1] * (1.6 + extU); break;
+      case 'right': ax = p.x + R[0] * (1.6 + extU); az = p.z + R[1] * (1.6 + extU); break;
+      case 'near': ax = p.x + R[0] * (1.8 + extU * .7) + F[0] * 1; az = p.z + R[1] * (1.8 + extU * .7) + F[1] * 1; break;
+      case 'far': ax = p.x + F[0] * (11 + ext); az = p.z + F[1] * (11 + ext); break;
+      case 'mid': ax = 0; az = 0; break;
+      case 'ringme': ax = p.x; az = p.z; break;
+      default: ax = p.x + F[0] * (1.6 + ext); az = p.z + F[1] * (1.6 + ext);
+    }
+  }
+  const hw = r.map.hw, hd = r.map.hd;   // keep the middle of the group on the floor (a group that is too big for the floor goes in the middle)
+  { const lx = Math.max(0, hw - (mu + halfMax + .6)), lz = Math.max(0, hd - (mf + halfMax + .6)); ax = Math.max(-lx, Math.min(lx, ax)); az = Math.max(-lz, Math.min(lz, az)); }
+  const lq0 = (names[0] === 'ramp' || names[0] === 'stairs' || names[0] === 'slide') ? 0 : 2;
+  const plan = inst.map((x, i) => {
+    const q = offs[i] || [0, 0, 0], T = XR_PROPS[x.pi], name = T[0];
+    let lq = lq0; if (arr === 'circle' || o.pos === 'ringme' || (rel && rel.how === 'around')) lq = xfFaceC(q[0], q[1]);
+    const wq = (fr.q + lq) % 4, fp = xfFoot(x.pi, x.sc, wq), flat = xfFlat(name) || o.high || q[2] > 0 || o.baseY != null;
+    let y = (o.baseY || 0) + q[2]; if (XF_LIFT[name] != null) y += XF_LIFT[name]; if (o.high) y += XF_LIFT[name] != null ? 4 : 7;
+    const air = flat && (o.high || o.baseY != null || q[2] > 0);   // it sits on something or floats: it needs no room on the floor of its own
+    return { x, wq, fp, flat, y, air, dx: R[0] * q[0] + F[0] * q[1], dz: R[1] * q[0] + F[1] * q[1] };
+  });
+  let placed = 0, skipped = 0;
+  const put = (e, wx, wz) => { xfAddTo(r, B, e.x.pi, wx, e.y, wz, e.wq, e.x.col, e.x.sc); placed++; };
+  if (o.pos === 'corner' || o.pos === 'edge') {   // spread round the walls: every thing looks for its own place
+    plan.forEach((e, i) => {
+      const T = XR_PROPS[e.x.pi]; let wx, wz;
+      if (o.pos === 'corner') { const cs = [[1, 1], [-1, 1], [1, -1], [-1, -1]][i % 4], fw = T[2] * e.x.sc / 2 + 1.5; wx = cs[0] * (hw - fw - .5); wz = cs[1] * (hd - fw - .5); }
+      else { const per = 2 * (hw + hd) - 8 * 3, t = (i + .5) / n * per; const wA = 2 * (hw - 3), hB = 2 * (hd - 3); if (t < wA) { wx = -hw + 3 + t; wz = -hd + 3; } else if (t < wA + hB) { wx = hw - 3; wz = -hd + 3 + (t - wA); } else if (t < 2 * wA + hB) { wx = hw - 3 - (t - wA - hB); wz = hd - 3; } else { wx = -hw + 3; wz = hd - 3 - (t - 2 * wA - hB); } }
+      const spot = e.air ? [wx, wz] : xfFind(r, wx, wz, e.fp[0], e.fp[1], e.flat);
+      if (!spot || !xfInside(r.map, spot[0], spot[1], e.fp[0], e.fp[1])) { skipped++; return; }
+      put(e, spot[0], spot[1]);
+    });
+    return { placed, skipped, note };
+  }
+  const fits = (ox, oz) => { for (const e of plan) { const x = ax + ox + e.dx, z = az + oz + e.dz; if (e.air ? !xfInside(r.map, x, z, e.fp[0], e.fp[1]) : !xfFree(r, x, z, e.fp[0], e.fp[1], e.flat)) return false; } return true; };
+  let best = null;
+  if (fits(0, 0)) best = [0, 0];
+  else { const maxR = rel ? 8 : 30; for (let rad = 1.5; rad <= maxR && !best; rad += 1.5) for (let k = 0, K = Math.ceil(rad * 3); k < K; k++) { const a = k / K * 6.283 + rad, ox = Math.cos(a) * rad, oz = Math.sin(a) * rad; if (fits(ox, oz)) { best = [ox, oz]; break; } } }
+  if (best) { for (const e of plan) put(e, ax + best[0] + e.dx, az + best[1] + e.dz); return { placed, skipped, note }; }
+  if (rel) return { placed: 0, skipped: n, note: '', noRel: XR_PROPS[rel.pi][0] };   // "next to the pool" must really be next to the pool
+  // no place where the whole group fits: put as many as possible, each at the nearest free spot
+  for (const e of plan) {
+    const wx = ax + e.dx, wz = az + e.dz, spot = e.air ? [wx, wz] : xfFind(r, wx, wz, e.fp[0], e.fp[1], e.flat);
+    if (!spot || !xfInside(r.map, spot[0], spot[1], e.fp[0], e.fp[1])) { skipped++; continue; }
+    put(e, spot[0], spot[1]);
+  }
+  return { placed, skipped, note: note || (skipped ? 'It was too crowded to keep the shape, so some things went in separate places.' : '') };
+}
+function xfAddTo(r, B, pi, x, y, z, q, col, sc) { const pr = [0, pi, xwR2(x), xwR2(y), xwR2(z), q & 3, col, xwR2(Math.max(.3, Math.min(4, sc)))]; xwFunAdd(r, pr, B.by); B.add.push(pr[0]); B.added.push(pr); return pr; }
+function xfRunScene(r, c, p, B, si, budget) {
+  const name = FB_SCENES[si], fn = XF_SCENE[name]; if (!fn) return { placed: 0, skipped: 0, name };
+  const K = xfKit(Math.random); fn(K); let fr = xfFrame(p);
+  if (K.along) fr = r.map.hw >= r.map.hd ? { q: 1, f: XF_Q[1], u: XF_R[1] } : { q: 0, f: XF_Q[0], u: XF_R[0] };   // long scenes run along the longer side of the floor
+  const hw = r.map.hw, hd = r.map.hd, lim = Math.min(K.R, Math.min(hw, hd) - 2);
+  let ax = K.along ? 0 : p.x + fr.f[0] * (K.R * .6 + 3), az = K.along ? 0 : p.z + fr.f[1] * (K.R * .6 + 3);
+  if (!K.along) { ax = Math.max(-hw + lim, Math.min(hw - lim, ax)); az = Math.max(-hd + lim, Math.min(hd - lim, az)); }
+  const items = [];
+  for (const it of K.L) { const pi = xfPI(it.n); if (pi < 0) continue; const T = XR_PROPS[pi], wq = (fr.q + it.lq) % 4; items.push({ it, pi, T, wq, fp: xfFoot(pi, it.sc, wq), flat: xfFlat(T[0]) || it.dy > 0, air: it.dy > 0, dx: fr.u[0] * it.u + fr.f[0] * it.f, dz: fr.u[1] * it.u + fr.f[1] * it.f }); }
+  const jam = (ox, oz, stop) => { let bad = 0; for (const e of items) { const x = ax + ox + e.dx, z = az + oz + e.dz; if (e.air ? !xfInside(r.map, x, z, e.fp[0], e.fp[1]) : !xfFree(r, x, z, e.fp[0], e.fp[1], e.flat)) { bad++; if (bad > stop) return bad; } } return bad; };
+  let bo = [0, 0], bb = jam(0, 0, 1e9);   // the place with the fewest things in the way (a few blocked things are fine)
+  const okBad = Math.floor(items.length * .1);
+  for (let rad = 2; rad <= 26 && bb > okBad; rad += 2) for (let k = 0, KK = Math.ceil(rad * 2.5); k < KK && bb > okBad; k++) { const a = k / KK * 6.283 + rad, ox = Math.cos(a) * rad, oz = Math.sin(a) * rad, v = jam(ox, oz, bb - 1); if (v < bb) { bb = v; bo = [ox, oz]; } }
+  let placed = 0, skipped = 0, did = 0;
+  for (const e of items) {
+    if (placed >= budget) { skipped++; continue; }
+    const wx = ax + bo[0] + e.dx, wz = az + bo[1] + e.dz; let spot = null;
+    if (e.air) spot = xfInside(r.map, wx, wz, e.fp[0], e.fp[1]) ? [wx, wz] : null;
+    else if (xfFree(r, wx, wz, e.fp[0], e.fp[1], e.flat)) spot = [wx, wz];
+    else spot = xfFind(r, wx, wz, e.fp[0], e.fp[1], e.flat), spot = spot && Math.hypot(spot[0] - wx, spot[1] - wz) <= 3.2 ? spot : null;   // only a small nudge: the shape must stay
+    if (!spot || !xfInside(r.map, spot[0], spot[1], e.fp[0], e.fp[1])) { skipped++; continue; }
+    xfAddTo(r, B, e.pi, spot[0], e.it.dy + (XF_LIFT[e.T[0]] != null ? XF_LIFT[e.T[0]] : 0), spot[1], e.wq, e.it.col, e.it.sc); placed++;
+  }
+  const fx = K.fx || {}; if (fx.sky || fx.flo || fx.wx) did = xfEnv(r, B, { sky: fx.sky ? xfSky(fx.sky) : -2, flo: fx.flo ? xfFlo(fx.flo) : -2, wx: fx.wx ? xfWx(fx.wx) : -2 }) ? 1 : 0;
+  return { placed, skipped, name, fx: did, total: items.length };
+}
+function xfNameList(B, r) {   // "3 red houses, 2 palm trees"
+  const cnt = new Map(); for (const pr of B.added) { const k = pr[1] + ':' + pr[6]; cnt.set(k, (cnt.get(k) || 0) + 1); }
+  const parts = []; for (const [k, n] of cnt) { const [pi, ci] = k.split(':').map(Number), nm = XR_PROPS[pi][0], cn = ci === XF_NAT ? '' : XR_COLS[ci][0] + ' '; parts.push(n + ' ' + cn + xfPlural(nm, n)); }
+  return parts.length > 4 ? parts.slice(0, 4).join(', ') + ' and more' : parts.join(', ');
+}
+const xfDist = (a, b) => { const m = [], la = a.length, lb = b.length; for (let i = 0; i <= la; i++) { m[i] = [i]; } for (let j = 1; j <= lb; j++) m[0][j] = j; for (let i = 1; i <= la; i++) for (let j = 1; j <= lb; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return m[la][lb]; };
+function xfDidYouMean(w) { if (w.length < 3) return ''; let best = '', bd = 3; for (const k of Object.keys(FB.W)) { if (Math.abs(k.length - w.length) > 2) continue; const d = xfDist(w, k); if (d < bd) { bd = d; best = k; } } return best; }
+function xfHelp() {
+  const things = XR_PROPS.map(p => p[0]).join(', '), cols = XR_COLS.map(c => c[0]).join(', ');
+  return [
+    `🤖 I am the Builder Bot: a helper built into this game (not an online AI). I read plain English and use what I know: ${XR_PROPS.length} things to build, ${XR_COLS.length} colours, ${FB_SCENES.length} ready-made scenes, ${XF_SKIES.length} skies, ${XF_FLOORS.length} floors and ${XF_WEATHER.length - 1} kinds of weather. I cannot invent new kinds of things, and I will tell you when I do not know a word.`,
+    `🧱 Things: ${things}.`, `🎨 Colours: ${cols}.`,
+    `🏘️ Scenes: ${FB_SCENES.map(s => s.replace('obstaclecourse', 'obstacle course').replace('spacebase', 'space base').replace('dancefloor', 'dance floor')).join(', ')}.`,
+    `🌤️ Skies: ${XF_SKIES.map(s => s[0]).join(', ')} · Floors: ${XF_FLOORS.map(s => s[0]).join(', ')} · Weather: ${XF_WEATHER.slice(1).map(s => s[0]).join(', ')}.`,
+    `💬 Try: "3 red houses in a circle" · "a huge castle next to the pool" · "ten rainbow balloons in the sky" · "a pyramid of crates" · "build a village" · "make a maze" · "paint the trees pink" · "make the houses bigger" · "remove the rocks" · "make it night" · "floor lava" · "it should rain" · "start coin grab" · "play tag" · "party" · "undo".`,
+    `📏 Limits: up to ${XFS.CMD} things per request, ${XFS.PER} of your own and ${XFS.ALL} in the room. UNDO takes back your last request.`
+  ];
+}
+/* a whole request */
+function xfRun(r, c, p, text) {
+  const k = key(c.user.name), P = fbParse(text), now = Date.now();
+  if (P.intent === 'empty') return { ok: 0, text: 'Tell me what to build! For example: "3 red houses in a circle". Say HELP for everything I know.' };
+  if (P.intent === 'help') return { ok: 1, text: 'Here is what I know:', lines: xfHelp() };
+  if (P.intent === 'party') {
+    if (now - r.partyAt < XFS.PARTY_GAP) return { ok: 0, text: 'The last party is still going! 🎉' };
+    r.partyAt = now; r.evt = { k: 'party', until: now + 12000 }; xwEv(r, { k: 'party', by: p.i, dur: 12 }); return { ok: 1, text: '🎉 Party time!' };
+  }
+  if (P.intent === 'game') {
+    if (/\b(stop|end|cancel)\b/.test(P.s)) { if (!r.game) return { ok: 0, text: 'No game is running.' }; xfGameEnd(r, now, true); return { ok: 1, text: 'Game stopped.' }; }
+    const kind = /\btag\b/.test(P.s) ? 'tag' : /\b(coin|coins|grab)\b/.test(P.s) ? 'coin' : '';
+    if (!kind) return { ok: 0, text: 'I know two games: "start coin grab" and "play tag".' };
+    const why = xfGameStart(r, kind, p, now); return why ? { ok: 0, text: why } : { ok: 1, text: kind === 'coin' ? '🪙 Coin Grab! Collect as many coins as you can in 60 seconds.' : '🏃 Tag! The tagger is marked with a red gem. 60 seconds — do not be the tagger when time runs out.' };
+  }
+  const mayBuild = r.fx.open || xfStaff(r, c);
+  const B = xfNewBatch(c);
+  if (P.intent === 'undo') {
+    let idx = -1; for (let i = r.undo.length - 1; i >= 0; i--) if (r.undo[i].by === k) { idx = i; break; }
+    if (idx < 0) return { ok: 0, text: 'There is nothing of yours to undo.' };
+    const O = r.undo.splice(idx, 1)[0], U = xfNewBatch(c);
+    for (const id of O.add) { const pr = xwFunDel(r, id); if (pr) { U.del.push(pr); U.delBy.push(O.by); } }
+    O.del.forEach((pr, i) => { if (r.props.length < XFS.ALL) { const q = pr.slice(); r.props.push(q); r.pm.set(q[0], q); r.pby.set(q[0], O.delBy[i] || ''); U.added.push(q); U.add.push(q[0]); } });
+    for (const m of O.mod) { const cur = r.pm.get(m[0]); if (cur) { U.mod.push(cur.slice()); for (let i = 0; i < m.length; i++) cur[i] = m[i]; U.modNew.push(cur.slice()); } }
+    if (O.fx) { U.fx = { sky: r.fx.sky, flo: r.fx.flo, wx: r.fx.wx }; Object.assign(r.fx, O.fx); }
+    xfCommitNoUndo(r, U, p, p.name + ' took back a build'); return { ok: 1, text: '↩️ Done — I took back your last request.' };
+  }
+  if (!mayBuild && P.intent !== 'clear') return { ok: 0, text: '🔒 The host has switched building off in this room. Ask them to turn on "Everyone can build".' };
+  if (P.intent === 'clear') {
+    const all = !P.mine && /\b(everything|all|whole|entire|reset|start over|room|place)\b/.test(P.s) || /\b(reset|start over)\b/.test(P.s);
+    if (all && !P.mine) {
+      if (!xfStaff(r, c)) return { ok: 0, text: 'Only the host (or an admin) can clear the whole room. You can say "clear mine" to remove just your own things.' };
+      for (const pr of r.props.slice()) { B.del.push(pr); B.delBy.push(r.pby.get(pr[0])); xwFunDel(r, pr[0]); }
+      if (/\b(reset|start over)\b/.test(P.s)) { for (const d of xfDecor(r.n)) { const q = xwFunAdd(r, [0, d.p, d.x, d.y, d.z, xfQ(d.ry), d.col, d.sc], ''); B.add.push(q[0]); B.added.push(q); } xfEnv(r, B, { sky: -1, flo: -1, wx: 0 }); }
+      if (!xfCommit(r, B, p, p.name + (/\b(reset|start over)\b/.test(P.s) ? ' reset the room' : ' cleared the room'))) return { ok: 0, text: 'The room is already empty.' };
+      return { ok: 1, text: /\b(reset|start over)\b/.test(P.s) ? '🧹 The room is back to how it started.' : '🧹 The whole room is clear.' };
+    }
+    for (const pr of r.props.slice()) if (r.pby.get(pr[0]) === k) { B.del.push(pr); B.delBy.push(k); xwFunDel(r, pr[0]); }
+    if (!xfCommit(r, B, p, p.name + ' cleared their things')) return { ok: 0, text: 'You have not built anything yet.' };
+    return { ok: 1, text: '🧹 I removed everything you built.' };
+  }
+  if (P.intent === 'del' || P.intent === 'paint' || P.intent === 'size') return xfEdit(r, c, p, B, P);
+  // ----- build
+  const budget0 = xfPickBudget(r, c, k); let budget = budget0, placed = 0, skipped = 0, noRel = '', big = false; const notes = [], unk = [], scenes = []; let envDone = [], tried = 0;
+  if (budget0 <= 0) return { ok: 0, text: r.props.length >= XFS.ALL ? `The room is full (${XFS.ALL} things). Remove some things first, or ask the host to clear it.` : `You already have ${XFS.PER} things in this room. Remove some first ("clear mine").` };
+  for (const cl of P.clauses) {
+    const names = [];
+    if (cl.theme >= 0) { const T = FB_THEMES[cl.theme]; if (xfEnv(r, B, { sky: xfSky(T[2]), flo: xfFlo(T[3]), wx: T[4] ? xfWx(T[4]) : 0 })) envDone.push(T[0]); tried++; }
+    if (cl.sky >= 0 || cl.flo >= 0 || cl.wx >= 0) { if (xfEnv(r, B, { sky: cl.sky >= 0 ? cl.sky : -2, flo: cl.flo >= 0 ? cl.flo : -2, wx: cl.wx >= 0 ? cl.wx : -2 })) envDone.push([cl.sky >= 0 ? XF_SKIES[cl.sky][0] + ' sky' : '', cl.flo >= 0 ? XF_FLOORS[cl.flo][0] + ' floor' : '', cl.wx >= 0 ? XF_WEATHER[cl.wx][0] : ''].filter(Boolean).join(' + ')); tried++; }
+    let sc = cl.scene; if (sc < 0 && !cl.items.length && cl.arr === 'pyramid') sc = FB_SCENES.indexOf('pyramid');
+    if (sc >= 0) { const res = xfRunScene(r, c, p, B, sc, budget); placed += res.placed; skipped += res.skipped; budget -= res.placed; scenes.push(res.name); tried++; if (res.fx) envDone.push('the sky and floor match'); continue; }
+    if (!cl.items.length) { for (const w of cl.unknown) if (!unk.includes(w) && !['floor', 'sky', 'weather'].includes(w)) unk.push(w); continue; }
+    tried++;
+    const inst = [];
+    const total = cl.items.reduce((a, it) => a + it.n, 0);
+    for (const it of cl.items) {
+      let n = it.n; if (cl.arr && total === 1) n = XF_DEFN[cl.arr] || 8;
+      n = Math.max(1, Math.min(n, 200));
+      for (let j = 0; j < n; j++) inst.push({ pi: it.pi, col: it.cols.length ? it.cols[j % it.cols.length] : XF_NAT, sc: Math.max(.3, Math.min(4, it.sc || cl.sc || 1)) });
+    }
+    if (inst.length > budget) { notes.push(`I can only place ${budget0} things per request, so I stopped at ${budget0}.`); inst.length = Math.max(0, budget); }
+    if (!inst.length) { skipped += total; continue; }
+    const po = { arr: cl.arr, pos: cl.pos, rel: cl.rel, high: cl.high };
+    let res = xfPlaceGroup(r, c, p, B, inst, po);
+    if (!res.placed && res.skipped && !res.noRel && !inst.some(x => x.sc > 1.2)) {   // nothing fits at this size (a maze, a crowded room): try again a bit smaller, and say so (never when the person asked for something big)
+      for (const f of [.7, .5, .35]) {
+        if (!inst.some(x => x.sc * f >= .3)) break;
+        const rs = xfPlaceGroup(r, c, p, B, inst.map(x => Object.assign({}, x, { sc: Math.max(.3, x.sc * f) })), po);
+        if (rs.placed) { res = rs; res.note = 'It did not fit at full size, so I made it smaller.'; break; }
+      }
+    }
+    placed += res.placed; skipped += res.skipped; budget -= res.placed; if (res.note) notes.push(res.note); if (res.noRel) noRel = res.noRel; if (inst.some(x => x.sc >= 1.8)) big = true;
+  }
+  if (!placed && !envDone.length && !B.fx) {
+    if (unk.length) { const dm = xfDidYouMean(unk[0]); return { ok: 0, text: `I do not know "${unk[0]}" yet.${dm ? ` Did you mean "${dm}"?` : ''} I know ${XR_PROPS.length} things — for example: ${['house', 'tree', 'castle', 'ramp', 'pool', 'dragon', 'trampoline'].join(', ')}. Say HELP for everything.` }; }
+    if (skipped) return { ok: 0, text: noRel ? `There is no free space next to the ${noRel}. Try "far away" or "in the middle", or make some room first.` : big ? 'That is too big for the free space here. Try a smaller size, a different place ("far away", "in the middle") or make some room first.' : 'There is no free space there. Try somewhere else ("on my left", "far away", "in the middle") or make some room first.' };
+    return { ok: 0, text: 'I did not understand that. Try: "3 red houses in a circle", "a village", "make it night". Say HELP for everything I know.' };
+  }
+  const bits = [], sayBits = []; if (B.added.length) { const nm = scenes.length ? (scenes.map(s => 'a ' + s.replace('obstaclecourse', 'obstacle course').replace('spacebase', 'space base').replace('dancefloor', 'dance floor')).join(' and ') + ` (${B.added.length} things)`) : xfNameList(B, r); bits.push('Built ' + nm); sayBits.push('built ' + nm); } if (envDone.length) { bits.push('Changed to ' + envDone.join(', ')); sayBits.push('changed the room to ' + envDone.join(', ')); }
+  let say = (p.name || 'Somebody') + ' ' + (sayBits.join(' and ') || 'built something');
+  xfCommit(r, B, p, say);
+  let reply = '✅ ' + bits.join(' · ') + '.'; if (skipped) reply += ` (${skipped} did not fit there.)`; if (unk.length && B.added.length) reply += ` (I did not know: ${unk.slice(0, 3).join(', ')}.)`; if (notes.length) reply += ' ' + notes[0];
+  if (r.props.length >= XFS.ALL - 20) reply += ` The room is almost full (${r.props.length}/${XFS.ALL}).`;
+  return { ok: 1, text: reply };
+}
+function xfCommitNoUndo(r, U, p, say) {
+  xwFunBoxes(r); const o = { k: 'pr', by: p.i, n: r.props.length };
+  if (U.added.length) o.add = U.added; if (U.del.length) o.del = U.del.map(x => x[0]); if (U.modNew.length) o.mod = U.modNew; if (U.fx) o.fx = xfFxView(r); if (say) o.say = say; xwEv(r, o); r.dirty = true;
+}
+/* remove · paint · make bigger or smaller */
+function xfEdit(r, c, p, B, P) {
+  const k = key(c.user.name), kinds = []; let cols = [], fac = 0;
+  for (const cl of P.clauses) { for (const it of cl.items) kinds.push(it); for (const x of cl.cols) cols.push(x); }
+  for (const w of P.s.split(' ')) { if (/^(bigger|larger|enlarge|grow|taller)$/.test(w)) fac = 1.4; else if (/^(smaller|shrink)$/.test(w)) fac = .7; else if (/^(huge|giant|enormous|massive)$/.test(w) && !fac) fac = 2; else if (/^(tiny|mini|miniature)$/.test(w) && !fac) fac = .5; }
+  const wantKinds = new Set(kinds.map(x => x.pi));
+  // "make the sky pink" · "make the floor red"
+  if (P.intent === 'paint' && !wantKinds.size && cols.length && /\b(sky|floor|ground)\b/.test(P.s)) {
+    const nm = XR_COLS[cols[0]][0], SK = { red: 'sunset', orange: 'sunset', yellow: 'day', green: 'tropical', blue: 'day', purple: 'dawn', pink: 'candy', white: 'snow', black: 'night', gold: 'sunset', silver: 'storm', brown: 'storm', cyan: 'day', teal: 'tropical', rainbow: 'candy', neon: 'night' };
+    const FL = { red: 'lava', orange: 'sand', yellow: 'sand', green: 'grass', blue: 'water', purple: 'neon', pink: 'candy', white: 'snow', black: 'stone', gold: 'gold', silver: 'metal', brown: 'wood', cyan: 'ice', teal: 'water', rainbow: 'candy', neon: 'neon' };
+    const sky = /\bsky\b/.test(P.s), nme = sky ? SK[nm] : FL[nm]; if (!nme) return { ok: 0, text: 'I cannot make it that colour.' };
+    xfEnv(r, B, sky ? { sky: xfSky(nme), flo: -2, wx: -2 } : { sky: -2, flo: xfFlo(nme), wx: -2 });
+    xfCommit(r, B, p, p.name + ' changed the ' + (sky ? 'sky' : 'floor')); return { ok: 1, text: `🎨 The ${sky ? 'sky' : 'floor'} is now ${nme}.` };
+  }
+  if (P.intent === 'paint' && !wantKinds.size && cols.length === 1 && XR_COLS[cols[0]][0] === 'neon') { xfEnv(r, B, { sky: xfSky('night'), flo: xfFlo('neon'), wx: -2 }); xfCommit(r, B, p, p.name + ' made it neon'); return { ok: 1, text: '🌃 Neon night!' }; }
+  const pool = r.props.filter(pr => xfCanTouch(r, c, pr[0]) && (!wantKinds.size || wantKinds.has(pr[1])) && (P.mine ? r.pby.get(pr[0]) === k : true));
+  if (P.intent === 'paint' && !cols.length) return { ok: 0, text: 'Which colour? For example: "paint the houses blue". I know: ' + XR_COLS.map(x => x[0]).join(', ') + '.' };
+  if (P.intent === 'size' && !fac) fac = 1.4;
+  if (!pool.length) return { ok: 0, text: wantKinds.size ? 'I could not find any of those that you may change. (You can change your own things; the host can change everything.)' : 'There is nothing there that you may change.' };
+  let targets = pool;
+  if (P.intent === 'del') {
+    const want = kinds.length && kinds[0].n > 1 ? kinds[0].n : (P.all || !kinds.length || kinds.some(x => x.pl) ? 9999 : 1);
+    const colf = kinds.length && kinds[0].cols.length ? new Set(kinds[0].cols) : null;
+    targets = pool.filter(pr => !colf || colf.has(pr[6])).sort((a, b) => Math.hypot(a[2] - p.x, a[4] - p.z) - Math.hypot(b[2] - p.x, b[4] - p.z)).slice(0, want);
+    if (!kinds.length && !P.all && !P.mine) return { ok: 0, text: 'What should I remove? For example: "remove the trees" or "remove the nearest house".' };
+  } else if (!P.all && kinds.length && !kinds.some(x => x.pl) && kinds[0].n <= 1) targets = pool.sort((a, b) => Math.hypot(a[2] - p.x, a[4] - p.z) - Math.hypot(b[2] - p.x, b[4] - p.z)).slice(0, 1);
+  else if (!P.all && kinds.length && kinds[0].n > 1) targets = pool.sort((a, b) => Math.hypot(a[2] - p.x, a[4] - p.z) - Math.hypot(b[2] - p.x, b[4] - p.z)).slice(0, kinds[0].n);
+  targets = targets.slice(0, 300); if (!targets.length) return { ok: 0, text: 'I could not find any of those.' };
+  let n = 0;
+  for (const pr of targets) {
+    if (P.intent === 'del') { B.del.push(pr); B.delBy.push(r.pby.get(pr[0])); xwFunDel(r, pr[0]); n++; }
+    else if (P.intent === 'paint') { B.mod.push(pr.slice()); pr[6] = cols[n % cols.length]; B.modNew.push(pr.slice()); n++; }
+    else { B.mod.push(pr.slice()); pr[7] = xwR2(Math.max(.3, Math.min(4, (pr[7] || 1) * fac))); B.modNew.push(pr.slice()); n++; }
+  }
+  const nm = kinds.length ? xfPlural(XR_PROPS[kinds[0].pi][0], n) : 'things', verb = P.intent === 'del' ? 'removed' : P.intent === 'paint' ? 'painted' : (fac > 1 ? 'made bigger' : 'made smaller');
+  xfCommit(r, B, p, `${p.name} ${verb} ${n} ${nm}`);
+  return { ok: 1, text: P.intent === 'del' ? `🗑️ Removed ${n} ${nm}.` : P.intent === 'paint' ? `🎨 Painted ${n} ${nm} ${XR_COLS[cols[0]][0]}.` : `📏 ${fac > 1 ? 'Made bigger' : 'Made smaller'}: ${n} ${nm}.` };
+}
+/* ---------------------------------------------------------------------------------- the messages people send */
+H.xwbuild = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  const now = Date.now(); if (now - (p.fbAt || 0) < XFS.GAP) return c.send({ t: 'xwev', k: 'bot', ok: 0, text: 'One moment — I am still busy with your last request. 🤖' }); p.fbAt = now;
+  if (DB.mutes.includes(key(c.user.name))) return toast(c, 'You are muted.');
+  let res; try { res = xfRun(r, c, p, String(m.m == null ? '' : m.m)); } catch (e) { console.error('builder bot', e); res = { ok: 0, text: 'Oops, something went wrong in my head. Try again in a different way.' }; }
+  c.send({ t: 'xwev', k: 'bot', ok: res.ok ? 1 : 0, text: res.text, lines: res.lines || undefined, n: r.props.length, mine: xfMineCount(r, key(c.user.name)) });
+};
+H.xwfset = (c, m) => {   // the host: "everyone can build" on or off · the name of the room
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs' || !xfStaff(r, c)) return;
+  if (m.k === 'open') { r.fx.open = m.v ? true : false; xwEv(r, { k: 'fx', fx: xfFxView(r), note: r.fx.open ? 'Everybody can build again.' : 'Building is switched off: only the host can build now.' }); }
+  else if (m.k === 'title') { r.title = String(m.v || '').replace(/[<>&"\\\u0000-\u001f]/g, '').slice(0, 24); xwRoomAll(r); }
+};
+H.xwemote = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
+  const e = m.e | 0, now = Date.now(); if (e < 0 || e >= XF_EMOTES.length || now - (p.emAt || 0) < 500) return; p.emAt = now; xwEv(r, { k: 'emote', i: p.i, e });
+};
+H.xwfgame = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const p = r.ps[a.i]; if (!p || p.c !== c) return; const now = Date.now();
+  if (m.g === 'stop') { if (r.game) xfGameEnd(r, now, true); return; }
+  const why = xfGameStart(r, m.g === 'tag' ? 'tag' : 'coin', p, now); if (why) c.send({ t: 'xwev', k: 'bot', ok: 0, text: why });
+};
+/* saved builds: three places per account; only the host of a room can save or load it */
+H.xwfsave = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; if (!xfStaff(r, c)) return toast(c, 'Only the host can save this room.', 'bad');
+  const i = m.s | 0; if (i < 0 || i >= XFS.MAXSAVE) return; const s = xwUser(c.user); if (!Array.isArray(s.fs)) s.fs = [];
+  const nm = String(m.n || '').replace(/[<>&"\\\u0000-\u001f]/g, '').trim().slice(0, 20) || (XF_SPACES[r.n % XF_SPACES.length].n + ' ' + (i + 1));
+  s.fs[i] = { n: nm, t: Date.now(), sp: r.n, sk: r.fx.sky, fl: r.fx.flo, wx: r.fx.wx, pr: r.props.map(q => q.slice(1)) }; for (let j = 0; j < XFS.MAXSAVE; j++) if (!s.fs[j]) s.fs[j] = null;
+  saveSoon(); c.send({ t: 'xwev', k: 'saves', saves: xfSaves(c), note: `💾 Saved "${nm}" (${r.props.length} things).` });
+};
+H.xwfload = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; if (!xfStaff(r, c)) return toast(c, 'Only the host can load a saved room.', 'bad');
+  const i = m.s | 0, s = xwUser(c.user), v = Array.isArray(s.fs) ? s.fs[i] : null; if (!v || !Array.isArray(v.pr)) return toast(c, 'That place is empty.', 'bad');
+  if (r.game) xfGameEnd(r, Date.now(), true);
+  r.props = []; r.pm = new Map(); r.pby = new Map(); r.undo = [];
+  for (const q of v.pr.slice(0, XFS.ALL)) {
+    if (!Array.isArray(q) || q.length < 7) continue; const pi = q[0] | 0; if (pi < 0 || pi >= XR_PROPS.length) continue;
+    xwFunAdd(r, [0, pi, xwNum(q[1], -80, 80), xwNum(q[2], 0, 40), xwNum(q[3], -80, 80), (q[4] | 0) & 3, Math.max(0, Math.min(XR_COLS.length - 1, q[5] | 0)), xwNum(q[6], .3, 4, 1)], key(c.user.name));
+  }
+  r.fx.sky = (v.sk | 0) >= -1 && (v.sk | 0) < XF_SKIES.length ? v.sk | 0 : -1; r.fx.flo = (v.fl | 0) >= -1 && (v.fl | 0) < XF_FLOORS.length ? v.fl | 0 : -1; r.fx.wx = (v.wx | 0) >= 0 && (v.wx | 0) < XF_WEATHER.length ? v.wx | 0 : 0;
+  xwFunBoxes(r); xwEv(r, { k: 'props', pr: r.props, fx: xfFxView(r), n: r.props.length, say: `${c.user.name} loaded "${String(v.n || '').slice(0, 20)}"` }); r.dirty = true;
+};
+H.xwfdel = (c, m) => {
+  const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const i = m.s | 0, s = xwUser(c.user); if (!Array.isArray(s.fs) || i < 0 || i >= XFS.MAXSAVE) return;
+  s.fs[i] = null; saveSoon(); c.send({ t: 'xwev', k: 'saves', saves: xfSaves(c), note: 'Deleted.' });
+};
 /*XW:END*/
 
 function reqIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim(); }
@@ -11771,7 +14345,7 @@ function apiRoute(req, res, urlPath) { // true when the request was answered her
   if (req.method !== 'POST') { sendJson(res, 405, { ok: false, text: 'POST only.' }); return true; }
   if (!sameOrigin(req)) { sendJson(res, 403, { ok: false, text: 'Not allowed from another website.' }); return true; }
   const ip = reqIp(req);
-  if (urlPath === '/api/restore-account') { readJson(req, res, 4e6, o => sendJson(res, 200, restoreAccount(o.name, o.pass, o.pp, ip))); return true; }
+  if (urlPath === '/api/restore-account') { readJson(req, res, 4e6, o => sendJson(res, 200, restoreAccount(o.name, o.pass, o.pp, ip, o.after === 'nouser' ? 'nouser' : ''))); return true; }
   if (urlPath === '/api/restore-db') { readJson(req, res, 80e6, o => sendJson(res, 200, restoreDb(o, ip))); return true; }
   if (urlPath === '/api/backup') {
     readJson(req, res, 4e3, o => {
@@ -11786,23 +14360,55 @@ function apiRoute(req, res, urlPath) { // true when the request was answered her
   sendJson(res, 404, { ok: false, text: 'No such request.' }); return true;
 }
 
+/* the front page: read once (again only when the file changes), sent compressed when the browser accepts it, and "304 not modified" on a repeat visit */
+const PAGE = { mt: -1, size: -1, raw: null, gz: null, br: null, tag: '' };
+function pageLoad(cb) {
+  fs.stat(HTML_FILE, (e, st) => {
+    if (e) return cb(e);
+    if (PAGE.raw && PAGE.mt === st.mtimeMs && PAGE.size === st.size) return cb(null, PAGE);
+    fs.readFile(HTML_FILE, (e2, data) => {
+      if (e2) return cb(e2);
+      PAGE.raw = data; PAGE.mt = st.mtimeMs; PAGE.size = st.size; PAGE.gz = null; PAGE.br = null;
+      PAGE.tag = '"' + crypto.createHash('sha1').update(data).digest('hex').slice(0, 24) + '"';
+      cb(null, PAGE);
+    });
+  });
+}
+function pageZip(raw, tag) {   // makes the two compressed copies in the background (the first visitor does not wait for it on a normal start)
+  zlib.gzip(raw, { level: 6 }, (e1, z1) => {
+    if (!e1 && PAGE.tag === tag) PAGE.gz = z1;
+    zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (e2, z2) => { if (!e2 && PAGE.tag === tag) PAGE.br = z2; });
+  });
+}
+function pageSend(req, res) {
+  pageLoad((err, pg) => {
+    if (err) { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Failed to load index.html (it must be in the same folder as server.js)'); }
+    const raw = pg.raw, tag = pg.tag, head = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'ETag': tag, 'Vary': 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' };
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304, head); return res.end(); }
+    const ae = String(req.headers['accept-encoding'] || '');
+    const out = (buf, enc) => { const h = Object.assign({ 'Content-Length': buf.length }, head); if (enc) h['Content-Encoding'] = enc; res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : buf); };
+    if (/\bbr\b/.test(ae)) {
+      if (pg.br && PAGE.tag === tag) return out(pg.br, 'br');
+      return zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (e, z) => { if (e) return out(raw); if (PAGE.tag === tag) PAGE.br = z; out(z, 'br'); });
+    }
+    if (/\bgzip\b/.test(ae)) {
+      if (pg.gz && PAGE.tag === tag) return out(pg.gz, 'gzip');
+      return zlib.gzip(raw, { level: 6 }, (e, z) => { if (e) return out(raw); if (PAGE.tag === tag) PAGE.gz = z; out(z, 'gzip'); });
+    }
+    out(raw);
+  });
+}
+
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
   if (apiRoute(req, res, urlPath)) return;
-  if (urlPath === '/health') {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+  if (urlPath === '/health' || urlPath === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('ok');
   }
   if (urlPath === '/' || urlPath === '/index.html') {
-    fs.readFile(HTML_FILE, (err, data) => {
-      if (err) {
-        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-        return res.end('Failed to load index.html');
-      }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-      res.end(data);
-    });
-    return;
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
+    return pageSend(req, res);
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
@@ -11821,9 +14427,13 @@ server.on('upgrade', (req, socket) => {
   new Conn(socket, req);
 });
 
+server.keepAliveTimeout = 125000; server.headersTimeout = 126000;   // longer than a hosting proxy keeps a connection open (the Node default of 5 s makes random 502 errors there)
 server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v16 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v18.4 listening on port ${PORT}`);
+  console.log(`Node ${process.version} · page: ${HTML_FILE}${fs.existsSync(HTML_FILE) ? '' : '   ⚠️ NOT FOUND: put index.html in the same folder as server.js'}`);
+  if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn('ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts. Players can still get their hero back (their browser keeps a signed copy) while PASSPORT_KEY (or ADMIN_CODE) stays the same. For a permanent save add a Render Disk and set DATA_DIR to its mount path (for example /var/data).');
+  setTimeout(() => pageLoad((e, pg) => { if (!e) pageZip(pg.raw, pg.tag); }), 1500);
   console.log(`Accounts: ${r.accounts} · saved in ${DATA_FILE}${saveOK ? '' : '   (⚠️ CANNOT WRITE THERE — see the warning above)'}`);
   console.log(`Copies: .bak next to the file · a dated copy a day in ${BK_DIR}${MIRROR_FILE ? ' · a mirror in ' + MIRROR_FILE : ''}`);
   if (recoveredFrom) console.log(`🛟 This run started from a copy (${recoveredFrom}), because ${DATA_FILE} was missing or unreadable.`);
