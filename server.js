@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v18.4 — by Chris and Adam
+  EXPLODED UNIVERSE v18.5 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved) or DATA_DIR (a folder for it), PASSPORT_KEY (optional), NO_MIRROR=1
@@ -280,6 +280,53 @@ if (CHR_PETS.length !== 40) throw new Error('the Christmas pet table should hold
 const CHR_BY_TIER = {};
 for (const t of TIERS) CHR_BY_TIER[t] = CHR_PETS.filter(p => p.tier === t);
 
+/*C2:BEGIN*/
+/* ---------- v18.5: CHAPTER 2 pets: the Mech companions (5 for every rarity + the Universe Core, the event reward). 'Name|body|badge' ----------
+   They are the NORMAL pets of Chapter 2: they sit in PET_MAP, so they can be Neon, Mega, fused, traded and crafted like the Chapter 1 pets did.
+   They are NOT in PETS, so every Chapter 1 pool (eggs, drops, the wheel) stays exactly what it was; chapterPets() below picks the pool of the chapter the game is in.
+   The body glyph picks the mech frame (🛸 saucer, 🚁 copter, 🐕‍🦺 hound, 🦾 colossus, 🔮 orb, 🚜 tank, ➰ serpent, 🦿 walker), the badge picks the accessory. */
+const C2_POW = { Common: [6, 20], Rare: [30, 80], Epic: [130, 340], Legendary: [520, 1450], Mythic: [2000, 5200], Divine: [7000, 14000], Secret: [20000, 110000], OG: [140000, 650000] };
+const C2_ROSTER = {
+  Common: ['Bolt Hound|🐕‍🦺|🔩', 'Pixel Saucer|🛸|💡', 'Rivet Rover|🚜|⚙', 'Spark Orb|🔮|⚡', 'Whirly Copter|🚁|🎈'],
+  Rare: ['Circuit Walker|🦿|💠', 'Cable Serpent|➰|⚡', 'Piston Pup|🐕‍🦺|🔷', 'Beacon Saucer|🛸|📡', 'Gadget Grunt|🦾|🔩'],
+  Epic: ['Nova Hound|🐕‍🦺|🌠', 'Ion Saucer|🛸|⚛', 'Quasar Tank|🚜|☄', 'Vortex Copter|🚁|🌀', 'Prism Orb|🔮|💎'],
+  Legendary: ['Aegis Colossus|🦾|🔷', 'Solar Serpent|➰|☀', 'Thunder Walker|🦿|⚡', 'Eclipse Saucer|🛸|🌑', 'Starforge Hound|🐕‍🦺|🔥'],
+  Mythic: ['Titan Cub|🦾|⚙', 'Meteor Tank|🚜|🌠', 'Aurora Copter|🚁|🌅', 'Chrono Orb|🔮|⏳', 'Hydra Cable|➰|🔴', 'Universe Core|🔮|🌌'],
+  Divine: ['Seraph Drone|🛸|😇', 'Halo Walker|🦿|✨', 'Lumen Colossus|🦾|🌟', 'Zenith Tank|🚜|🌕', 'Genesis Orb|🔮|♾'],
+  Secret: ['Glitch Hound|🐕‍🦺|👾', 'Void Saucer|🛸|🕳', 'Shadow Serpent|➰|🖤', 'Paradox Orb|🔮|🪞', 'Cipher Walker|🦿|🔮'],
+  OG: ['Omega Titan|🦾|👑', 'Infinity Serpent|➰|♾', 'Big Bang Hound|🐕‍🦺|💥', 'Cosmos Saucer|🛸|🌌', 'Eternity Copter|🚁|🌟']
+};
+const C2_STARTERS = ['bolthound', 'pixelsaucer', 'sparkorb'];   // everybody gets these when Chapter 2 starts, so a team is never empty
+const C2_EVENT_PET = 'universecore';                              // the reward for everybody who fought THE UNIVERSE MASTER: not in any egg
+const C2_SALE = { Common: ['c', 600, 200], Rare: ['c', 3500, 900] };   // the Chapter 2 stall sells the Common and Rare mechs for coins: [currency, first price, step]
+const C2_PETS = [], C2_MAP = Object.create(null), C2_BY_TIER = {}, C2_HATCH = {};
+for (const t of TIERS) { C2_BY_TIER[t] = []; C2_HATCH[t] = []; }
+for (const tier of TIERS) {
+  const list = C2_ROSTER[tier] || [], lo = C2_POW[tier][0], hi = C2_POW[tier][1], sale = C2_SALE[tier];
+  list.forEach((sx, i) => {
+    const [n, b, g] = sx.split('|');
+    const id = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id] || CHR_MAP[id] || C2_MAP[id]) throw new Error('duplicate Chapter 2 pet id ' + id);
+    const p = { id, n, e: b + g, b, g, tier, p: Math.round(lo * Math.pow(hi / lo, list.length > 1 ? i / (list.length - 1) : 0)), price: sale ? sale[1] + i * sale[2] : 0, cur: sale ? sale[0] : 'x', fan: 1, c2: 1, tr: FAN_TRAITS[(i * 3 + tier.length + 5) % 8], tv: 0.0144 * (TIERS.indexOf(tier) + 1) };
+    if (id === C2_EVENT_PET) { p.ev = 1; p.price = 0; p.cur = 'x'; }
+    C2_PETS.push(p); C2_MAP[id] = p; C2_BY_TIER[tier].push(p); PET_MAP[id] = p;
+    if (!p.ev) C2_HATCH[tier].push(p);
+  });
+}
+if (C2_PETS.length !== 41) throw new Error('the Chapter 2 pet table should hold 41 pets (40 to hatch + the Universe Core), has ' + C2_PETS.length);
+for (const t of TIERS) if (!C2_HATCH[t].length) throw new Error('no Chapter 2 pet to hatch in ' + t);
+for (const id of C2_STARTERS) if (!C2_MAP[id]) throw new Error('unknown Chapter 2 starter ' + id);
+const chapterNow = () => (DB && DB.chapter && DB.chapter.n) || 1;
+// the pet pool of the chapter the game is in: Chapter 1 = the 280 normal pets, Chapter 2 = the mechs (never the event pet)
+const chapterPets = () => (chapterNow() >= 2 ? C2_PETS.filter(p => !p.ev) : PETS);
+const chapterOG = () => (chapterNow() >= 2 ? C2_HATCH.OG : OG_PETS);
+// a Chapter 1 egg (rain, crafting, commands ...) hatches its Chapter 2 twin once Chapter 2 is live
+const C2_EGG_OF = { basic: 'c2a', fantasy: 'c2b', cosmic: 'c2c', og: 'c2d', dragon: 'c2b', kitten: 'c2b' };
+// the shop: Chapter 1 eggs go away in Chapter 2, Chapter 2 eggs only exist from Chapter 2 on, the seasonal eggs follow their own event
+const eggRetired = E => chapterNow() >= 2 && !E.win && !E.xm && !E.c2;
+const eggNotYet = E => chapterNow() < 2 && Boolean(E.c2);
+/*C2:END*/
+
 
 /* ---------- v7 dynamic pets ----------
    Neon / Mega Neon pets and Fusing-Machine hybrids are NOT stored in PETS. They are derived from their id, so nothing has to be
@@ -311,7 +358,7 @@ function mkHybrid(a, b) {
 }
 function petById(id) {
   if (typeof id !== 'string' || id.length > 64) return null;
-  const hit = PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id] || CHR_MAP[id];
+  const hit = PET_MAP[id] || OWN_MAP[id] || WIN_MAP[id] || CHR_MAP[id] || C2_MAP[id];
   if (hit) return hit;
   let d = DYN.get(id);
   if (d) return d;
@@ -1059,7 +1106,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} } };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} }, live: { n: 0, last: 0, wins: 0 }, chapter: { n: 1, at: 0, ev: 0 } };
 
 /* ============================ v10: STEAL A PET — the numbers (pet values, the account data) ============================
    The world itself (bases, red carpet, stealing, admin abuse events) is further down in this file. This first block only holds what
@@ -1146,7 +1193,7 @@ function ensureUser(u) {
     st: { crits: 0, parries: 0, dodges: 0, maxCombo: 0, eggs: 0, fuses: 0, rush: 0, flawless: 0, daily: 0, ults: 0, dmg: 0 },
     q: { d: '', kills: 0, wins: 0, eggs: 0, parries: 0, claimed: [false, false, false, false] },
     dust: 0, mk: { neon: 0, mega: 0, hyb: 0, rec: 0, craft: 0, cpet: 0 },
-    flakes: 0, adv: { y: 0, d: [] }, ws: { best: 0, wins: 0, boss: 0 }
+    flakes: 0, adv: { y: 0, d: [] }, ws: { best: 0, wins: 0, boss: 0 }, ch: 1, vault: {}
   };
   for (const k in defaults) {
     if (u[k] === undefined) u[k] = JSON.parse(JSON.stringify(defaults[k]));
@@ -1248,6 +1295,8 @@ try {
     DB.trades = Array.isArray(raw.trades) ? raw.trades.filter(x => x && typeof x.a === 'string' && typeof x.b === 'string').slice(-300) : [];
     DB.tradeOff = Boolean(raw.tradeOff);
     DB.stlOpen = raw.stlOpen === true;
+    if (raw.live && typeof raw.live === 'object') DB.live = raw.live;   // v18.5: the live event counters
+    if (raw.chapter && typeof raw.chapter === 'object') DB.chapter = raw.chapter;   // v18.5: which CHAPTER the game is in
     if (raw.xl && typeof raw.xl === 'object') DB.xl = { b: raw.xl.b && typeof raw.xl.b === 'object' ? raw.xl.b : {}, r: raw.xl.r && typeof raw.xl.r === 'object' ? raw.xl.r : {} };   // v16: the WORLDS leaderboards
     if (raw.winter && typeof raw.winter === 'object' && raw.winter.set === true) DB.winter = { mode: ['on', 'off', 'auto'].includes(raw.winter.mode) ? raw.winter.mode : WIN_ENV, day: Math.max(0, Math.min(25, Math.floor(Number(raw.winter.day) || 0))), set: true };   // an admin's choice is kept across restarts; until an admin chooses, the WINTER env var decides
     if (raw.xmas && typeof raw.xmas === 'object' && raw.xmas.set === true) DB.xmas = { mode: ['on', 'off', 'auto'].includes(raw.xmas.mode) ? raw.xmas.mode : XMAS_ENV, set: true };   // the Christmas switch an admin chose is kept across restarts
@@ -1352,7 +1401,7 @@ function profile(u) {
     title: titleOf(u), shopM: evMult('shop'), relics: u.relics, rl: u.rl, ach: u.ach, bd: u.bd, bk: u.bk, st: u.st,
     stl: { cash: Math.floor(u.stl ? u.stl.cash : 0), n: spCount(u), cps: Math.round(spCps(u) * 10) / 10, cap: u.stl ? u.stl.cap : SP.CAP0 },
     gal: u.gal, mods: calcMods(u), cls: u.cls, clsPicked: Boolean(u.clsPicked), cos: u.cos, look: u.look, inv: u.inv, lg: u.lg, boostXp: u.boostXp, boostCoin: u.boostCoin, played: u.played, dust: u.dust, mk: u.mk,
-    fl: u.flakes, adv: u.adv.y === winYear() ? u.adv : { y: winYear(), d: [] }, ws: u.ws, soc: u.soc, arc: u.arc, sq: u.sq, xw: xwBrief(u)
+    ch: u.ch || 1, vl: vaultCount(u), fl: u.flakes, adv: u.adv.y === winYear() ? u.adv : { y: winYear(), d: [] }, ws: u.ws, soc: u.soc, arc: u.arc, sq: u.sq, xw: xwBrief(u)
   };
 }
 
@@ -1680,6 +1729,7 @@ function findLoose(n) { const s0 = String(n || '').trim(); return find(s0) || fi
 function login(c, u, reuseTok) {
   // ADMIN_LOCAL=0 disables. Anyone logging in from the server's own machine (localhost) is always admin.
   if (c.local && process.env.ADMIN_LOCAL !== '0' && !u.admin) editUser(u, x => { grantAll(x); });
+  if (chapterSync(u)) saveSoon();   // v18.5: an account that was away when Chapter 2 started is moved now
   const k = key(u.name);
   const old = online.get(k);
   if (old && old !== c) {
@@ -1711,6 +1761,7 @@ function login(c, u, reuseTok) {
     })),
     CAMP, WARPS, RISKS, GAL_JUMPS,
     ARC: arcPublic(),
+    CH: DB.chapter.n, C2: C2_PETS, LEC: LE_CAT,
     CLASSES, COSMETICS, ITEMS, LEGENDS: LEGENDS.map(l => ({ id: l.id, n: l.n, e: l.e, sub: l.sub, base: l.base, reward: l.reward, kit: l.kit })), LOOK_SLOTS,
     ARENA_R,
     poll: serializePoll(),
@@ -1723,6 +1774,7 @@ function login(c, u, reuseTok) {
   });
   c.send({ t: 'online', list: onlineList() });
   c.send({ t: 'summons', list: summonsFor(c) });
+  leSendTo(c);   // v18.5: the live event (if one is running) and the chapter
   c.send(spInfoMsg());
   c.ppH = ''; c.ppAt = 0; setTimeout(() => ppSend(c, true), 4000); // the browser keeps a signed copy of this account
   c.send({ t: 'chathist', list: chatHist.slice(-40) });
@@ -1775,6 +1827,11 @@ const EGGS = {
   gift: { n: 'Gift Egg', e: '🎁', cost: 120, cur: 'd', w: [0, 0, 32, 32, 21, 10, 4.5, 0.5], win: 1, d: 'Epic or better winter pets. Costs drapkins.' },
   aurora: { n: 'Aurora Egg', e: '🌠', cost: 600, cur: 'f', w: [0, 0, 0, 34, 32, 22, 10, 2], win: 1, d: 'Legendary or better winter pets, and the best chance at a winter OG.' },
   // v18 Christmas egg: it hatches the 40 limited Christmas pets, and only while the Christmas event is open (you keep the pets for good)
+  // v18.5 Chapter 2 eggs: they hatch the 40 Mech pets. They take the place of the Chapter 1 eggs when Chapter 2 starts (see eggRetired / eggNotYet)
+  c2a: { n: 'Scrap Egg', e: '🔩', cost: 300, cur: 'c', w: [45, 30, 16, 7, 1.6, 0.32, 0.08, 0], c2: 1, d: 'Mech pets of every rarity. The everyday egg of Chapter 2.' },
+  c2b: { n: 'Core Egg', e: '🔋', cost: 900, cur: 'c', w: [34, 32, 20, 9, 3.4, 1.2, 0.4, 0], c2: 1, d: 'Better odds for the rare mechs.' },
+  c2c: { n: 'Nova Egg', e: '🌠', cost: 60, cur: 'd', w: [0, 0, 55, 30, 11.5, 3, 0.5, 0], c2: 1, d: 'Epic or better, every time.' },
+  c2d: { n: 'Omega Egg', e: '🛸', cost: 300, cur: 'd', w: [0, 0, 0, 38, 36, 19, 5.5, 1.5], c2: 1, d: 'Legendary or better. The only egg that can hatch an OG mech.' },
   xmas: { n: 'Christmas Egg', e: '🎄', cost: 1000, cur: 'c', w: [36, 29, 19, 10, 4, 1.4, 0.55, 0.05], xm: 1, d: 'Limited Christmas pets: 40 of them, from Jingle Pup to the OG Christmas Star Dragon. Only while Christmas is open, and you keep every pet for good.' }
 };
 for (const k in EGGS) { const s = EGGS[k].w.reduce((a, b) => a + b, 0); if (Math.abs(s - 100) > 1e-6) throw new Error('egg odds for ' + k + ' sum to ' + s); }
@@ -1782,21 +1839,22 @@ for (const k in EGGS) { const s = EGGS[k].w.reduce((a, b) => a + b, 0); if (Math
 const eggKind = k => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(EGGS, k) ? k : 'basic');
 // One egg roll (the shop eggs, egg rain, crafted eggs and the egg commands all use this). Events: luck = rarer pets, shiny = shiny odds.
 function rollEgg(kind) {
+  if (chapterNow() >= 2 && Object.prototype.hasOwnProperty.call(C2_EGG_OF, kind)) kind = C2_EGG_OF[kind];   // Chapter 2: a Chapter 1 egg hatches its mech twin
   const E = Object.prototype.hasOwnProperty.call(EGGS, kind) ? EGGS[kind] : EGGS.basic;
   const luck = evMult('luck');
   const r = (luck > 1 ? 1 - Math.pow(Math.random(), luck) : Math.random()) * 100;
   let acc = 0, ti = -1, last = 0;
   for (let i = 0; i < TIERS.length; i++) { if (E.w[i] > 0) last = i; acc += E.w[i]; if (ti < 0 && r < acc && E.w[i] > 0) ti = i; }
   if (ti < 0) ti = last;
-  let pool = E.xm ? CHR_BY_TIER[TIERS[ti]] : E.win ? WIN_BY_TIER[TIERS[ti]] : BY_TIER[TIERS[ti]];
+  let pool = E.c2 ? C2_HATCH[TIERS[ti]] : E.xm ? CHR_BY_TIER[TIERS[ti]] : E.win ? WIN_BY_TIER[TIERS[ti]] : BY_TIER[TIERS[ti]];
   if (E.fan) pool = pool.filter(p => p.fan);
   if (E.grp) pool = pool.filter(p => p.grp === E.grp);
-  const p = pick(pool.length ? pool : E.grp ? PETS.filter(q => q.grp === E.grp) : PETS);
+  const p = pick(pool.length ? pool : E.grp ? PETS.filter(q => q.grp === E.grp) : chapterPets());
   return { p, tier: p.tier, shiny: Math.random() < Math.min(1, 0.04 * evMult('shiny')) };
 }
 
 /* ---------- RAIN events: a gift pours on everyone online (ticked once a second from the main loop) ---------- */
-const rainPet = (x, tiers) => { const p = pick(PETS.filter(q => tiers.includes(q.tier))); addPet(x, p.id, 1); return p.e + ' ' + p.n; };
+const rainPet = (x, tiers) => { const p = pick(chapterPets().filter(q => tiers.includes(q.tier))); addPet(x, p.id, 1); return p.e + ' ' + p.n; };
 const eggGift = (x, kind) => { const e = rollEgg(kind); addPet(x, e.p.id, 1); if (e.shiny) x.sh[e.p.id] = true; x.q.eggs += 1; x.st.eggs += 1; return `🥚 Egg rain: ${e.p.e} ${e.p.n}${e.shiny ? ' ✨' : ''}`; };
 const RAINS = {
   drap: { em: ['🎃', '🧡', '🎃'], every: 4, gift: x => { x.drapkins += drapx(3); } },
@@ -1879,6 +1937,7 @@ function endRoom(r) {
   if (r.specs) { for (const sc of r.specs) { sc.spec = null; sc.send({ t: 'left' }); } r.specs.clear(); }
 }
 function leaveAll(c) {
+  if (c.le) leLeave(c, true);   // v18.5: out of the live event
   if (c.sp) spLeave(c, true);
   if (c.wd) wdLeave(c, true);
   if (c.sq) sqLeave(c, true);
@@ -2853,11 +2912,12 @@ function dropRoll(unit, idx, mult, diff) {
   let nPets = Math.floor(np); if (Math.random() < np - nPets) nPets += 1;
   for (let k = 0; k < Math.min(nPets, 12); k++) {
     if (b.win) { const wp = winBossPet(b); editUser(u, x => addPet(x, wp.id, 1)); unit.acc.pets.push(wp.id); continue; }
-    const pool = PETS.filter(p => b.drop.includes(p.tier));
+    const cp = chapterPets();
+    const pool = cp.filter(p => b.drop.includes(p.tier));
     const lo = pool.filter(p => p.tier === b.drop[0]);
     const hi = pool.filter(p => p.tier !== b.drop[0]);
-    let p = pick(hi.length && Math.random() < 0.18 ? hi : (lo.length ? lo : PETS));
-    if (b.chance >= 0.5 && Math.random() < 0.002 * evMult('luck')) p = pick(OG_PETS); // the late bosses can very rarely drop an OG pet
+    let p = pick(hi.length && Math.random() < 0.18 ? hi : (lo.length ? lo : cp));
+    if (b.chance >= 0.5 && Math.random() < 0.002 * evMult('luck')) p = pick(chapterOG()); // the late bosses can very rarely drop an OG pet
     editUser(u, x => addPet(x, p.id, 1));
     unit.acc.pets.push(p.id);
   }
@@ -3461,7 +3521,7 @@ const H = {
       if (r < 0.45) { const n = 100 + Math.floor(Math.random() * 500); x.coins += n; msg = '🎡 You won ' + n + ' coins!'; idx = 0; }
       else if (r < 0.7) { const n = drapx(2 + Math.floor(Math.random() * 6)); x.drapkins += n; msg = '🎡 You won ' + n + ' drapkins!'; idx = 1; }
       else if (r < 0.9) {
-        const p = pick(PETS.filter(item => ['Common', 'Rare', 'Epic'].includes(item.tier)));
+        const p = pick(chapterPets().filter(item => ['Common', 'Rare', 'Epic'].includes(item.tier)));
         addPet(x, p.id, 1); msg = '🎡 You won a pet: ' + p.e + ' ' + p.n + '!'; idx = 2;
       } else if (r < 0.975) {
         const rel = rollRelic(); const info = giveRelic(x, rel.id); msg = '🎡 You won a relic: ' + RELIC[info.id].e + ' ' + RELIC[info.id].n + '!'; idx = 3;
@@ -3512,6 +3572,7 @@ const H = {
     const u = c.user;
     const p = petById(String(m.id || ''));
     if (!p || p.cur === 'x') return;
+    if (chapterNow() >= 2 ? !p.c2 : p.c2) return toast(c, chapterNow() >= 2 ? '📖 The Chapter 1 pet shop is retired. The Mech Stall has new pets!' : '📖 The Mech Stall opens with Chapter 2.', 'bad');
     const currencyKey = p.cur === 'd' ? 'drapkins' : 'coins';
     const pr = price(p);
     if (u[currencyKey] < pr) return toast(c, 'Not enough ' + currencyKey);
@@ -3528,6 +3589,8 @@ const H = {
     const kind = eggKind(m.kind);
     const E = EGGS[kind];
     const n = [1, 5, 10].includes(Number(m.n)) ? Number(m.n) : 1;
+    if (eggRetired(E)) return toast(c, '📖 This egg belongs to Chapter 1 and is retired. Chapter 2 has new eggs in the shop!', 'bad');
+    if (eggNotYet(E)) return toast(c, '📖 The Mech eggs arrive with Chapter 2.', 'bad');
     if (E.win && !winOpen()) return toast(c, '❄️ The winter event is closed right now. Winter eggs come back with the next winter!', 'bad');
     if (E.xm && !xmOpen()) return toast(c, '🎄 The Christmas event is over for this year. The Christmas Egg comes back next December, and you keep every Christmas pet!', 'bad');
     const each = Math.max(1, Math.ceil(E.cost * evMult('shop')));
@@ -3555,10 +3618,11 @@ const H = {
     if (p.tier === 'OG') return toast(c, 'OG is the top rarity. Nothing is higher.');
     const ti = TIERS.indexOf(p.tier);
     let out;
-    if (p.tier === 'Secret') out = Math.random() < 0.08 ? pick(OG_PETS) : (pick(PETS.filter(x => x.tier === 'Secret' && x.id !== p.id)) || p); // 8% for an OG pet
+    const FP = p.c2 ? C2_PETS.filter(x => !x.ev) : PETS;   // a Chapter 2 mech fuses into another mech
+    if (p.tier === 'Secret') out = Math.random() < 0.08 ? pick(p.c2 ? C2_HATCH.OG : OG_PETS) : (pick(FP.filter(x => x.tier === 'Secret' && x.id !== p.id)) || p); // 8% for an OG pet
     else {
       const up = Math.random() < 0.75 ? TIERS[ti + 1] : p.tier;
-      out = pick(PETS.filter(x => x.tier === up && x.id !== p.id)) || pick(PETS.filter(x => x.tier === up)) || p;
+      out = pick(FP.filter(x => x.tier === up && x.id !== p.id)) || pick(FP.filter(x => x.tier === up)) || p;
     }
     editUser(u, x => { addPet(x, p.id, -3); addPet(x, out.id, 1); x.st.fuses += 1; });
     c.send({ t: 'hatch', list: [{ id: out.id, tier: out.tier, shiny: false, fused: p.id }] });
@@ -5795,6 +5859,7 @@ H.mach = function (c, m) {
   if (k === 'cpet') {
     const p = baseOf(m.id);
     if (!p || !CRAFT_PET[p.tier]) return bad('That pet cannot be crafted.');
+    if (chapterNow() >= 2 ? (!p.c2 || p.ev) : p.c2) return bad('That pet cannot be crafted in this chapter.');
     const cost = CRAFT_PET[p.tier];
     if (u.dust < cost) return bad(`You need ${cost} dust (you have ${u.dust}).`);
     editUser(u, x => { x.dust -= cost; addPet(x, p.id, 1); x.mk.craft += 1; x.mk.cpet += 1; });
@@ -5914,9 +5979,9 @@ def('abosses_off', 'abosses_off   (end every fight that has an admin boss; playe
 
 // ---- give people pets
 const petArg = s2 => { const k = key(s2); if (!k) return null; return petById(k) || PETS.find(p => p.id === k) || PETS.find(p => key(p.n) === k) || PETS.find(p => key(p.n).startsWith(k)) || PETS.find(p => p.id.startsWith(k))
-  || WIN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || CHR_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => p.id.startsWith(k.replace(/\s+/g, ''))) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '').includes(k.replace(/\s+/g, ''))) || null; };
+  || C2_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || C2_PETS.find(p => p.id.startsWith(k.replace(/\s+/g, ''))) || WIN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || CHR_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '') === k.replace(/\s+/g, '')) || OWN_PETS.find(p => p.id.startsWith(k.replace(/\s+/g, ''))) || OWN_PETS.find(p => key(p.n).replace(/\s+/g, '').includes(k.replace(/\s+/g, ''))) || null; };
 const tierArg = s2 => TIERS.find(t2 => key(t2) === key(s2)) || null;
-const rndPet = tiers => pick(tiers ? PETS.filter(p => tiers.includes(p.tier)) : PETS);
+const rndPet = tiers => pick(tiers ? chapterPets().filter(p => tiers.includes(p.tier)) : chapterPets());
 function petGive(t, p, n) { if (p.own && !t.owner) return false; editUser(t, x => addPet(x, p.id, n)); return true; }   // owner pets only ever go to owners
 def('givepet', 'givepet <user|all> <pet> [n]   (pet = id or name, e.g. dragon)', 'Pets', (c, a) => {
   if (isAll(a[0])) { const p0 = petArg(a[1]); if (!p0) return 'Unknown pet. Type: petlist'; const n0 = num(a[2], 1, 1, 99); const cnt = eachOnline(u => petGive(u, p0, n0)); return `Gave ${n0}x ${p0.e} ${p0.n} to ${cnt} online player(s)`; }
@@ -5948,7 +6013,7 @@ def('givepet_tier', 'givepet_tier <user> <tier> [n]   (n random pets of a tier: 
 });
 def('givepet_alltier', 'givepet_alltier <user> <tier>   (one of EVERY pet of that tier)', 'Pets', (c, a) => {
   const t = userArg(a[0]), tr = tierArg(a[1]); if (!t) return 'Unknown player'; if (!tr) return 'Tiers: ' + TIERS.join(', ');
-  const list = PETS.filter(p => p.tier === tr); for (const p of list) petGive(t, p, 1);
+  const list = chapterPets().filter(p => p.tier === tr); for (const p of list) petGive(t, p, 1);   // the pets of the chapter the game is in
   return `${t.name} got all ${list.length} ${tr} pets: ${list.map(p => p.e).join(' ')}`;
 });
 def('givepet_shiny', 'givepet_shiny <user|all> <pet> [n]   (shiny copies)', 'Pets', (c, a) => {
@@ -14331,6 +14396,567 @@ H.xwfdel = (c, m) => {
 };
 /*XW:END*/
 
+/*LE:BEGIN — generated from srcle/le_server.js + srcle/ch_server.js (edit those, then run ./spliceLE.sh)*/
+/* =====================================================================================================
+   v18.5 — THE LIVE EVENT: THE UNIVERSE MASTER (and the CHAPTER it opens)
+   The owner presses one button. Everybody online gets a banner and a countdown, then everybody who joins fights together against THE UNIVERSE MASTER
+   (2,000,000,000 HP). Admins get a command panel: they summon mechs and cast abilities (they cost "command energy", which fills up again by itself).
+   When the Universe Master falls: a finale, the CHAPTER 2 TRAILER for everybody online, and then the game turns the page: the old shop and pets are put
+   away in a safe vault (see the chapter section further down), and the Chapter 2 shop and pets take over.
+   The server decides everything: what a hit does, when the boss attacks, who gets hurt, how much the admins' mechs do. The screens only press buttons.
+   Play coins and drapkins only; no real money. Everything here is original.
+   ===================================================================================================== */
+const leEnv = (n, d) => { const v = Number(process.env[n]); return Number.isFinite(v) && v > 0 ? v : d; };
+const LE_FAST = process.env.LE_FAST === '1';   // tests: every wait is a few seconds
+const LEC = {
+  HP: 2000000000, RH_HP: 20000000,
+  LOBBY: leEnv('LE_LOBBY', LE_FAST ? 3 : 120), INTRO: leEnv('LE_INTRO', LE_FAST ? 1.5 : 18), FINALE: leEnv('LE_FINALE', LE_FAST ? 2 : 22), TRAILER: leEnv('LE_TRAILER', LE_FAST ? 3 : 62),
+  RH_LOBBY: LE_FAST ? 2 : 20, RH_INTRO: LE_FAST ? 1.5 : 8, RH_FINALE: LE_FAST ? 2 : 10, RH_TRAILER: LE_FAST ? 3 : 62,
+  TARGET: leEnv('LE_TARGET', LE_FAST ? 8 : 720),   // seconds a crowd of players needs on its own: the hit sizes are chosen so that the fight takes about this long, for 1 player or 100
+  RH_TARGET: leEnv('LE_RH_TARGET', LE_FAST ? 8 : 90),
+  CAP: leEnv('LE_CAP', LE_FAST ? 60 : 2100),        // after this many seconds the Universe Master weakens (4x damage), so the event always ends
+  IDLE: leEnv('LE_IDLE', LE_FAST ? 6 : 120),        // seconds with nobody in the fight before it is called off
+  MAXP: 300, PHP: 100, DOWN: 8000, TICK: 125, SNAP: 250, LANES: 5, MAXMECH: 4, MAXMECH_ALL: 30, ASSUME: 3.0   // ASSUME = how many hits' worth of damage an average fighter does each second (a perfect clicker does about twice that)
+};
+const LE_TEST_ATK = process.env.LE_TEST_ATK || '';
+const LE_PH = ['AWAKENING', 'THE UNMAKING', 'COSMIC COLLAPSE', 'FINAL SINGULARITY'];
+// what the boss does: 'tele' = how long you can see it coming (ms), 'dmg' = damage out of 100 health
+const LE_ATK = { nova: { tele: 2200, dmg: 34 }, lanes: { tele: 2400, dmg: 42 }, beam: { tele: 2600, dmg: 62 }, sing: { tele: 3400, dmg: 48 } };
+// admin toys. dmg = how many "admin units" the thing does in total (a unit is a share of the boss's health that shrinks a little when many admins are in the fight)
+const LE_MECHS = {
+  titan: { n: 'Titan Mech', e: '🤖', cost: 45, life: 45, dmg: 2.0, cd: 6, d: 'A walking tank that stomps the boss for 45 seconds.' },
+  rocket: { n: 'Rocket Mech', e: '🚀', cost: 40, life: 30, dmg: 1.7, cd: 5, d: 'Fires missile volleys at the boss.' },
+  shield: { n: 'Shield Mech', e: '🛡️', cost: 40, life: 40, dmg: 0.3, cd: 8, d: 'Everybody takes half damage while it stands.' },
+  medic: { n: 'Medic Mech', e: '💚', cost: 35, life: 40, dmg: 0.2, cd: 8, d: 'Heals everybody and lifts fallen fighters.' },
+  tesla: { n: 'Tesla Mech', e: '⚡', cost: 55, life: 30, dmg: 2.6, cd: 8, d: 'Chain lightning that never misses.' },
+  dragon: { n: 'Mecha-Dragon', e: '🐉', cost: 90, life: 40, dmg: 5.5, cd: 20, d: 'The big one. Roars stagger the boss.' }
+};
+const LE_ABIL = {
+  orbital: { n: 'Orbital Strike', e: '🛰️', cost: 30, cd: 10, dmg: 2.2, d: 'A beam from orbit.' },
+  freeze: { n: 'Time Freeze', e: '⏱️', cost: 50, cd: 45, d: 'The boss freezes for 6 seconds and takes 50% more damage.' },
+  heal: { n: 'Heal Wave', e: '✨', cost: 25, cd: 18, d: 'Everybody back to full health, fallen fighters get up.' },
+  boost: { n: 'Damage Boost', e: '⚔️', cost: 40, cd: 40, d: 'Every fighter hits twice as hard for 15 seconds.' },
+  dome: { n: 'Shield Dome', e: '🔰', cost: 35, cd: 30, d: 'Nothing can hurt the fighters for 8 seconds.' },
+  gravity: { n: 'Gravity Well', e: '🌀', cost: 30, cd: 25, dmg: 1.8, d: 'Crushes the boss for 6 seconds and slows its attacks.' },
+  breaker: { n: 'Reality Breaker', e: '💥', cost: 70, cd: 90, dmg: 3.5, d: 'Smashes the boss\'s barrier and staggers it.' }
+};
+const LE_CAT = { mechs: Object.entries(LE_MECHS).map(([k, v]) => ({ k, n: v.n, e: v.e, cost: v.cost, life: v.life, cd: v.cd, d: v.d })), abil: Object.entries(LE_ABIL).map(([k, v]) => ({ k, n: v.n, e: v.e, cost: v.cost, cd: v.cd, d: v.d })) };
+
+const LE = { st: 'idle', id: 0, rh: false, by: '', t0: 0, due: 0, max: LEC.HP, pl: new Map(), B: null, K: 1, U: 1, mechs: [], fx: [], mid: 0, lastPush: 0, lastSnap: 0, lastStep: 0, win: false, empty: 0, pushT: null, admins: 0, nAct: 0, msg: '', hist: [] };
+function leDB() {
+  if (!DB.live || typeof DB.live !== 'object') DB.live = { n: 0, last: 0, wins: 0 };
+  for (const k of ['n', 'last', 'wins']) if (!(DB.live[k] >= 0)) DB.live[k] = 0;
+  if (!DB.chapter || typeof DB.chapter !== 'object') DB.chapter = { n: 1, at: 0, ev: 0 };
+  if (!(DB.chapter.n >= 1)) DB.chapter.n = 1;
+  if (!(DB.chapter.at >= 0)) DB.chapter.at = 0;
+  return DB;
+}
+leDB();
+const leActive = () => { let n = 0; for (const P of LE.pl.values()) if (!P.left) n++; return n; };
+const leStName = () => ({ idle: 'idle', lobby: 'the countdown', intro: 'the intro', battle: 'the battle', finale: 'the finale', trailer: 'the Chapter 2 trailer' }[LE.st] || LE.st);
+
+/* ---------- who is in, and how hard they hit ---------- */
+function lePlayerMk(c) {
+  const u = c.user, mods = calcMods(u);
+  const base = Math.max(5, (weaponDmg(u) + petPower(u)) * (1 + Math.max(0, mods.dmg || 0)));
+  const adm = Boolean(u.admin);
+  return {
+    k: key(u.name), c, n: u.name, av: u.av || '🧙', lv: u.level, hp: LEC.PHP, max: LEC.PHP, lane: 2, down: 0, inv: 0, cd: { a: 0, s1: 0, s2: 0, dg: 0, ln: 0 }, ult: 0, dmg: 0, pend: 0, crit: false, hits: 0, dodges: 0, downs: 0, heals: 0,
+    pow: Math.pow(Math.min(60000, base), 0.4),   // strong accounts hit harder, but only a little: a level 99 does not hit 1000x what a level 5 does
+    adm, own: Boolean(u.owner), en: adm ? 70 : 0, enMax: u.owner ? 150 : 100, enRate: u.owner ? 6 : 3, ac: {}, mc: 0, t0: Date.now(), left: false, mk: false, rk: 0, rw: null, hue: 0
+  };
+}
+// The hit sizes. A crowd's hits are scaled so the boss lasts about LEC.TARGET seconds whether 1 or 100 people are fighting (and a bit shorter when admins help).
+function leRecalc() {
+  let S = 0, n = 0, ad = 0;
+  for (const P of LE.pl.values()) if (!P.left) { S += P.pow; n++; if (P.adm) ad++; }
+  LE.nAct = n; LE.admins = ad;
+  const T = LE.rh ? LEC.RH_TARGET : LEC.TARGET;
+  LE.K = (LE.max * 0.8) / (T * Math.max(1, S) * LEC.ASSUME);
+  LE.U = LE.max * 0.0045 / Math.sqrt(Math.max(1, ad));
+}
+
+/* ---------- what the screens are told ---------- */
+function leView(c) {
+  const P = c && c.le, B = LE.B, now = Date.now();
+  return {
+    t: 'le', st: LE.st, id: LE.id, rh: LE.rh, by: LE.by, left: LE.st === 'battle' ? 0 : Math.max(0, LE.due - now), n: LE.nAct, you: Boolean(P), adm: Boolean(P && P.adm), ch: DB.chapter.n,
+    mx: LE.max, hp: B ? B.hp : LE.max, ph: B ? B.ph : 1, win: LE.win, msg: LE.msg, cat: P && P.adm ? LE_CAT : undefined, t0: LE.st === 'battle' && B ? Math.round((now - B.born) / 1000) : 0
+  };
+}
+function leSendTo(c) {
+  if (!c || !c.user) return;
+  const k = key(c.user.name), P = LE.pl.get(k);
+  if (P && !c.le && (LE.st === 'lobby' || LE.st === 'intro' || LE.st === 'battle' || LE.st === 'finale')) { P.c = c; P.left = false; c.le = P; leRecalc(); }   // back after a lost connection: still in the fight
+  c.send(leView(c));
+  if (c.le && LE.st === 'battle' && LE.B) { c.send(leSnap(Date.now(), true)); c.send(lePers(c.le, Date.now())); }
+  if (c.le && P && P.rw && (LE.st === 'finale' || LE.st === 'trailer')) c.send(leFinMsg(P));
+}
+function leBroadcast() {
+  LE.lastPush = Date.now();
+  for (const c of onlineConns()) c.send(leView(c));
+}
+function lePushSoon() {   // a burst of joins is one message to everybody, not one each
+  if (LE.pushT) return;
+  LE.pushT = setTimeout(() => { LE.pushT = null; leBroadcast(); }, 800);
+  if (LE.pushT.unref) LE.pushT.unref();
+}
+function leFx(o) { if (LE.fx.length < 120) LE.fx.push(o); }
+function leSnap(now, full) {
+  const B = LE.B, all2 = [...LE.pl.values()];
+  all2.sort((a, b) => b.dmg - a.dmg);
+  all2.forEach((P, i) => { P.rk = i + 1; });
+  const live = all2.filter(P => !P.left);
+  const tele = B.tele ? { k: B.tele.k, left: Math.max(0, Math.round(B.tele.at - now)), dur: B.tele.dur, ln: B.tele.lanes || null, tg: B.tele.tg || null } : null;
+  const o = {
+    t: 'leb', ts: Math.round((now - B.born) / 1000), hp: B.hp, mx: B.max, ph: B.ph, bar: Math.round(B.bar), bm: Math.round(B.barMax), tele, enr: B.enr ? 1 : 0,
+    mechs: LE.mechs.map(m => ({ id: m.id, k: m.k, by: m.by, left: Math.max(0, Math.round(m.until - now)) })),
+    bf: { fz: Math.max(0, Math.round(B.frz - now)), dm: Math.max(0, Math.round(LE.dome - now)), bs: Math.max(0, Math.round(LE.boost - now)), gv: Math.max(0, Math.round(B.gv - now)), st: Math.max(0, Math.round(B.stun - now)) },
+    top: all2.slice(0, 10).map(P => [P.n, P.dmg, P.av, P.adm ? 1 : 0]), n: live.length, al: live.filter(P => !P.down).length,
+    pls: live.slice(0, 90).map(P => [P.n, P.lane, Math.round(P.hp), P.down ? 1 : 0, P.adm ? 1 : 0, P.av]),
+    ev: full ? [] : LE.fx
+  };
+  if (!full) LE.fx = [];
+  return o;
+}
+function lePers(P, now) {
+  const left = x => Math.max(0, Math.round(x - now));
+  const o = { t: 'lep', hp: Math.round(P.hp), mx: P.max, ln: P.lane, dn: left(P.down), iv: left(P.inv), cd: [left(P.cd.a), left(P.cd.s1), left(P.cd.s2), 0, left(P.cd.dg)], ul: Math.round(P.ult), dm: P.dmg, rk: P.rk, mk: P.mk ? 1 : 0, ht: P.hits };
+  if (P.adm) { o.en = Math.floor(P.en); o.em = P.enMax; const ac = {}; for (const k in P.ac) if (P.ac[k] > now) ac[k] = left(P.ac[k]); o.ac = ac; o.mc = LE.mechs.filter(m => m.k && m.by === P.n).length; }
+  return o;
+}
+
+/* ---------- starting, joining, leaving ---------- */
+function leStart(c, o) {
+  leDB();
+  if (LE.st !== 'idle') return 'A live event is already running (' + leStName() + '). Stop it first.';
+  const rh = Boolean(o && o.rh);
+  if (!rh && DB.chapter.n >= 2) return 'Chapter 2 is already live. Run a rehearsal, or restore Chapter 1 first.';
+  let lobby = Math.round(Number(o && o.lobby)); if (!(lobby >= 3)) lobby = rh ? LEC.RH_LOBBY : LEC.LOBBY; lobby = Math.min(900, lobby);
+  let hp = LEC.HP;
+  if (rh) { hp = Math.round(Number(o && o.hp)); if (!(hp >= 100000 && hp <= LEC.HP)) hp = LEC.RH_HP; }
+  const now = Date.now();
+  Object.assign(LE, { st: 'lobby', id: ++DB.live.n, rh, by: c && c.user ? c.user.name : 'the owner', t0: now, due: now + lobby * 1000, max: hp, B: null, mechs: [], fx: [], mid: 0, win: false, empty: 0, msg: '', lastStep: now });
+  for (const P of LE.pl.values()) if (P.c) P.c.le = null;
+  LE.pl = new Map();
+  DB.live.last = now; saveSoon();
+  leRecalc();
+  console.log(`[live event] #${LE.id} ${rh ? 'REHEARSAL' : 'LIVE'} started by ${LE.by}: lobby ${lobby}s, boss ${hp} HP`);
+  leBroadcast();
+  for (const cn of onlineConns()) toast(cn, rh ? '🌌 LIVE EVENT REHEARSAL: the Universe Master is coming. Press JOIN!' : '🌌 LIVE EVENT: THE UNIVERSE MASTER is coming. Press JOIN!', 'ach');
+  return '';
+}
+function leJoin(c) {
+  if (!c || !c.user) return;
+  if (LE.st !== 'lobby' && LE.st !== 'intro' && LE.st !== 'battle') return toast(c, 'There is no live event to join right now.', 'bad');
+  const k = key(c.user.name);
+  let P = LE.pl.get(k);
+  if (P) { P.c = c; P.left = false; c.le = P; leRecalc(); leSendTo(c); return; }
+  if (c.room) return toast(c, 'Finish or leave your current battle first.', 'bad');
+  if (LE.pl.size >= LEC.MAXP) return toast(c, 'The event is full (' + LEC.MAXP + ' fighters).', 'bad');
+  leaveAll(c);   // out of queues, worlds, arcade tables, spectating ...
+  P = lePlayerMk(c); LE.pl.set(k, P); c.le = P;
+  leRecalc();
+  leSendTo(c);
+  if (LE.st === 'battle') toast(c, '⚔️ You joined the fight against THE UNIVERSE MASTER!', 'ach');
+  lePushSoon();
+}
+function leLeave(c, quiet) {
+  const P = c && c.le; if (!P) return;
+  c.le = null; P.c = null;
+  if (LE.st === 'lobby') LE.pl.delete(P.k); else P.left = true;
+  leRecalc();
+  if (!quiet) { c.send(leView(c)); lePushSoon(); }
+}
+function leFinish(msg) {   // back to normal; nobody is in the event any more
+  for (const P of LE.pl.values()) if (P.c) { P.c.le = null; }
+  LE.pl = new Map(); LE.B = null; LE.mechs = []; LE.fx = []; LE.st = 'idle'; LE.rh = false; LE.msg = msg || '';
+  leRecalc();
+  leBroadcast();
+  LE.msg = '';
+}
+function leStop(c) {
+  if (LE.st === 'idle') return 'No live event is running.';
+  console.log(`[live event] #${LE.id} called off by ${c && c.user ? c.user.name : 'the server'}`);
+  leFinish('The live event was called off.');
+  return '';
+}
+
+/* ---------- the fight ---------- */
+function leToIntro(now) {
+  const B = LE.B = { hp: LE.max, max: LE.max, ph: 1, bar: 0, barMax: 0, tele: null, nextAtk: 0, stun: 0, frz: 0, gv: 0, enr: false, taken: 0, intCd: 0, born: now, lastAtk: '', mdAt: 0 };
+  LE.dome = 0; LE.boost = 0;
+  LE.st = 'intro'; LE.t0 = now; LE.due = now + (LE.rh ? LEC.RH_INTRO : LEC.INTRO) * 1000;
+  leRecalc(); leBroadcast();
+  void B;
+}
+function leToBattle(now) {
+  const B = LE.B; B.born = now; B.nextAtk = now + 6000; LE.lastStep = now;
+  LE.st = 'battle'; LE.t0 = now; LE.due = 0; LE.empty = 0; LE.lastSnap = 0;
+  leRecalc(); leBroadcast();
+  console.log(`[live event] #${LE.id} the fight begins with ${LE.nAct} fighter(s), hit scale ${LE.K.toFixed(1)}`);
+}
+function leDmgBoss(P, d, now, kind) {
+  const B = LE.B; if (!B || B.hp <= 0) return 0;
+  d = Math.max(0, Math.round(d)); if (!d) return 0;
+  if (B.enr) d *= 4;
+  if (B.frz > now) d = Math.round(d * 1.5);
+  let x = d;
+  if (B.bar > 0) { const a = Math.min(B.bar, x); B.bar -= a; x -= a; }
+  B.hp = Math.max(0, B.hp - x);
+  B.taken += d;
+  if (P) { P.dmg += d; P.pend += d; if (kind === 'hit') P.hits++; }
+  return d;
+}
+function leMechOn(k, now) { for (const m of LE.mechs) if (m.k === k && m.until > now) return true; return false; }
+function leHurt(P, dmg, now) {
+  if (P.down || P.hp <= 0) return false;
+  if (LE.dome > now) return false;
+  if (leMechOn('shield', now)) dmg *= 0.5;
+  P.hp = Math.max(0, P.hp - Math.round(dmg));
+  if (P.hp <= 0) { P.down = now + LEC.DOWN; P.downs++; P.ult = Math.max(0, P.ult - 30); leFx({ k: 'down', n: P.n }); }
+  return true;
+}
+function leNewTele(now) {
+  const B = LE.B, ph = B.ph;
+  const w = ph === 1 ? { nova: 50, lanes: 50 } : ph === 2 ? { nova: 30, lanes: 35, beam: 35 } : { nova: 20, lanes: 30, beam: 30, sing: 20 };
+  if (LE_TEST_ATK && LE_ATK[LE_TEST_ATK]) { for (const k in w) delete w[k]; w[LE_TEST_ATK] = 1; }   // (tests only: LE_TEST_ATK=beam makes the boss use one attack all the time)
+  else if (B.lastAtk && Object.keys(w).length > 1) delete w[B.lastAtk];   // never the same attack twice in a row
+  let tot = 0; for (const k in w) tot += w[k];
+  let r = Math.random() * tot, kind = 'nova';
+  for (const k in w) { r -= w[k]; if (r <= 0) { kind = k; break; } }
+  B.lastAtk = kind;
+  const spec = LE_ATK[kind];
+  let dur = spec.tele * (ph >= 3 ? 0.9 : 1) * (B.bar > 0 ? 0.85 : 1);
+  if (B.gv > now) dur *= 1.35;
+  const t = { k: kind, at: now + dur, dur: Math.round(dur) };
+  const live = [...LE.pl.values()].filter(P => !P.left && !P.down);
+  if (kind === 'lanes') {
+    const nl = ph === 1 ? 2 : ph === 2 ? 3 : ph === 3 ? 3 : 4;
+    const ls = [0, 1, 2, 3, 4]; for (let i = ls.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ls[i], ls[j]] = [ls[j], ls[i]]; }
+    t.lanes = ls.slice(0, nl).sort();
+  } else if (kind === 'beam') {
+    const n = Math.min(2 + Math.floor(live.length / 8), 10);
+    const pool = live.slice(); const tg = [];
+    while (tg.length < n && pool.length) tg.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    t.tg = tg.map(P => P.n).slice(0, 14); t.tk = tg.map(P => P.k);
+    for (const P of tg) P.mk = true;
+  } else if (kind === 'sing') {
+    for (const P of live) P.lane = 2;   // the black hole pulls everybody to the middle
+  }
+  B.tele = t;
+}
+function leResolve(now) {
+  const B = LE.B, T = B.tele; B.tele = null;
+  const pm = 1 + 0.15 * (B.ph - 1), dmg = LE_ATK[T.k].dmg * pm;
+  for (const P of LE.pl.values()) {
+    P.mk = false;
+    if (P.left || P.down) continue;
+    let hit = false;
+    if (T.k === 'nova' || T.k === 'sing') hit = true;
+    else if (T.k === 'lanes') hit = T.lanes.includes(P.lane);
+    else if (T.k === 'beam') hit = T.tk.includes(P.k);
+    if (!hit) continue;
+    if (P.inv > now) { P.dodges++; leFx({ k: 'dodge', n: P.n }); P.ult = Math.min(100, P.ult + 8); continue; }
+    leHurt(P, dmg, now);
+  }
+  leFx({ k: 'boom', a: T.k, ln: T.lanes || null });
+  const base = [7000, 5800, 4800, 3800][B.ph - 1] * (B.bar > 0 ? 0.7 : 1);
+  B.nextAtk = now + base * (0.85 + Math.random() * 0.3);
+}
+function leBattleStep(now) {
+  const B = LE.B, dt = Math.min(0.5, Math.max(0, (now - LE.lastStep) / 1000)); LE.lastStep = now;
+  const el = (now - B.born) / 1000;
+  // the people: get up again, command energy fills
+  let downs = 0;
+  for (const P of LE.pl.values()) {
+    if (P.down && now >= P.down) { P.down = 0; P.hp = Math.round(P.max * 0.5); P.inv = now + 1500; leFx({ k: 'up', n: P.n }); }
+    if (P.down) downs++;
+    if (P.adm && !P.left) P.en = Math.min(P.enMax, P.en + P.enRate * dt);
+  }
+  // the mechs
+  const medic = leMechOn('medic', now);
+  for (let i = LE.mechs.length - 1; i >= 0; i--) {
+    const m = LE.mechs[i];
+    if (m.until <= now) { LE.mechs.splice(i, 1); leFx({ k: 'mechend', id: m.id }); continue; }
+    if (m.dps > 0) {
+      m.acc += m.dps * dt;
+      if (m.acc >= 1) { const d = Math.floor(m.acc); m.acc -= d; const own = LE.pl.get(m.byk) || null; leDmgBoss(own, d, now, 'mech'); }
+    }
+    if (m.k === 'dragon' && now >= m.roar) { m.roar = now + 8000; B.stun = Math.max(B.stun, now + 1200); leFx({ k: 'roar', id: m.id }); }
+  }
+  if (medic) {
+    for (const P of LE.pl.values()) if (!P.down && !P.left && P.hp < P.max) P.hp = Math.min(P.max, P.hp + 4 * dt);
+    if (downs && now >= LE.medicAt) { LE.medicAt = now + 5000; const d = [...LE.pl.values()].filter(P => P.down); if (d.length) { const P = d[Math.floor(Math.random() * d.length)]; P.down = 0; P.hp = Math.round(P.max * 0.5); P.inv = now + 1500; leFx({ k: 'up', n: P.n }); } }
+  }
+  // the gravity well keeps crushing
+  if (B.gv > now) leDmgBoss(LE.gvBy ? LE.pl.get(LE.gvBy) : null, LE.U * LE_ABIL.gravity.dmg / 6 * dt, now, 'mech');
+  // the weaker the boss, the nastier: phases, and a new barrier each time
+  const f = B.hp / B.max, ph = f > 0.75 ? 1 : f > 0.5 ? 2 : f > 0.25 ? 3 : 4;
+  if (ph > B.ph && B.hp > 0) {
+    B.ph = ph; B.bar = B.barMax = Math.round(B.max * 0.03);
+    B.nextAtk = Math.max(B.nextAtk, now + 4500); if (B.tele && B.tele.at < now + 1500) B.tele.at = now + 1500;
+    leFx({ k: 'ph', ph, n: LE_PH[ph - 1] });
+  }
+  if (el > LEC.CAP && !B.enr) { B.enr = true; leFx({ k: 'enr' }); }
+  // the boss attacks (nothing moves while it is frozen or staggered)
+  const still = B.frz > now || B.stun > now;
+  if (still) { B.nextAtk += dt * 1000; if (B.tele) B.tele.at += dt * 1000; }
+  else if (B.tele) { if (now >= B.tele.at) leResolve(now); }
+  else if (now >= B.nextAtk) leNewTele(now);
+  // numbers floating up (one per fighter per beat)
+  for (const P of LE.pl.values()) if (P.pend > 0 && now - LE.lastSnap >= LEC.SNAP - 10) { leFx({ k: 'd', n: P.n, v: P.pend, c: P.crit ? 1 : 0 }); P.pend = 0; P.crit = false; }
+  // how it ends
+  if (B.hp <= 0) return leWin(now);
+  LE.nAct = leActive();
+  if (LE.nAct === 0) { LE.empty += dt; if (LE.empty >= LEC.IDLE) { console.log('[live event] nobody was left in the fight: called off'); return leFinish('Nobody was left in the fight, so the event was called off.'); } } else LE.empty = 0;
+  if (now - LE.lastSnap >= LEC.SNAP - 10) {
+    LE.lastSnap = now;
+    const s = JSON.stringify(leSnap(now, false));
+    for (const P of LE.pl.values()) if (P.c && !P.left) { P.c.raw(s); P.c.send(lePers(P, now)); }
+  }
+}
+function leReward(P, i, n) {
+  const base = P.dmg > 0 || Date.now() - P.t0 > 60000 ? [25000, 25] : [10000, 10];
+  const bonus = i === 0 ? [250000, 250] : i === 1 ? [150000, 150] : i === 2 ? [100000, 100] : i < 10 ? [40000, 40] : i < Math.ceil(n * 0.25) ? [15000, 15] : [0, 0];
+  return { coins: base[0] + bonus[0], dr: base[1] + bonus[1] };
+}
+function leFinMsg(P) {
+  const rank = [...LE.pl.values()].sort((a, b) => b.dmg - a.dmg);
+  return { t: 'lefin', win: LE.win, rh: LE.rh, id: LE.id, top: rank.slice(0, 20).map((x, i) => [x.n, x.dmg, i + 1, x.av]), tot: LE.B ? LE.B.taken : 0, secs: LE.B ? Math.round((LE.t1 - LE.B.born) / 1000) : 0, n: rank.length,
+    you: { rk: P.rk, dmg: P.dmg, hits: P.hits, dodges: P.dodges, downs: P.downs, coins: P.rw ? P.rw.coins : 0, dr: P.rw ? P.rw.dr : 0 }, ch: !LE.rh };
+}
+function leWin(now) {
+  const B = LE.B; B.hp = 0; B.tele = null; LE.mechs = []; LE.win = true; LE.t1 = now;
+  LE.st = 'finale'; LE.t0 = now; LE.due = now + (LE.rh ? LEC.RH_FINALE : LEC.FINALE) * 1000;
+  const rank = [...LE.pl.values()].sort((a, b) => b.dmg - a.dmg);
+  rank.forEach((P, i) => {
+    P.rk = i + 1; P.rw = LE.rh ? { coins: 0, dr: 0 } : leReward(P, i, rank.length);
+    if (!LE.rh) { const u = DB.users[P.k]; if (u) editUser(u, x => { x.coins += P.rw.coins; x.drapkins += P.rw.dr; x.ev18 = { id: LE.id, rk: P.rk, dmg: P.dmg, n: rank.length, at: now }; }); }
+  });
+  if (!LE.rh) { DB.live.wins++; saveSoon(); }
+  console.log(`[live event] #${LE.id} THE UNIVERSE MASTER HAS FALLEN after ${Math.round((now - B.born) / 1000)}s with ${rank.length} fighter(s); top: ${rank.slice(0, 3).map(P => P.n + ' ' + P.dmg).join(', ')}`);
+  leBroadcast();
+  for (const P of rank) if (P.c) { P.c.send(leFinMsg(P)); }
+}
+function leToTrailer(now) {
+  LE.st = 'trailer'; LE.t0 = now; LE.due = now + (LE.rh ? LEC.RH_TRAILER : LEC.TRAILER) * 1000;
+  leBroadcast();   // everybody online sees the trailer, fighters or not
+}
+function leToChapter(now) {
+  const rh = LE.rh, id = LE.id;
+  if (!rh) chapterSwitch(2, 'event ' + id);
+  leFinish('');
+  for (const c of onlineConns()) { c.send({ t: 'ch', n: DB.chapter.n, now: !rh, id }); sendMe(c); }
+  void now;
+}
+function leTick() {
+  if (LE.st === 'idle') return;
+  const now = Date.now();
+  try {
+    if (LE.st === 'lobby') { if (now >= LE.due) leToIntro(now); else if (now - LE.lastPush > 5000) leBroadcast(); }
+    else if (LE.st === 'intro') { if (now >= LE.due) leToBattle(now); }
+    else if (LE.st === 'battle') leBattleStep(now);
+    else if (LE.st === 'finale') { if (now >= LE.due) leToTrailer(now); }
+    else if (LE.st === 'trailer') { if (now >= LE.due) leToChapter(now); }
+  } catch (err) { console.error('live event tick error:', err.stack || err.message); }
+}
+setInterval(leTick, LEC.TICK).unref();
+LE.medicAt = 0; LE.dome = 0; LE.boost = 0; LE.gvBy = '';
+
+/* ---------- the fighters' buttons ---------- */
+H.le_act = function (c, m) {
+  const P = c.le; if (!P || LE.st !== 'battle' || !LE.B || P.left) return;
+  const now = Date.now(), B = LE.B, k = String(m && m.k || '');
+  if (k === 'lane') {
+    if (now < P.cd.ln) return;
+    let to = P.lane;
+    if (Number.isFinite(Number(m.to))) to = Math.round(Number(m.to)); else if (Number(m.d) === -1 || Number(m.d) === 1) to = P.lane + Number(m.d);
+    P.lane = Math.max(0, Math.min(LEC.LANES - 1, to)); P.cd.ln = now + 180; return;
+  }
+  if (P.down > now) return;
+  if (k === 'dodge') { if (now < P.cd.dg) return; P.cd.dg = now + 3500; P.inv = now + 950; leFx({ k: 'roll', n: P.n }); return; }
+  const hit = (mult, ult) => {
+    let d = P.pow * LE.K * mult * (0.9 + Math.random() * 0.2);
+    if (Math.random() < 0.12) { d *= 2; P.crit = true; }
+    if (LE.boost > now) d *= 2;
+    leDmgBoss(P, d, now, 'hit');
+    P.ult = Math.min(100, P.ult + ult);
+  };
+  if (k === 'atk') { if (now < P.cd.a) return; P.cd.a = now + 700; hit(1, 4); }
+  else if (k === 's1') { if (now < P.cd.s1) return; P.cd.s1 = now + 5000; hit(4, 10); leFx({ k: 'sk', n: P.n, s: 1 }); }
+  else if (k === 's2') {
+    if (now < P.cd.s2) return; P.cd.s2 = now + 11000; hit(2.5, 12); leFx({ k: 'sk', n: P.n, s: 2 });
+    for (const Q of LE.pl.values()) if (!Q.down && !Q.left) { Q.hp = Math.min(Q.max, Q.hp + (Q === P ? 30 : 12)); }
+    P.heals++;
+  } else if (k === 's3') {
+    if (P.ult < 100) return; P.ult = 0; hit(30, 0); leFx({ k: 'sk', n: P.n, s: 3 });
+    B.stun = Math.max(B.stun, now + 2000);
+    if (B.tele && B.tele.k !== 'sing' && now >= B.intCd) { B.intCd = now + 20000; B.tele = null; B.nextAtk = now + 3500; for (const Q of LE.pl.values()) Q.mk = false; leFx({ k: 'int', n: P.n }); }
+  }
+};
+H.le_adm = function (c, m) {
+  const P = c.le; if (!P || !P.adm || LE.st !== 'battle' || !LE.B || P.left) return;
+  const now = Date.now(), B = LE.B, k = String(m && m.k || '');
+  const isM = k.startsWith('m_'), id = k.slice(2), D = isM ? LE_MECHS[id] : LE_ABIL[id];
+  if (!/^[ma]_[a-z]+$/.test(k) || (!isM && !k.startsWith('a_')) || !D || !Object.prototype.hasOwnProperty.call(isM ? LE_MECHS : LE_ABIL, id)) return;
+  if ((P.ac[k] || 0) > now) return toast(c, `${D.e} ${D.n} is still recharging.`, 'bad');
+  if (P.en < D.cost) return toast(c, `Not enough command energy (${D.cost} needed).`, 'bad');
+  if (isM) {
+    if (LE.mechs.filter(x => x.by === P.n).length >= LEC.MAXMECH) return toast(c, `You already have ${LEC.MAXMECH} mechs out.`, 'bad');
+    if (LE.mechs.length >= LEC.MAXMECH_ALL) return toast(c, 'The battlefield is full of mechs.', 'bad');
+    P.en -= D.cost; P.ac[k] = now + D.cd * 1000;
+    const mech = { id: ++LE.mid, k: id, by: P.n, byk: P.k, born: now, until: now + D.life * 1000, dps: D.dmg * LE.U / D.life, acc: 0, roar: now + 3000 };
+    LE.mechs.push(mech);
+    leFx({ k: 'mech', m: id, by: P.n, id: mech.id });
+    return;
+  }
+  P.en -= D.cost; P.ac[k] = now + D.cd * 1000;
+  leFx({ k: 'ab', a: id, by: P.n });
+  if (id === 'orbital') leDmgBoss(P, LE.U * D.dmg, now, 'mech');
+  else if (id === 'freeze') { B.frz = Math.max(B.frz, now + 6000); }
+  else if (id === 'heal') { for (const Q of LE.pl.values()) if (!Q.left) { Q.hp = Q.max; if (Q.down) { Q.down = 0; Q.inv = now + 1500; } } }
+  else if (id === 'boost') LE.boost = Math.max(LE.boost, now + 15000);
+  else if (id === 'dome') LE.dome = Math.max(LE.dome, now + 8000);
+  else if (id === 'gravity') { B.gv = Math.max(B.gv, now + 6000); LE.gvBy = P.k; }
+  else if (id === 'breaker') { B.bar = 0; B.stun = Math.max(B.stun, now + 3000); leDmgBoss(P, LE.U * D.dmg, now, 'mech'); }
+};
+H.le_join = function (c) { leJoin(c); };
+H.le_leave = function (c) { leLeave(c, false); };
+H.le_state = function (c) { leSendTo(c); };
+H.le_start = function (c, m) {
+  if (!c.user.owner) return toast(c, '👑 Only an owner can start the live event.', 'bad');
+  const e = leStart(c, { rh: Boolean(m && m.rh), lobby: m && m.lobby, hp: m && m.hp });
+  if (e) toast(c, e, 'bad');
+};
+H.le_stop = function (c) {
+  if (!c.user.owner) return toast(c, '👑 Only an owner can stop the live event.', 'bad');
+  const e = leStop(c); if (e) toast(c, e, 'bad');
+};
+def('liveevent', 'liveevent <start|rehearsal|stop|status> [countdown seconds]   (OWNERS ONLY: the Universe Master live event)', 'Owner', ownerOnly((c, a) => {
+  const w = String(a[0] || 'status').toLowerCase();
+  if (w === 'start' || w === 'rehearsal') { const e = leStart(c, { rh: w === 'rehearsal', lobby: a[1] }); return e || `🌌 The live event${w === 'rehearsal' ? ' (rehearsal)' : ''} is open: everybody online got the JOIN banner.`; }
+  if (w === 'stop') return leStop(c) || '🛑 The live event was called off.';
+  const B = LE.B;
+  return `🌌 Live event: ${LE.st}${LE.rh ? ' (rehearsal)' : ''} · chapter ${DB.chapter.n} · fighters ${leActive()}` + (B ? ` · Universe Master ${B.hp.toLocaleString('en-US')} / ${B.max.toLocaleString('en-US')} HP · phase ${B.ph}` : '') + ` · events held ${DB.live.n}, won ${DB.live.wins}`;
+}));
+
+/* =====================================================================================================
+   v18.5 — THE CHAPTER SYSTEM
+   The game has a chapter number (saved in the data file). Chapter 1 is everything you know. When the live event ends, Chapter 2 starts for everybody:
+   · the Chapter 1 SHOP (the pet eggs, the pets for sale) is retired and the Chapter 2 shop takes its place
+   · the Chapter 1 PETS are put into your VAULT. Nothing is destroyed: the vault is part of your account, the owner can give everything back at any time ("chapter 1 yes")
+   · the limited seasonal pets (winter, Christmas), the owner pets and every Chapter 2 pet stay in your collection
+   · you get the Chapter 2 starter pets, so you are never left with an empty team
+   · an owner's inventory is never touched at all ("nobody can take anything out of an owner's inventory")
+   It happens the same way for accounts that are offline during the event: everybody is moved when the chapter changes, and anybody who still was not is moved when they log in.
+   ===================================================================================================== */
+const chapterKeep = id => {   // these stay in the collection (the seasonal pets, the owner pets, every Chapter 2 mech and the Neon / Mega / fused versions of those)
+  const b = String(id).replace(/^(neon|mega)_/, '');
+  if (WIN_MAP[b] || CHR_MAP[b] || OWN_MAP[b] || C2_MAP[b]) return true;
+  const m = /^fz_([a-z0-9]+)_([a-z0-9]+)$/.exec(String(id));
+  return Boolean(m && C2_MAP[m[1]] && C2_MAP[m[2]]);
+};
+function chapterStarter(u, evId) {   // a fresh start in Chapter 2: the starter pets (and the event's own reward pet for everybody who fought in it)
+  const give = C2_STARTERS.slice();
+  if (evId && u.ev18 && u.ev18.id === evId && C2_MAP[C2_EVENT_PET]) give.push(C2_EVENT_PET);
+  for (const id of give) { if (!C2_MAP[id]) continue; if (!(u.pets[id] > 0)) u.pets[id] = 1; if (u.equip.length < 3 && !u.equip.includes(id) && C2_STARTERS.includes(id)) u.equip.push(id); }
+}
+function chapterMove(u, evId) {   // Chapter 1 -> Chapter 2 for one account
+  if (!u.vault || typeof u.vault !== 'object' || Array.isArray(u.vault)) u.vault = {};
+  if (u.owner) { u.ch = 2; chapterStarter(u, evId); return 0; }   // owners keep everything where it is
+  const keep = {}, keepSh = {}, away = {}, awaySh = {};
+  for (const id of Object.keys(u.pets || {})) {
+    const n = u.pets[id]; if (!(n > 0)) continue;
+    if (chapterKeep(id)) { keep[id] = n; if (u.sh && u.sh[id]) keepSh[id] = true; } else { away[id] = n; if (u.sh && u.sh[id]) awaySh[id] = true; }
+  }
+  let n = 0;
+  if (Object.keys(away).length) {
+    const c1 = u.vault.c1 && typeof u.vault.c1 === 'object' ? u.vault.c1 : (u.vault.c1 = { pets: {}, sh: {}, equip: [], at: Date.now() });
+    if (!c1.pets || typeof c1.pets !== 'object') c1.pets = {}; if (!c1.sh || typeof c1.sh !== 'object') c1.sh = {};
+    for (const id in away) { c1.pets[id] = (c1.pets[id] || 0) + away[id]; n += away[id]; }
+    Object.assign(c1.sh, awaySh);
+    c1.equip = (u.equip || []).filter(id => away[id]).slice(0, 3);
+    c1.at = Date.now();
+  }
+  u.pets = keep; u.sh = keepSh; u.equip = (u.equip || []).filter(id => keep[id]);
+  u.ch = 2;
+  chapterStarter(u, evId);
+  return n;
+}
+function chapterSync(u) {   // anybody who is behind the chapter catches up (login). Never throws.
+  try {
+    leDB();
+    if (!(u.ch >= 1)) u.ch = 1;
+    if (DB.chapter.n >= 2 && u.ch < 2) { chapterMove(u, DB.chapter.ev); return true; }
+    if (DB.chapter.n < 2 && u.ch >= 2 && !u.owner) { /* Chapter 1 was restored while they were away: their vault is handed back below */ chapterBack(u); return true; }
+  } catch (err) { console.error('chapterSync error for ' + (u && u.name) + ':', err.stack || err.message); }
+  return false;
+}
+function chapterBack(u) {   // the vault is emptied back into the collection (the "undo")
+  const c1 = u.vault && u.vault.c1;
+  let n = 0;
+  if (c1 && c1.pets) {
+    for (const id in c1.pets) { if (!(c1.pets[id] > 0)) continue; u.pets[id] = (u.pets[id] || 0) + c1.pets[id]; n += c1.pets[id]; if (c1.sh && c1.sh[id]) u.sh[id] = true; }
+    for (const id of (c1.equip || [])) if (u.pets[id] > 0 && !u.equip.includes(id) && u.equip.length < 3) u.equip.push(id);
+    delete u.vault.c1;
+  }
+  u.ch = DB.chapter.n >= 2 ? 2 : 1;
+  return n;
+}
+function chapterSwitch(n, why) {
+  leDB();
+  if (n === 2) {
+    DB.chapter.n = 2; DB.chapter.at = Date.now(); DB.chapter.ev = LE.id;
+    let moved = 0, pets = 0;
+    for (const k in DB.users) { const u = DB.users[k]; if ((u.ch || 1) < 2) { pets += chapterMove(u, LE.id); moved++; } }
+    saveNow();
+    console.log(`[chapter] CHAPTER 2 is live (${why || 'owner'}): ${moved} account(s) moved, ${pets} Chapter 1 pet(s) are safe in the vaults`);
+    return { moved, pets };
+  }
+  // back to Chapter 1: every vault is emptied back into its owner's collection
+  DB.chapter.n = 1; DB.chapter.at = Date.now();
+  let back = 0, accts = 0;
+  for (const k in DB.users) { const u = DB.users[k]; if (u.vault && u.vault.c1) { back += chapterBack(u); accts++; } u.ch = 1; }
+  saveNow();
+  console.log(`[chapter] CHAPTER 1 is back (${why || 'owner'}): ${accts} vault(s) emptied, ${back} pet(s) returned`);
+  return { moved: accts, pets: back };
+}
+const vaultBrief = u => { const c1 = u.vault && u.vault.c1; if (!c1 || !c1.pets) return null; let n = 0, k = 0; for (const id in c1.pets) if (c1.pets[id] > 0) { n += c1.pets[id]; k++; } return n ? { n, k, ids: Object.keys(c1.pets).slice(0, 400).map(id => [id, c1.pets[id], c1.sh && c1.sh[id] ? 1 : 0]) } : null; };
+def('chapter', 'chapter <status | 2 yes | 1 yes>   (OWNERS ONLY: which chapter the game is in. "2 yes" starts Chapter 2 without an event, "1 yes" brings Chapter 1 back and empties every vault)', 'Owner', ownerOnly((c, a) => {
+  const w = String(a[0] || 'status').toLowerCase(), yes = String(a[1] || '').toLowerCase() === 'yes';
+  leDB();
+  if (w === 'status') {
+    let v = 0, pets = 0; for (const k in DB.users) { const b = vaultBrief(DB.users[k]); if (b) { v++; pets += b.n; } }
+    return `📖 Chapter ${DB.chapter.n}${DB.chapter.at ? ' since ' + new Date(DB.chapter.at).toISOString().slice(0, 16).replace('T', ' ') : ''} · ${v} vault(s) hold ${pets} Chapter 1 pet(s) · ${Object.keys(DB.users).length} accounts`;
+  }
+  if (w !== '1' && w !== '2') return 'Use: chapter status | chapter 2 yes | chapter 1 yes';
+  if (!yes) return `This changes the game for everybody. Run it again with "yes" at the end: chapter ${w} yes`;
+  if (LE.st !== 'idle') return 'A live event is running. Stop it first.';
+  const n = Number(w);
+  if (DB.chapter.n === n) return `Already in Chapter ${n}.`;
+  const r = chapterSwitch(n, 'command by ' + c.user.name);
+  for (const cn of onlineConns()) { chapterSync(cn.user); cn.send({ t: 'ch', n: DB.chapter.n, now: n === 2, id: LE.id }); sendMe(cn); }
+  return `📖 Chapter ${n} is live. ${n === 2 ? r.moved + ' account(s) moved; ' + r.pets + ' pet(s) are safe in the vaults.' : r.moved + ' vault(s) emptied; ' + r.pets + ' pet(s) returned.'}`;
+}));
+function vaultCount(u) { const c1 = u && u.vault && u.vault.c1; if (!c1 || !c1.pets) return 0; let n = 0; for (const id in c1.pets) if (c1.pets[id] > 0) n += c1.pets[id]; return n; }
+// the VAULT: what Chapter 1 put away for this account (a read-only look: the owner gives everything back with "chapter 1 yes")
+H.vault = function (c) {
+  const u = c.user; if (!u) return;
+  const c1 = u.vault && u.vault.c1 && u.vault.c1.pets ? u.vault.c1 : null;
+  const pets = {}, sh = {};
+  if (c1) for (const id in c1.pets) if (c1.pets[id] > 0 && petById(id)) { pets[id] = c1.pets[id]; if (c1.sh && c1.sh[id]) sh[id] = 1; }
+  c.send({ t: 'vault', pets, sh, n: vaultCount(u), at: c1 ? c1.at || 0 : 0, ch: chapterNow() });
+};
+// the mechs (Chapter 2 pets): list them, give them all (owners only, like the other "all the pets" commands)
+def('mechlist', 'mechlist [tier]   (the Chapter 2 mech pets)', 'Pets', (c2, a) => { const tr = tierArg(a[0]); return (tr ? [tr] : TIERS).map(t2 => `${t2}: ` + C2_BY_TIER[t2].map(p => `${p.e}${p.id}${p.ev ? '(event)' : ''}`).join(' ')).join('\n'); });
+def('mechall', 'mechall <user>   (OWNERS ONLY: one of every Chapter 2 mech pet)', 'Owner', ownerOnly((c2, a) => {
+  const t = userArg(a[0]); if (!t) return 'Unknown player';
+  editUser(t, x => { for (const p of C2_PETS) if (!(x.pets[p.id] > 0)) addPet(x, p.id, 1); });
+  return `${t.name} now has all ${C2_PETS.length} mech pets.`;
+}));
+/*LE:END*/
+
 function reqIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim(); }
 function sameOrigin(req) { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch (_) { return false; } }
 function sendJson(res, code, o, extra) { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, extra || {})); res.end(JSON.stringify(o)); }
@@ -14430,7 +15056,7 @@ server.on('upgrade', (req, socket) => {
 server.keepAliveTimeout = 125000; server.headersTimeout = 126000;   // longer than a hosting proxy keeps a connection open (the Node default of 5 s makes random 502 errors there)
 server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v18.4 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v18.5 listening on port ${PORT}`);
   console.log(`Node ${process.version} · page: ${HTML_FILE}${fs.existsSync(HTML_FILE) ? '' : '   ⚠️ NOT FOUND: put index.html in the same folder as server.js'}`);
   if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn('ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts. Players can still get their hero back (their browser keeps a signed copy) while PASSPORT_KEY (or ADMIN_CODE) stays the same. For a permanent save add a Render Disk and set DATA_DIR to its mount path (for example /var/data).');
   setTimeout(() => pageLoad((e, pg) => { if (!e) pageZip(pg.raw, pg.tag); }), 1500);
