@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v18.5 — by Chris and Adam
+  EXPLODED UNIVERSE v18.8 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved) or DATA_DIR (a folder for it), PASSPORT_KEY (optional), NO_MIRROR=1
@@ -1106,7 +1106,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} }, live: { n: 0, last: 0, wins: 0 }, chapter: { n: 1, at: 0, ev: 0 } };
+const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} }, live: { n: 0, last: 0, wins: 0 }, chapter: { n: 1, at: 0, ev: 0 }, wrd: { b: {}, ch: {} } };
 
 /* ============================ v10: STEAL A PET — the numbers (pet values, the account data) ============================
    The world itself (bases, red carpet, stealing, admin abuse events) is further down in this file. This first block only holds what
@@ -1297,6 +1297,7 @@ try {
     DB.stlOpen = raw.stlOpen === true;
     if (raw.live && typeof raw.live === 'object') DB.live = raw.live;   // v18.5: the live event counters
     if (raw.chapter && typeof raw.chapter === 'object') DB.chapter = raw.chapter;   // v18.5: which CHAPTER the game is in
+    if (raw.wrd && typeof raw.wrd === 'object') DB.wrd = { b: raw.wrd.b && typeof raw.wrd.b === 'object' ? raw.wrd.b : {}, ch: raw.wrd.ch && typeof raw.wrd.ch === 'object' ? raw.wrd.ch : {} };   // v18.8: World Drop boards and challenge codes
     if (raw.xl && typeof raw.xl === 'object') DB.xl = { b: raw.xl.b && typeof raw.xl.b === 'object' ? raw.xl.b : {}, r: raw.xl.r && typeof raw.xl.r === 'object' ? raw.xl.r : {} };   // v16: the WORLDS leaderboards
     if (raw.winter && typeof raw.winter === 'object' && raw.winter.set === true) DB.winter = { mode: ['on', 'off', 'auto'].includes(raw.winter.mode) ? raw.winter.mode : WIN_ENV, day: Math.max(0, Math.min(25, Math.floor(Number(raw.winter.day) || 0))), set: true };   // an admin's choice is kept across restarts; until an admin chooses, the WINTER env var decides
     if (raw.xmas && typeof raw.xmas === 'object' && raw.xmas.set === true) DB.xmas = { mode: ['on', 'off', 'auto'].includes(raw.xmas.mode) ? raw.xmas.mode : XMAS_ENV, set: true };   // the Christmas switch an admin chose is kept across restarts
@@ -1761,7 +1762,7 @@ function login(c, u, reuseTok) {
     })),
     CAMP, WARPS, RISKS, GAL_JUMPS,
     ARC: arcPublic(),
-    CH: DB.chapter.n, C2: C2_PETS, LEC: LE_CAT,
+    CH: DB.chapter.n, C2: C2_PETS, LEC: LE_CAT, TV: tvPublic(),
     CLASSES, COSMETICS, ITEMS, LEGENDS: LEGENDS.map(l => ({ id: l.id, n: l.n, e: l.e, sub: l.sub, base: l.base, reward: l.reward, kit: l.kit })), LOOK_SLOTS,
     ARENA_R,
     poll: serializePoll(),
@@ -5557,6 +5558,48 @@ const tradableCos = z => Boolean(z && z.cur !== 'x' && z.price > 0);
 const emptyOffer = () => ({ pets: [], coins: 0, drap: 0, items: {}, cos: [] });
 const offerEmpty = o => !o.pets.length && !o.coins && !o.drap && !Object.keys(o.items).length && !o.cos.length;
 const offerSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* ---------- v18.6: TRADE POINTS ----------
+   A value in points for everything that can be traded, so both players can see at once whether a deal is fair (like a community value list, but built in).
+   A pet's points come from how hard it is to get (its rarity), how strong it is compared with the other pets of the same rarity, and a few simple multipliers.
+   Coins and drapkins count too (1 point = 1,000 coins = 5 drapkins), and so do potions and style gear (by their shop price). Everybody sees the same numbers. */
+const TV_CFG = { coin: 1000, drap: 5, sh: 1.5, neon: 5, mega: 25, hyb: 1.2, lim: 1.5, ev: 4 };
+const TV_TIER = { Common: 1, Rare: 3, Epic: 10, Legendary: 35, Mythic: 150, Divine: 700, Secret: 3500, OG: 18000 };
+const tvRound = v => Math.round(v * 10) / 10;
+let TV_PETS = null;   // id -> points of the plain pet; made once, the first time it is needed (every pet table exists by then)
+function tvInit() {
+  if (TV_PETS) return TV_PETS;
+  const all = [...PETS, ...WIN_PETS, ...CHR_PETS, ...C2_PETS];   // everything that can be traded (the owners' pets cannot)
+  const lim = {};
+  for (const t of TIERS) { const l = all.filter(q => q.tier === t).map(q => Math.max(1, q.p)); lim[t] = l.length ? [Math.log(Math.min(...l)), Math.log(Math.max(...l))] : [0, 1]; }
+  const T = Object.create(null);
+  for (const q of all) {
+    const [lo, hi] = lim[q.tier], r = hi > lo ? (Math.log(Math.max(1, q.p)) - lo) / (hi - lo) : 0.5;
+    let v = TV_TIER[q.tier] * (0.6 + 1.2 * r);   // inside a rarity the weakest pet is worth 0.6x and the strongest 1.8x of the rarity's base
+    if (q.win || q.xm) v *= TV_CFG.lim;           // the limited winter and Christmas pets
+    if (q.ev) v *= TV_CFG.ev;                     // the live event's reward pet
+    T[q.id] = tvRound(v);
+  }
+  TV_PETS = T;
+  return T;
+}
+function tvPet(id) {   // the points of one pet: plain, Neon, Mega Neon or a hybrid (0 = cannot be traded)
+  const T = tvInit(); id = String(id || '');
+  if (T[id] != null) return T[id];
+  let m = /^neon_([a-z0-9]+)$/.exec(id); if (m && T[m[1]] != null) return tvRound(T[m[1]] * TV_CFG.neon);
+  m = /^mega_([a-z0-9]+)$/.exec(id); if (m && T[m[1]] != null) return tvRound(T[m[1]] * TV_CFG.mega);
+  m = /^fz_([a-z0-9]+)_([a-z0-9]+)$/.exec(id); if (m && T[m[1]] != null && T[m[2]] != null) return tvRound((T[m[1]] + T[m[2]]) * TV_CFG.hyb);
+  return 0;
+}
+const tvShop = z => (z && z.price > 0 ? (z.cur === 'd' ? z.price / TV_CFG.drap : z.cur === 'c' ? z.price / TV_CFG.coin : 0) : 0);
+function tvOffer(o) {   // the points of everything in one side's offer
+  let pets = 0, items = 0, cos = 0;
+  for (const q of o.pets) { const b = tvPet(q.id); pets += b * q.n + (q.sh ? b * (TV_CFG.sh - 1) : 0); }
+  for (const k of TRADE_ITEMS) if (o.items[k]) items += tvShop(ITEM[k]) * o.items[k];
+  for (const id of o.cos) cos += tvShop(COSM[id]);
+  const coins = o.coins / TV_CFG.coin, drap = o.drap / TV_CFG.drap;
+  return { total: tvRound(pets + items + cos + coins + drap), pets: tvRound(pets), items: tvRound(items), cos: tvRound(cos), coins: tvRound(coins), drap: tvRound(drap) };
+}
+const tvPublic = () => ({ cfg: TV_CFG, tier: TV_TIER, pets: tvInit() });
 function cleanOffer(u, raw) {
   const o = emptyOffer(); raw = raw && typeof raw === 'object' ? raw : {};
   const seen = new Set();
@@ -5601,7 +5644,7 @@ function tradeBlock(c, other) {
 function tradeView(T, side) {
   const me = T[side], them = T[side === 'a' ? 'b' : 'a'], U = them.c.user || {};
   return { t: 'trade', k: 'state', tid: T.id, rev: T.rev, phase: T.phase, confirmLeft: T.phase === 'confirm' ? Math.max(0, T.confirmAt - Date.now()) : 0,
-    other: { name: U.name, av: U.av, lv: U.level }, mine: { offer: me.offer, locked: me.locked, ok: me.ok }, theirs: { offer: them.offer, locked: them.locked, ok: them.ok }, say: T.say.slice(-14) };
+    other: { name: U.name, av: U.av, lv: U.level }, mine: { offer: me.offer, locked: me.locked, ok: me.ok }, theirs: { offer: them.offer, locked: them.locked, ok: them.ok }, pts: { mine: tvOffer(me.offer).total, theirs: tvOffer(them.offer).total }, say: T.say.slice(-14) };
 }
 function tradePush(T) { T.last = Date.now(); for (const sd of ['a', 'b']) if (T[sd].c && !T[sd].c.closed) T[sd].c.send(tradeView(T, sd)); }
 function tradeEnd(T, byConn, text) {
@@ -5646,13 +5689,14 @@ function execTrade(T) {
   };
   mv(ua, ub, oa); mv(ub, ua, ob);
   ua.tc = (ua.tc || 0) + 1; ub.tc = (ub.tc || 0) + 1;
-  DB.trades.push({ t: Date.now(), a: ua.name, b: ub.name, ga: offerText(oa), gb: offerText(ob) });
+  const pa = tvOffer(oa).total, pb = tvOffer(ob).total;   // points: what A gave, what B gave
+  DB.trades.push({ t: Date.now(), a: ua.name, b: ub.name, ga: offerText(oa), gb: offerText(ob), pa, pb });
   if (DB.trades.length > 300) DB.trades.splice(0, DB.trades.length - 300);
   editUser(ua, () => {}); editUser(ub, () => {});
   clearInterval(T.timer);
   for (const sd of ['a', 'b']) { const cn = T[sd].c; tradesBy.delete(key(cn.user.name)); }
-  A.send({ t: 'trade', k: 'done', tid: T.id, with: ub.name, gave: offerText(oa), got: offerText(ob) });
-  B.send({ t: 'trade', k: 'done', tid: T.id, with: ua.name, gave: offerText(ob), got: offerText(oa) });
+  A.send({ t: 'trade', k: 'done', tid: T.id, with: ub.name, gave: offerText(oa), got: offerText(ob), gp: pa, tp: pb });
+  B.send({ t: 'trade', k: 'done', tid: T.id, with: ua.name, gave: offerText(ob), got: offerText(oa), gp: pb, tp: pa });
 }
 H.trade = function (c, m) {
   const u = c.user; if (!u || !m || typeof m.k !== 'string') return;
@@ -5694,7 +5738,7 @@ H.trade = function (c, m) {
     case 'dnd': { c.tradeDnd = Boolean(m.on); return toast(c, c.tradeDnd ? '🔕 Trade requests are off.' : '🔔 Trade requests are on.'); }
     case 'hist': {
       const k0 = key(u.name);
-      return c.send({ t: 'trade', k: 'hist', list: DB.trades.filter(x => key(x.a) === k0 || key(x.b) === k0).slice(-20).reverse().map(x => ({ t: x.t, with: key(x.a) === k0 ? x.b : x.a, gave: key(x.a) === k0 ? x.ga : x.gb, got: key(x.a) === k0 ? x.gb : x.ga })), count: u.tc || 0 });
+      return c.send({ t: 'trade', k: 'hist', list: DB.trades.filter(x => key(x.a) === k0 || key(x.b) === k0).slice(-20).reverse().map(x => ({ t: x.t, with: key(x.a) === k0 ? x.b : x.a, gave: key(x.a) === k0 ? x.ga : x.gb, got: key(x.a) === k0 ? x.gb : x.ga, gp: key(x.a) === k0 ? x.pa : x.pb, tp: key(x.a) === k0 ? x.pb : x.pa })), count: u.tc || 0 });
     }
   }
   if (!T || !sd || T.id !== Number(m.tid)) return;
@@ -6037,6 +6081,11 @@ def('equippet', 'equippet <user> <pet>   (put a pet in their party, max 3)', 'Pe
   const t = userArg(a[0]), p = petArg(a[1]); if (!t) return 'Unknown player'; if (!p) return 'Unknown pet. Type: petlist';
   editUser(t, x => { if (!x.pets[p.id]) addPet(x, p.id, 1); x.equip = x.equip.filter(q => q !== p.id); x.equip.unshift(p.id); x.equip = x.equip.slice(0, 3); });
   return `${p.e} ${p.n} is now in ${t.name}'s party`;
+});
+def('petvalue', 'petvalue <pet>   (the trade points of a pet: plain, shiny, Neon and Mega Neon)', 'Pets', (c, a) => {
+  const q = petArg(a.join(' ')); if (!q) return 'Unknown pet. Type: petlist';
+  const b = tvPet(q.id); if (!(b > 0)) return `${q.e} ${q.n}: cannot be traded, so it has no points.`;
+  return `${q.e} ${q.n} (${q.tier}): ${b} pts · shiny ${tvRound(b * TV_CFG.sh)} · Neon ${tvPet('neon_' + q.id)} · Mega Neon ${tvPet('mega_' + q.id)}   (1 pt = ${TV_CFG.coin.toLocaleString('en-US')} coins = ${TV_CFG.drap} drapkins)`;
 });
 def('petlist', 'petlist [tier]   (every pet id; owners: petlist owner shows the 120 owner pets)', 'Pets', (c, a) => {
   if (key(a[0]) === 'owner') return c.user.owner ? `👑 ${OWN_PETS.length} owner pets:\n` + OWN_PETS.map(p => `${p.e}${p.id}`).join(' ') : '👑 Owners only.';
@@ -11069,7 +11118,7 @@ def('sqprize', 'sqprize <coins>', 'Inc Games', (c, a) => { if (!c.sq || !c.sq.gm
    NOTE (v18 interim): lr, er, tm and fs are switched OFF (count 0) until the walk-around rooms have a game screen and tests; planned sizes are lr 10 · er 8 · tm 6 · fs 12.
    A world is named "<engine><number>", for instance ob7 or du12. Maps, weapons and hazards are plain functions of their numbers.
    ===================================================================================================== */
-const XW_N = { ob: 50, du: 72, sv: 26, tg: 28, si: 34, ty: 28, td: 16, lr: 0, er: 0, tm: 0, fs: 12, sp: 1 };   // sp = the sports (v17): sp0 is table tennis; they are NOT part of the worlds
+const XW_N = { ob: 50, du: 72, sv: 26, tg: 28, si: 34, ty: 28, td: 16, lr: 0, er: 0, tm: 0, fs: 13, sp: 1 };   // sp = the sports (v17): sp0 is table tennis; they are NOT part of the worlds
 const XW_KINDS = ['ob', 'du', 'sv', 'tg', 'si', 'ty', 'td', 'lr', 'er', 'tm', 'fs'];
 const XW_TOTAL = XW_KINDS.reduce((a, k) => a + XW_N[k], 0);
 function xwParse(id) {
@@ -11151,7 +11200,7 @@ const xtMapOf = o => o.th != null ? 13 + o.th : o.kind.map[o.v];   // which aren
 
 /* ---------- the arenas: a floor, boxes you can stand on or hide behind, and spawn points (x, z, heading) ----------
    box = [x, z, width, depth, height, floorY]. The same function builds the same arena on both sides. */
-const XW_MAPS_N = 21, _xwMapCache = {};     // 13 arenas + the 8 chameleon rooms
+const XW_MAPS_N = 22, _xwMapCache = {};     // 13 arenas + the 8 chameleon rooms + the empty room of the fun server (21)
 function xwMap(i) {
   i = ((i | 0) % XW_MAPS_N + XW_MAPS_N) % XW_MAPS_N;
   if (_xwMapCache[i]) return _xwMapCache[i];
@@ -11188,6 +11237,7 @@ function xwMap(i) {
       for (let k = 0; k < 6; k++) { const a = k * 1.047; add([Math.cos(a) * 12.5, Math.sin(a) * 12.5, 3, 3, 1 + (k % 3) * .6]); }
       break;
     }
+    case 21: M.name = 'Empty Room'; M.hw = 32; M.hd = 24; break;   // v18.7: a big bare floor with nothing on it (the fun server's Empty Room)
     default: xwChamBuild(M, i - 13);   // the chameleon rooms (xw_a_y_cham.js)
   }
   const sp = [], spA = [], spB = [];
@@ -11199,6 +11249,7 @@ function xwMap(i) {
     }
   }
   M.spA = spA; M.spB = spB; M.sp = spA.concat(spB);
+  if (i === 21) { const q = []; for (let k = 0; k < 12; k++) { const t = k / 12 * 6.2832; q.push([Math.cos(t) * 3.4, Math.sin(t) * 3.4, Math.atan2(-Math.cos(t), -Math.sin(t))]); } M.spA = q.filter((_, k) => k % 2 === 0); M.spB = q.filter((_, k) => k % 2 === 1); M.sp = q; }   // the empty room: everybody starts in a ring in the middle, facing each other
   /* spawn points that happen to be inside a box are nudged out of it */
   for (const p of M.sp) for (const b of M.boxes) if (Math.abs(p[0] - b[0]) < b[2] / 2 + .6 && Math.abs(p[1] - b[1]) < b[3] / 2 + .6 && (b[5] || 0) < 1) { p[0] += (p[0] < 0 ? 1 : -1) * (b[2] / 2 + 1.2); }
   _xwMapCache[i] = M;
@@ -11450,8 +11501,21 @@ const XR_PROPS = [
   ['statue', 'monument sculpture', 1.6, 4, 1.6], ['sofa', 'couch', 2.8, 1.1, 1.1], ['tv', 'television screen monitor', 2, 1.4, .3], ['piano', 'keyboard', 2, 1.3, 1.6], ['robot', 'droid android', 1.4, 3, 1.2],
   ['dragon', 'wyvern', 5, 3.6, 8], ['crystal', 'gem diamond jewel', 1.6, 2.6, 1.6], ['volcano', 'lava-mountain', 8, 6, 8], ['windmill', 'turbine', 4, 9, 4], ['flag', 'banner pennant', .3, 4, 1.4],
   ['cloud', 'clouds', 4, 1.6, 2.6], ['star', 'stars', 1.4, 1.4, .3], ['heart', 'hearts', 1.4, 1.2, .3], ['discoball', 'disco mirrorball', 1.4, 1.4, 1.4], ['umbrella', 'parasol', 2.6, 2.6, 2.6],
-  ['bookshelf', 'shelf shelves library', 3, 3, 1], ['mountain', 'hill peak', 12, 9, 12], ['halfpipe', 'skate skateboard', 8, 2.6, 4], ['tunnel', 'pipe', 3, 3, 8], ['bed', 'bunk', 2.4, 1, 3.4],
-  ['fridge', 'refrigerator', 1.4, 2.6, 1.4], ['court', 'basketball-court', 28, .1, 15], ['pitch', 'soccer-field football-field field', 40, .1, 24], ['track', 'racetrack road', 6, .1, 40], ['ring', 'boxing-ring', 8, 1.2, 8]
+  ['bookshelf', 'shelf shelves', 3, 3, 1], ['mountain', 'hill peak', 12, 9, 12], ['halfpipe', 'skate skateboard', 8, 2.6, 4], ['tunnel', 'pipe', 3, 3, 8], ['bed', 'bunk', 2.4, 1, 3.4],
+  ['fridge', 'refrigerator', 1.4, 2.6, 1.4], ['court', 'tennis-court', 28, .1, 15], ['pitch', 'soccer-field football-field field', 40, .1, 24], ['track', 'racetrack road', 6, .1, 40], ['ring', 'boxing-ring', 8, 1.2, 8],
+  /* ---- v18.7: 71 more things (plain shapes, animals, vehicles, food, spooky and fantasy things, town things, the sky). The first 70 above never change; these go at the end. ---- */
+  ['sphere', 'orb globe', 2, 2, 2], ['cylinder', 'tube pillar-block', 1.6, 2.4, 1.6], ['cone', 'traffic-cone', 1.6, 2.2, 1.6], ['dome', 'hemisphere half-sphere', 3.4, 1.8, 3.4], ['slab', 'tile floor-tile paving', 4, .3, 4], ['beam', 'log plank pole stick', 4, .5, .5],
+  ['cow', 'cattle bull ox calf', 1.4, 1.6, 2.6], ['pig', 'piglet hog boar', 1, .9, 1.7], ['sheep', 'lamb ram', 1.1, 1.1, 1.6], ['chicken', 'hen rooster', .6, .8, .8], ['horse', 'pony stallion', 1, 2, 2.6], ['cat', 'kitten kitty', .6, .7, 1.1],
+  ['dog', 'puppy hound', .7, .8, 1.2], ['rabbit', 'bunny hare', .5, .8, .7], ['lion', 'lioness', 1.2, 1.5, 2.4], ['tiger', 'leopard cheetah', 1.1, 1.4, 2.4], ['elephant', 'mammoth', 2.4, 3, 4.4], ['giraffe', '', 1.4, 5.4, 2.6],
+  ['penguin', '', .9, 1.4, .8], ['bear', 'grizzly polar-bear', 1.6, 2, 2], ['fish', 'goldfish', .6, .6, 1.2], ['shark', '', 1.2, 1.6, 4.8], ['whale', 'dolphin orca', 3.4, 2.6, 8], ['turtle', 'tortoise', 1.6, .8, 2],
+  ['duck', 'goose swan', .6, .8, .9], ['monkey', 'ape chimp chimpanzee gorilla', .9, 1.4, .8], ['frog', 'toad', .5, .5, .6], ['bird', 'parrot owl eagle seagull', .5, .7, .8],
+  ['plane', 'airplane aeroplane jet airliner aircraft', 7, 2.4, 8], ['helicopter', 'chopper heli', 2.4, 3, 6.2], ['train', 'locomotive railway-engine', 2.4, 3, 8], ['tractor', 'digger bulldozer', 2.2, 2.6, 3.4], ['bike', 'bicycle motorbike motorcycle scooter', .7, 1.2, 1.9], ['sled', 'sleigh toboggan sledge', 1.4, 1, 3],
+  ['icecream', 'ice-cream gelato sundae', .9, 1.8, .9], ['donut', 'doughnut', 1.6, .6, 1.6], ['pizza', '', 2.2, .15, 2.2], ['burger', 'hamburger cheeseburger sandwich', 1.4, 1.2, 1.4], ['lollipop', 'sucker', .9, 2, .3], ['candycane', 'candy-cane', .8, 2, .4],
+  ['ghost', 'spirit spook phantom', 1.2, 2, 1.2], ['pumpkin', 'jack-o-lantern jackolantern', 1.4, 1.2, 1.4], ['gravestone', 'grave tombstone headstone', 1, 1.4, .4], ['chest', 'treasure treasure-chest loot', 1.4, 1, 1], ['cannon', '', 1.2, 1.2, 2.6], ['throne', 'royal-chair', 1.6, 3, 1.4],
+  ['torch', 'wall-torch', .5, 2, .5], ['cauldron', 'witch-pot potion-pot', 1.6, 1.4, 1.6], ['sword', 'blade', .4, 3, .2], ['anchor', '', 1.4, 2, .4], ['skeleton', 'skull bones', .9, 1.8, .5], ['portal', 'warp-gate magic-door', 3.4, 4, .8], ['shield', '', 1.2, 1.4, .3],
+  ['ladder', '', .8, 3.6, .3], ['wishingwell', 'wishing-well water-well', 1.8, 2.2, 1.8], ['mailbox', 'postbox letterbox', .5, 1.4, .6], ['trafficlight', 'traffic-light stoplight traffic-signal', .5, 3.6, .5], ['stall', 'market-stall shop-stand booth kiosk food-stand', 3, 2.8, 2], ['counter', 'bar shop-counter', 3.2, 1.1, 1],
+  ['speaker', 'amp amplifier loudspeaker', 1, 1.6, .8], ['drumkit', 'drum-kit drum-set drumset', 2, 1.4, 2], ['hammock', '', 3, 1.6, 1.4], ['scarecrow', '', 1.2, 2.6, .5], ['haystack', 'hay hay-bale hay-stack', 2, 1.6, 2], ['barn', 'stable shed', 6, 5.4, 8],
+  ['lighthouse', '', 3, 11, 3], ['sandcastle', 'sand-castle', 2.4, 2, 2.4], ['xmastree', 'christmas-tree xmas-tree holiday-tree', 3, 6, 3], ['sun', 'sunshine', 3, 3, .6], ['moon', '', 2.6, 2.6, .8], ['planet', 'saturn jupiter mars earth', 3.4, 2.6, 3.4], ['rainbowarch', 'rainbow-arch rainbow-bridge', 14, 7, .8]
 ];
 /* colours a builder can ask for: [name, other words, red, green, blue] — the order never changes */
 const XR_COLS = [
@@ -11460,7 +11524,7 @@ const XR_COLS = [
   ['cyan', 'turquoise aqua', .2, .85, .9], ['teal', '', .1, .6, .6], ['rainbow', 'colorful colourful multicolor', 1, .4, .8], ['neon', 'glowing glow', .3, 1, .6]
 ];
 
-/* ---------- the fun server's twelve hangout spaces (each uses one of the arena floor plans, with its own sky) ---------- */
+/* ---------- the fun server's hangout spaces: twelve ready-made places and (the last one) the EMPTY ROOM (each uses one of the arena floor plans, with its own sky) ---------- */
 const XF_SPACES = [
   { n: 'Sunny Park', e: '🌳', map: 1, th: 0, d: 'Trees, benches and a fountain in the sun.' },
   { n: 'Beach Party', e: '🏖️', map: 8, th: 1, d: 'Sand, palms and a pool to splash in.' },
@@ -11473,7 +11537,8 @@ const XF_SPACES = [
   { n: 'Skate Plaza', e: '🛹', map: 8, th: 8, d: 'Ramps and rails to roll around.' },
   { n: 'Candy Land', e: '🍭', map: 4, th: 9, d: 'Cakes, balloons and giant sweets.' },
   { n: 'Moon Base', e: '🌙', map: 10, th: 10, d: 'A round moon base with low-gravity vibes.' },
-  { n: 'Haunted Garden', e: '🎃', map: 9, th: 11, d: 'A hedge maze with pumpkins and ghosts.' }
+  { n: 'Haunted Garden', e: '🎃', map: 9, th: 11, d: 'A hedge maze with pumpkins and ghosts.' },
+  { n: 'Empty Room', e: '🪄', map: 21, th: 12, d: 'A completely empty room. Ask the Builder Bot to make it anything: a beach party, a race track, a haunted house…', empty: 1 }   // v18.7: the Fun Room itself (the twelve above are ready-made starting places)
 ];
 
 /* =====================================================================================================
@@ -11618,6 +11683,7 @@ function xfDecor(n) {
     case 8: ring('lamp', 8, R, 8); at('halfpipe', 12, -10, 0, 10); at('ramp', -12, -10, 0, 0); at('car', 14, 9, 1.4, 4); at('sign', -14, 9, 0, 2); break;
     case 9: ring('cake', 5, R, 6); ring('balloon', 10, R - 2, 14); ring('present', 6, R - 1, 14); at('trampoline', 0, -R + 4, 0, 14); at('slide', 14, -8, 0, 1); break;
     case 10: ring('crystal', 10, R, 13); at('rocket', -13, -9, 0, 7); at('ufo', 12, -9, 0, 12); ring('rock', 8, R - 1, 10); break;
+    case 12: break;   // the Empty Room starts with nothing in it
     default: ring('tree', 10, R, 11); ring('bush', 10, R - 2, 3); at('statue', -12, -11, 0, 10); at('lamp', 12, 9, 0, 9); at('lamp', -12, 9, 0, 9);
   }
   return out;
@@ -11631,16 +11697,17 @@ function xfDecor(n) {
    ===================================================================================================== */
 /* more words for the same things (the Builder Bot understands every word here, with an "s" on the end too). Two words joined by a hyphen are one name. */
 const XF_MORE = {
-  tree: 'christmas-tree pine-tree oak-tree', palm: 'palm-tree', rock: 'rocks boulders', bush: 'bushes', flower: 'flowers blossom', house: 'building villa mansion apartment shop store', tower: 'skyscraper lighthouse turret', castle: 'palace kingdom',
+  tree: 'pine-tree oak-tree', palm: 'palm-tree', rock: 'rocks boulders', bush: 'bushes', flower: 'flowers blossom', house: 'building villa mansion apartment shop store', tower: 'skyscraper turret', castle: 'palace kingdom',
   lamp: 'street-light lamppost lamp-post streetlight', crate: 'boxes blocks block cubes', ramp: 'jump-ramp', stairs: 'stair staircase steps', platform: 'stage podium', arch: 'gate gateway', pool: 'swimming-pool pond lake puddle water', campfire: 'fire bonfire',
   car: 'truck bus van taxi vehicle', boat: 'ship yacht canoe sailboat', rocket: 'spaceship spacecraft', ufo: 'flying-saucer saucer alien-ship', cactus: 'cacti', cake: 'cupcake birthday-cake', present: 'gift gifts', trampoline: 'bouncy-pad bouncer', swing: 'swing-set swingset',
   hoop: 'basketball-hoop basketball-net', goal: 'soccer-goal football-goal net', ball: 'football soccer-ball basketball beach-ball', target: 'dartboard bullseye', statue: 'monument sculpture', sofa: 'couch', tv: 'television monitor', robot: 'droid android',
-  dragon: 'dinosaur dino wyvern', crystal: 'gem diamond jewel', windmill: 'turbine', flag: 'banner', discoball: 'disco-ball mirror-ball mirrorball', umbrella: 'parasol', bookshelf: 'bookcase shelf shelves library', mountain: 'hill peak',
-  halfpipe: 'half-pipe skate-ramp', tunnel: 'pipe', fridge: 'refrigerator', court: 'basketball-court tennis-court', pitch: 'football-field soccer-field soccer-pitch field', track: 'racetrack race-track road', ring: 'boxing-ring wrestling-ring'
+  dragon: 'dinosaur dino wyvern', crystal: 'gem diamond jewel', windmill: 'turbine', flag: 'banner', discoball: 'disco-ball mirror-ball mirrorball', umbrella: 'parasol', bookshelf: 'bookcase shelf shelves', mountain: 'hill peak',
+  halfpipe: 'half-pipe skate-ramp', tunnel: 'pipe', fridge: 'refrigerator', court: 'tennis-court', pitch: 'football-field soccer-field soccer-pitch field', track: 'racetrack race-track road', ring: 'boxing-ring wrestling-ring'
 };
 for (const k of Object.keys(XF_MORE)) { const p = XR_PROPS.find(q => q[0] === k); if (p && !p[1].includes(XF_MORE[k])) p[1] = (p[1] + ' ' + XF_MORE[k]).trim(); }
 XR_COLS.push(['natural', 'normal default original plain real', .6, .6, .6]);   // 16: the prop's own colours (a house is a house colour, a tree is green)
 const XF_NAT = XR_COLS.length - 1;
+XR_COLS.push(['sand', 'beige tan khaki cream', .93, .82, .55]);   // v18.7: 17 (the new colours go after 'natural' so that the number of 'natural' (16) never changes)
 /* skies: name, other words, top / middle / horizon colour (hue, saturation, lightness), fog, sun (1/0), the sky style of the 3D engine, glow of the floor */
 const XF_SKIES = [
   ['day', 'sunny sun morning noon bright daytime', [208, .7, .56], [202, .75, .72], [192, .6, .88], .006, 1, 8, 0],
@@ -11672,12 +11739,12 @@ const XF_FLOORS = [
 /* weather: name, other words, the particle style of the 3D engine (null = the sky's own) */
 const XF_WEATHER = [['none', 'clear off stop dry', null], ['rain', 'rainy raining drizzle showers', 3], ['snowfall', 'snow snowing flurries', 14], ['petals', 'leaves blossoms', 8], ['fireflies', 'glowworms', 0], ['embers', 'sparks ashes', 1], ['bubbles', 'soap', 7], ['sparkles', 'glitter magic dust', 4]];
 /* how high a floating prop hangs when nobody says otherwise */
-const XF_LIFT = { ufo: 3.4, cloud: 8, star: 7, heart: 6, balloon: 2.4, discoball: 5 };
+const XF_LIFT = { ufo: 3.4, cloud: 8, star: 7, heart: 6, balloon: 2.4, discoball: 5, sun: 12, moon: 11, planet: 9, helicopter: 4, plane: 7, fish: 1.2, shark: 1.1, whale: 1.7 };
 /* the parts of a prop that people bump into: [middle x, middle z, width, depth, height, height off the ground] in the prop's own metres (scaled, turned and moved by xfPropBoxes).
    Steps are never higher than a person steps up (0.4), so ramps and stairs can be walked up. Things that are only for looking at have no boxes. */
 function xfLocalBoxes(name, W, H, D) {
   switch (name) {
-    case 'flower': case 'pool': case 'cloud': case 'star': case 'heart': case 'balloon': case 'ufo': case 'discoball': case 'court': case 'pitch': case 'track': case 'bush': case 'flag': case 'umbrella': case 'trampoline': return [];
+    case 'flower': case 'pool': case 'cloud': case 'star': case 'heart': case 'balloon': case 'ufo': case 'discoball': case 'court': case 'pitch': case 'track': case 'bush': case 'flag': case 'umbrella': case 'trampoline': case 'sun': case 'moon': case 'planet': case 'rainbowarch': case 'pizza': case 'donut': case 'helicopter': case 'plane': case 'fish': case 'shark': case 'whale': case 'frog': case 'bird': case 'cat': case 'rabbit': case 'chicken': case 'duck': return [];   // (plus the little animals and flying things of v18.7: you walk through them)
     case 'tree': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
     case 'palm': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
     case 'cactus': { const t = Math.max(.5, W * .7); return [[0, 0, t, t, H]]; }
@@ -11690,6 +11757,9 @@ function xfLocalBoxes(name, W, H, D) {
     case 'bridge': return [[0, 0, W, D, .45, 0]];
     case 'halfpipe': { const o = []; for (let i = 0; i < 3; i++) { const x = W / 2 - .45 - i * .9, h = 1.2 - i * .4; o.push([-x, 0, .92, D, h, 0], [x, 0, .92, D, h, 0]); } return o; }
     case 'slide': return [[0, -D / 2 + D * .12, W, D * .24, H, 0]];
+    case 'hammock': return [[-W / 2 + .2, 0, .4, .4, H, 0], [W / 2 - .2, 0, .4, .4, H, 0]];
+    case 'portal': return [[-W / 2 + .35, 0, .7, D, H, 0], [W / 2 - .35, 0, .7, D, H, 0]];
+    case 'sword': case 'torch': case 'candycane': case 'lollipop': case 'mailbox': case 'trafficlight': case 'ladder': case 'scarecrow': case 'gravestone': case 'skeleton': case 'anchor': case 'shield': { const t = Math.max(.3, Math.min(W, D) * .8); return [[0, 0, t, t, H, 0]]; }
     case 'swing': return [[-W / 2 + .15, 0, .3, D, H, 0], [W / 2 - .15, 0, .3, D, H, 0]];
     case 'goal': return [[-W / 2 + .1, 0, .2, .2, H, 0], [W / 2 - .1, 0, .2, .2, H, 0]];
     case 'arch': return [[-W / 2 + .5, 0, 1, D, H, 0], [W / 2 - .5, 0, 1, D, H, 0]];
@@ -13784,7 +13854,7 @@ const FB = (() => {
 })();
 /* whole moods: a sky, a floor and some weather together ("make it winter") — name, other words, sky, floor, weather */
 const FB_THEMES = [
-  ['winter', 'wintery frozen snowy', 'snow', 'snow', 'snowfall'], ['lava', 'volcanic hellish hell', 'lava', 'lava', ''], ['candy', 'sweets sugar candyland sweet', 'candy', 'candy', ''], ['space', 'galaxy cosmos outer-space', 'space', 'metal', ''],
+  ['winter', 'wintery frozen snowy', 'snow', 'snow', 'snowfall'], ['lava', 'volcanic hellish hell', 'lava', 'lava', ''], ['candy', 'sweets sugar sweet', 'candy', 'candy', ''], ['space', 'galaxy cosmos outer-space', 'space', 'metal', ''],
   ['neon', 'neon-lights glowing-floor', 'night', 'neon', ''], ['desert', 'dunes', 'day', 'sand', ''], ['ocean', 'sea underwater', 'day', 'water', 'bubbles']
 ];
 FB_THEMES.forEach((t, i) => FB.addWords(t[0], t[1], { t: 'theme', i }, false));
@@ -13867,6 +13937,7 @@ function fbClause(txt) {
   const tk = fbTokens(s.replace(/[,;&]/g, ' ')); let pn = null, psc = 0, pcols = [];
   for (let i = 0; i < tk.length;) {
     const w = tk[i], num = fbNumber(w);
+    if (w === 'well' && !/^(a|an|the|\d+|one|two|three|four|five|six|some|this|that|big|small|old|stone)$/.test(tk[i - 1] || '')) { i++; continue; }
     if (num != null && !(w in FB.W)) { pn = num; i++; continue; }
     if (w in FB_SIZE) { psc = FB_SIZE[w]; i++; continue; }
     const f = fbLook(tk, i);
@@ -13892,13 +13963,13 @@ function fbParse(text) {
   if (FB_INTENT.help.test(s) && !/\b(house|tree|castle)\b/.test(s.replace(/\bhelp\b/, ''))) P.intent = 'help';
   else if (FB_INTENT.undo.test(s)) P.intent = 'undo';
   else if (FB_INTENT.game.test(s)) P.intent = 'game';
-  else if (FB_INTENT.party.test(s) && !/\b(build|make|create|add)\b.*\b(cake|balloon|present|disco)/.test(s)) P.intent = 'party';
+  else if (FB_INTENT.party.test(s) && !/\b(build|make|create|add)\b.*\b(cake|balloon|present|disco)/.test(s) && !/\b(birthday|halloween|christmas|xmas|pool|garden|dance|disco|tea|dinner|surprise|kids?|slumber|sleepover|beach|spooky|haunted)\s+party\b|\bparty\s+(room|hall|venue|place|house|tent|town)\b|\bfireworks?\s+(show|display)\b/.test(s)) P.intent = 'party';
   else if (FB_INTENT.clear.test(s)) P.intent = 'clear';
   else if (FB_INTENT.del.test(s)) P.intent = 'del';
   else if (/\b(paint|recolou?r|dye|tint)\b/.test(s) || /\b(make|turn|change|colou?r)\b.*\b(the|all|every|everything|them|it)\b.*\b(red|orange|yellow|green|blue|purple|pink|white|black|gold|silver|brown|cyan|teal|rainbow|neon|natural|crimson|scarlet|lime|violet|magenta|grey|gray|golden|turquoise)\b/.test(s) && /\b(the|all|every|everything|them|it)\b/.test(s) && !/\b(a|an|\d+|one|two|three|four|five|six|seven|eight|nine|ten|some|few|many)\s+(?:[a-z-]+\s+){0,2}(?:red|orange|yellow|green|blue|purple|pink|white|black|gold|silver|brown|cyan|teal|rainbow|neon)\b/.test(s)) P.intent = 'paint';
   else if (/\b(bigger|larger|enlarge|grow|taller|shrink|smaller|resize|make .* (bigger|smaller|larger|taller|huge|tiny|giant))\b/.test(s) && /\b(the|all|every|everything|them|it)\b/.test(s)) P.intent = 'size';
   // clauses: "a red house and 2 palm trees, then a pool"
-  const parts = s.split(/\s*(?:,|;|&|\band then\b|\bthen\b|\bplus\b|\band\b|\balso\b)\s*/).map(x => x.trim()).filter(Boolean);
+  const parts = s.split(/\s*(?:,|;|&|\band then\b|\bthen\b|\bplus\b|\band\b|\balso\b|\bwith\b|\bincluding\b)\s*/).map(x => x.trim()).filter(Boolean);
   const cl = parts.map(fbClause);
   // a clause that only has colours ("red" in "red and blue houses") lends them to the clause after it
   for (let i = 0; i < cl.length - 1; i++) { const a = cl[i]; if (!a.items.length && a.cols.length && a.scene < 0 && a.sky < 0 && a.flo < 0 && a.wx < 0 && a.theme < 0) { const b = cl[i + 1]; b.cols = a.cols.concat(b.cols); for (const it of b.items) if (!it.cols.length || it.cols.length === 1) it.cols = a.cols.concat(it.cols); a.merged = true; } }
@@ -13911,11 +13982,12 @@ function fbParse(text) {
   return P;
 }
 /* ---------------------------------------------------------------------------------- PART 2: where things go */
-const xfCI = n => XR_COLS.findIndex(c => c[0] === n), xfPI = n => XR_PROPS.findIndex(p => p[0] === n);
+const xfCI = n => XR_COLS.findIndex(c => c[0] === n || (c[1] && c[1].split(' ').includes(n))), xfPI = n => XR_PROPS.findIndex(p => p[0] === n);
 const xfSky = n => XF_SKIES.findIndex(c => c[0] === n), xfFlo = n => XF_FLOORS.findIndex(c => c[0] === n), xfWx = n => XF_WEATHER.findIndex(c => c[0] === n);
 const XF_Q = [[0, 1], [1, 0], [0, -1], [-1, 0]], XF_R = [[-1, 0], [0, 1], [1, 0], [0, -1]];   // forward and right, for a quarter turn (the same turn the game uses: forward = (sin, cos))
 const xfPlural = (n, k) => k === 1 ? n : /(s|x|ch|sh)$/.test(n) ? n + 'es' : /[^aeiou]y$/.test(n) ? n.slice(0, -1) + 'ies' : n === 'snowman' ? 'snowmen' : n === 'cactus' ? 'cacti' : n === 'discoball' ? 'disco balls' : n === 'halfpipe' ? 'half-pipes' : n === 'ufo' ? 'UFOs' : n === 'tv' ? 'TVs' : n + 's';
-const xfFlat = n => n === 'court' || n === 'pitch' || n === 'track' || n === 'pool' || n === 'flower' || n === 'cloud' || n === 'star' || n === 'heart' || n === 'balloon' || n === 'ufo' || n === 'discoball' || n === 'flag' || n === 'umbrella' || n === 'trampoline' || n === 'bush';   // these may overlap other things
+const XF_FLATS = new Set(['court', 'pitch', 'track', 'pool', 'flower', 'cloud', 'star', 'heart', 'balloon', 'ufo', 'discoball', 'flag', 'umbrella', 'trampoline', 'bush', 'sun', 'moon', 'planet', 'rainbowarch', 'pizza', 'donut', 'helicopter', 'plane']);
+const xfFlat = n => XF_FLATS.has(n);   // these may overlap other things
 function xfFoot(pi, sc, q) { const T = XR_PROPS[pi]; let w = T[2] * sc, d = T[4] * sc; if (q & 1) { const t = w; w = d; d = t; } return [w, d]; }
 function xfTop(pr) { let t = 0; const T = XR_PROPS[pr[1]]; const bx = xfPropBoxes(pr); for (const b of bx) t = Math.max(t, (b[5] || 0) + b[4]); return bx.length ? t : (pr[3] || 0) + T[3] * (pr[7] || 1) * .5; }
 /* is there room for a thing at x, z (width w, depth d)? — inside the floor, off the starting spots, not on top of anybody or any other solid thing */
@@ -13953,7 +14025,7 @@ function xfLayout(arr, n, s, hs, rr) {
 /* ---------------------------------------------------------------------------------- the scenes */
 function xfKit(rr) {   // what a scene collects: things at (u, f) in its own little frame (u to the right, f forward), the way each one faces, and what the sky / floor / weather should be
   const K = { L: [], fx: {}, R: 14, along: 0, rr,
-    put(name, u, f, lq, col, sc, dy) { K.L.push({ n: name, u, f, lq: lq | 0, col: col == null ? XF_NAT : (typeof col === 'string' ? xfCI(col) : col), sc: sc || 1, dy: dy || 0 }); },
+    put(name, u, f, lq, col, sc, dy) { K.L.push({ n: name, u, f, lq: lq | 0, col: col == null ? XF_NAT : (typeof col === 'string' ? (xfCI(col) >= 0 ? xfCI(col) : XF_NAT) : col), sc: sc || 1, dy: dy || 0 }); },
     ring(name, n, R, col, sc, ph, face) { for (let i = 0; i < n; i++) { const a = (ph || 0) + i / n * 6.283, u = Math.sin(a) * R, f = Math.cos(a) * R; K.put(name, u, f, face === 0 ? 0 : xfFaceC(u, f), Array.isArray(col) ? col[i % col.length] : col, sc, 0); } },
     scatter(name, n, R, col, sc, minR) { for (let i = 0; i < n; i++) { const a = rr() * 6.283, d = (minR || 0) + Math.sqrt(rr()) * (R - (minR || 0)); K.put(name, Math.sin(a) * d, Math.cos(a) * d, Math.floor(rr() * 4), Array.isArray(col) ? col[i % col.length] : col, sc ? sc * (.85 + rr() * .4) : 1 + (rr() - .5) * .4, 0); } },
     row(name, n, u0, f0, du, df, col, sc, lq) { for (let i = 0; i < n; i++) K.put(name, u0 + du * i, f0 + df * i, lq, Array.isArray(col) ? col[i % col.length] : col, sc, 0); }
@@ -14093,20 +14165,22 @@ function xfCommit(r, B, p, say) {
   if (B.added.length) o.add = B.added; if (B.del.length) o.del = B.del.map(x => x[0]); if (B.modNew.length) o.mod = B.modNew; if (B.fx) o.fx = xfFxView(r); if (say) o.say = say;
   xwEv(r, o); r.dirty = true; return true;
 }
-function xfEnv(r, B, o) {   // o: { sky, flo, wx } as numbers (or -2 = leave)
-  const old = { sky: r.fx.sky, flo: r.fx.flo, wx: r.fx.wx }; let ch = false;
-  for (const k of ['sky', 'flo', 'wx']) if (o[k] != null && o[k] !== -2 && o[k] !== r.fx[k]) { r.fx[k] = o[k]; ch = true; }
+function xfEnv(r, B, o, bySc) {   // o: { sky, flo, wx } as numbers (or -2 = leave) · bySc: a scene chose it (the next scene may change it again; a person's own choice stays)
+  const old = { sky: r.fx.sky, flo: r.fx.flo, wx: r.fx.wx }; let ch = false; r.fxSc = r.fxSc || {};
+  for (const k of ['sky', 'flo', 'wx']) if (o[k] != null && o[k] !== -2 && o[k] !== r.fx[k]) { r.fx[k] = o[k]; r.fxSc[k] = bySc ? 1 : 0; ch = true; }
   if (ch) B.fx = B.fx || old; return ch;
 }
+const xfAn = w => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 function xfPickBudget(r, c, k) { const room = XFS.ALL - r.props.length, mine = (xfStaff(r, c) ? XFS.ALL : XFS.PER) - xfMineCount(r, k); return Math.max(0, Math.min(XFS.CMD, room, mine)); }
 function xfNear(r, x, z, pi) { let best = null, bd = 1e9; for (const pr of r.props) { if (pr[1] !== pi) continue; const d = Math.hypot(pr[2] - x, pr[4] - z); if (d < bd) { bd = d; best = pr; } } return best; }
 /* the main thing: put things in the room */
+const XF_NATURAL = new Set(['tree', 'palm', 'rock', 'bush', 'flower', 'mushroom', 'cactus', 'cloud', 'star', 'heart', 'balloon', 'snowman', 'crystal', 'present', 'cow', 'pig', 'sheep', 'chicken', 'horse', 'cat', 'dog', 'rabbit', 'duck', 'frog', 'bird', 'fish', 'penguin', 'turtle', 'monkey', 'pumpkin', 'gravestone', 'haystack', 'ghost', 'skeleton', 'sphere', 'donut', 'pizza', 'icecream', 'lollipop', 'candycane', 'xmastree', 'sandcastle']);   // things that look best scattered (not in a straight line) when a number of them is asked for
 function xfPlaceGroup(r, c, p, B, inst, o) {   // inst: [{ pi, col, sc }] · o: { arr, pos, rel, high, cx, cz (a fixed middle) }
   const fr = xfFrame(p), F = fr.f, R = fr.u, n = inst.length; if (!n) return { placed: 0, skipped: 0 };
   const names = inst.map(x => XR_PROPS[x.pi][0]), flatAll = names.every(xfFlat);
   let s = 0, hs = 0; for (const x of inst) { const T = XR_PROPS[x.pi]; s = Math.max(s, Math.max(T[2], T[4]) * x.sc); hs = Math.max(hs, T[3] * x.sc); }
   s += xfFlat(names[0]) && flatAll ? .6 : 1.1;
-  const nat = names.every(nm => ['tree', 'palm', 'rock', 'bush', 'flower', 'mushroom', 'cactus', 'cloud', 'star', 'heart', 'balloon', 'snowman', 'crystal', 'present'].includes(nm));
+  const nat = names.every(nm => XF_NATURAL.has(nm));
   let arr = o.arr || (o.pos === 'ringme' ? 'circle' : n === 1 ? '' : nat ? 'scatter' : n <= 5 ? 'line' : 'grid');
   let offs = n === 1 && !o.arr ? [[0, 0, 0]] : xfLayout(arr || 'line', n, s, hs, Math.random);
   if (o.pos === 'ringme' && arr === 'circle') { const Rr = Math.max(4.5, n < 2 ? 0 : s / (2 * Math.sin(Math.PI / n))); offs = offs.map((q, i) => { const a = i / n * 6.283; return [Math.sin(a) * Rr, Math.cos(a) * Rr, 0]; }); }
@@ -14200,7 +14274,10 @@ function xfRunScene(r, c, p, B, si, budget) {
     if (!spot || !xfInside(r.map, spot[0], spot[1], e.fp[0], e.fp[1])) { skipped++; continue; }
     xfAddTo(r, B, e.pi, spot[0], e.it.dy + (XF_LIFT[e.T[0]] != null ? XF_LIFT[e.T[0]] : 0), spot[1], e.wq, e.it.col, e.it.sc); placed++;
   }
-  const fx = K.fx || {}; if (fx.sky || fx.flo || fx.wx) did = xfEnv(r, B, { sky: fx.sky ? xfSky(fx.sky) : -2, flo: fx.flo ? xfFlo(fx.flo) : -2, wx: fx.wx ? xfWx(fx.wx) : -2 }) ? 1 : 0;
+  const fx = Object.assign({}, K.fx || {});
+  if (r.n === 12 && K.fxE) { const sc = r.fxSc || {}; if (!fx.sky && K.fxE.sky && (r.fx.sky === -1 || sc.sky)) fx.sky = K.fxE.sky; if (!fx.flo && K.fxE.flo && (r.fx.flo === -1 || sc.flo)) fx.flo = K.fxE.flo; if (!fx.wx && K.fxE.wx && (!r.fx.wx || sc.wx)) fx.wx = K.fxE.wx; }
+  if (r.n === 12 && !fx.wx && r.fx.wx && (r.fxSc || {}).wx && !(K.fxE && K.fxE.wx)) fx.wx = 'none';   // the snow of the last scene stops when a scene without weather comes   // v18.7: in the Empty Room a scene also sets the sky and floor it needs (unless somebody already chose one)
+  if (fx.sky || fx.flo || fx.wx) did = xfEnv(r, B, { sky: fx.sky ? xfSky(fx.sky) : -2, flo: fx.flo ? xfFlo(fx.flo) : -2, wx: fx.wx ? xfWx(fx.wx) : -2 }, true) ? 1 : 0;
   return { placed, skipped, name, fx: did, total: items.length };
 }
 function xfNameList(B, r) {   // "3 red houses, 2 palm trees"
@@ -14215,15 +14292,73 @@ function xfHelp() {
   return [
     `🤖 I am the Builder Bot: a helper built into this game (not an online AI). I read plain English and use what I know: ${XR_PROPS.length} things to build, ${XR_COLS.length} colours, ${FB_SCENES.length} ready-made scenes, ${XF_SKIES.length} skies, ${XF_FLOORS.length} floors and ${XF_WEATHER.length - 1} kinds of weather. I cannot invent new kinds of things, and I will tell you when I do not know a word.`,
     `🧱 Things: ${things}.`, `🎨 Colours: ${cols}.`,
-    `🏘️ Scenes: ${FB_SCENES.map(s => s.replace('obstaclecourse', 'obstacle course').replace('spacebase', 'space base').replace('dancefloor', 'dance floor')).join(', ')}.`,
+    `🏘️ Scenes: ${FB_SCENES.map(xfSceneName).join(', ')}.`,
     `🌤️ Skies: ${XF_SKIES.map(s => s[0]).join(', ')} · Floors: ${XF_FLOORS.map(s => s[0]).join(', ')} · Weather: ${XF_WEATHER.slice(1).map(s => s[0]).join(', ')}.`,
     `💬 Try: "3 red houses in a circle" · "a huge castle next to the pool" · "ten rainbow balloons in the sky" · "a pyramid of crates" · "build a village" · "make a maze" · "paint the trees pink" · "make the houses bigger" · "remove the rocks" · "make it night" · "floor lava" · "it should rain" · "start coin grab" · "play tag" · "party" · "undo".`,
+    `🧠 Ask me things: "what is the capital of France?" · "what is 15% of 80?" · "how far is Mars?" · "tell me about lions" · "how many days until Christmas?" · "how do I get coins?" · "who is here?" · "what is the room code?" · "tell me a joke" · "quiz me" · "surprise me" · "what can you do?".`,
     `📏 Limits: up to ${XFS.CMD} things per request, ${XFS.PER} of your own and ${XFS.ALL} in the room. UNDO takes back your last request.`
   ];
 }
+/* ---------------------------------------------------------------------------------- v18.7: the groups of things, and a gallery that shows one of each */
+const XF_CATS = [   // [name, emoji, other words, the things]
+  ['animals', '🐾', 'animal pets creatures zoo', 'cow pig sheep chicken horse cat dog rabbit lion tiger elephant giraffe penguin bear fish shark whale turtle duck monkey frog bird dragon'],
+  ['vehicles', '🚗', 'vehicle transport cars machines', 'car boat rocket ufo plane helicopter train tractor bike sled'],
+  ['buildings', '🏠', 'building houses homes', 'house tower castle windmill igloo tent barn lighthouse sandcastle'],
+  ['nature', '🌳', 'plants trees outdoors scenery', 'tree palm rock bush flower cactus mushroom mountain volcano crystal pool snowman'],
+  ['food', '🍕', 'foods sweets snacks treats', 'cake icecream donut pizza burger lollipop candycane present'],
+  ['furniture', '🛋️', 'furnishings indoor home-stuff', 'bench table chair lamp sofa tv piano bookshelf bed fridge counter speaker drumkit hammock'],
+  ['sports', '⚽', 'sport games play playground', 'trampoline slide swing hoop goal ball target halfpipe court pitch track ring'],
+  ['spooky', '👻', 'fantasy magic scary halloween pirate medieval', 'ghost pumpkin gravestone skeleton cauldron chest cannon throne torch sword shield anchor portal robot'],
+  ['shapes', '🔷', 'blocks building-blocks structures', 'sphere cylinder cone dome slab beam crate barrel pillar platform ramp stairs arch wall fence bridge tunnel'],
+  ['sky', '☁️', 'space weather decorations', 'cloud star heart balloon sun moon planet rainbowarch discoball umbrella flag'],
+  ['town', '🏙️', 'city street town-things', 'sign statue fountain campfire mailbox trafficlight stall wishingwell ladder scarecrow haystack xmastree']
+];
+for (const cat of XF_CATS) cat[4] = cat[3].split(' ').filter(n => xfPI(n) >= 0);
+{ const have = new Set(); for (const cat of XF_CATS) for (const n of cat[4]) have.add(n); const rest = XR_PROPS.map(q => q[0]).filter(n => !have.has(n)); if (rest.length) XF_CATS.push(['other', '✨', 'misc more', rest.join(' '), rest]); }
+const xfCatByWord = w => { w = String(w || '').toLowerCase(); for (const cat of XF_CATS) { if (cat[0] === w || cat[0] + 's' === w || w + 's' === cat[0] || cat[2].split(' ').includes(w) || (cat[0].endsWith('s') && cat[0].slice(0, -1) === w)) return cat; } return null; };
+/* a gallery: one of each thing in a group, in rows, in the middle of the room (the bot says "show me all animals"; "show more" gives the next ones) */
+function xfGallery(r, c, p, B, names, budget, scale) {
+  const list = names.map(n => xfPI(n)).filter(i => i >= 0); if (!list.length) return { placed: 0 };
+  const sc = Math.max(.35, Math.min(1, scale || .8)); const hw = r.map.hw - 3, hd = r.map.hd - 3, rows = []; let cur = { w: 0, d: 0, it: [] }, maxRow = Math.max(14, Math.min(2 * hw, 46));
+  for (const pi of list) {
+    const T = XR_PROPS[pi], w = T[2] * sc + 1.3, d = T[4] * sc + 1.3;
+    if (cur.w + w > maxRow && cur.it.length) { rows.push(cur); cur = { w: 0, d: 0, it: [] }; }
+    cur.it.push({ pi, w, d }); cur.w += w; cur.d = Math.max(cur.d, d);
+  }
+  if (cur.it.length) rows.push(cur);
+  let tot = 0; for (const rw of rows) tot += rw.d; const z0 = Math.max(-hd + 1, Math.min(0, -tot / 2)), k = Math.min(1, (2 * hd) / Math.max(1, tot));
+  let z = z0, placed = 0, skipped = 0;
+  for (const rw of rows) {
+    let x = -rw.w / 2; const dz = rw.d * k;
+    for (const it of rw.it) {
+      if (placed >= budget) { skipped++; x += it.w; continue; }
+      const T = XR_PROPS[it.pi], px = x + it.w / 2, pz = z + dz / 2; x += it.w;
+      const nm = T[0], y = XF_LIFT[nm] != null ? XF_LIFT[nm] * sc : 0;
+      if (Math.abs(px) > hw || Math.abs(pz) > hd) { skipped++; continue; }
+      xfAddTo(r, B, it.pi, px, y, pz, 2, XF_NAT, sc); placed++;
+    }
+    z += dz;
+  }
+  return { placed, skipped };
+}
+/* the brain can ask for one or two builds in a row ("surprise me", "yes" after an idea, "turn this room into a zoo"): each step runs like a request typed by the person, without the brain */
+function xfRunChain(r, c, p, br) {
+  const steps = [].concat(br.run); let last = null;
+  for (const st of steps) {
+    last = xfRun(r, c, p, st, true);
+    if (!last.ok && !(/^clear/.test(st) && /already empty/.test(last.text || ''))) break;
+  }
+  if (last && last.ok && br.pre) last = Object.assign({}, last, { text: br.pre + ' ' + String(last.text || '').replace(/^✅\s*/, '') });
+  if (last && last.ok && br.sug && !last.sug) last.sug = br.sug;
+  return last || br;
+}
 /* a whole request */
-function xfRun(r, c, p, text) {
+function xfRun(r, c, p, text, noBrain) {
   const k = key(c.user.name), P = fbParse(text), now = Date.now();
+  if (!noBrain) {   // v18.7: questions, maths, facts, jokes, quizzes, galleries … (xw_k_brain.js); null = a building request, a promise = the bot is looking something up, run = "now build this"
+    const br = xbRoute(r, c, p, text, P, now);
+    if (br) return br.run ? xfRunChain(r, c, p, br) : br;
+  }
   if (P.intent === 'empty') return { ok: 0, text: 'Tell me what to build! For example: "3 red houses in a circle". Say HELP for everything I know.' };
   if (P.intent === 'help') return { ok: 1, text: 'Here is what I know:', lines: xfHelp() };
   if (P.intent === 'party') {
@@ -14271,7 +14406,7 @@ function xfRun(r, c, p, text) {
     if (cl.theme >= 0) { const T = FB_THEMES[cl.theme]; if (xfEnv(r, B, { sky: xfSky(T[2]), flo: xfFlo(T[3]), wx: T[4] ? xfWx(T[4]) : 0 })) envDone.push(T[0]); tried++; }
     if (cl.sky >= 0 || cl.flo >= 0 || cl.wx >= 0) { if (xfEnv(r, B, { sky: cl.sky >= 0 ? cl.sky : -2, flo: cl.flo >= 0 ? cl.flo : -2, wx: cl.wx >= 0 ? cl.wx : -2 })) envDone.push([cl.sky >= 0 ? XF_SKIES[cl.sky][0] + ' sky' : '', cl.flo >= 0 ? XF_FLOORS[cl.flo][0] + ' floor' : '', cl.wx >= 0 ? XF_WEATHER[cl.wx][0] : ''].filter(Boolean).join(' + ')); tried++; }
     let sc = cl.scene; if (sc < 0 && !cl.items.length && cl.arr === 'pyramid') sc = FB_SCENES.indexOf('pyramid');
-    if (sc >= 0) { const res = xfRunScene(r, c, p, B, sc, budget); placed += res.placed; skipped += res.skipped; budget -= res.placed; scenes.push(res.name); tried++; if (res.fx) envDone.push('the sky and floor match'); continue; }
+    if (sc >= 0) { const res = xfRunScene(r, c, p, B, sc, budget); placed += res.placed; skipped += res.skipped; budget -= res.placed; scenes.push(res.name); tried++; if (res.fx && !envDone.includes('a matching sky and floor')) envDone.push('a matching sky and floor'); if (!cl.items.length) continue; }
     if (!cl.items.length) { for (const w of cl.unknown) if (!unk.includes(w) && !['floor', 'sky', 'weather'].includes(w)) unk.push(w); continue; }
     tried++;
     const inst = [];
@@ -14299,7 +14434,7 @@ function xfRun(r, c, p, text) {
     if (skipped) return { ok: 0, text: noRel ? `There is no free space next to the ${noRel}. Try "far away" or "in the middle", or make some room first.` : big ? 'That is too big for the free space here. Try a smaller size, a different place ("far away", "in the middle") or make some room first.' : 'There is no free space there. Try somewhere else ("on my left", "far away", "in the middle") or make some room first.' };
     return { ok: 0, text: 'I did not understand that. Try: "3 red houses in a circle", "a village", "make it night". Say HELP for everything I know.' };
   }
-  const bits = [], sayBits = []; if (B.added.length) { const nm = scenes.length ? (scenes.map(s => 'a ' + s.replace('obstaclecourse', 'obstacle course').replace('spacebase', 'space base').replace('dancefloor', 'dance floor')).join(' and ') + ` (${B.added.length} things)`) : xfNameList(B, r); bits.push('Built ' + nm); sayBits.push('built ' + nm); } if (envDone.length) { bits.push('Changed to ' + envDone.join(', ')); sayBits.push('changed the room to ' + envDone.join(', ')); }
+  const bits = [], sayBits = []; if (B.added.length) { const nm = scenes.length ? (scenes.map(s => xfAn(xfSceneName(s))).join(' and ') + ` (${B.added.length} things)`) : xfNameList(B, r); bits.push('Built ' + nm); sayBits.push('built ' + nm); } if (envDone.length) { bits.push('Changed to ' + envDone.join(', ')); sayBits.push('changed the room to ' + envDone.join(', ')); }
   let say = (p.name || 'Somebody') + ' ' + (sayBits.join(' and ') || 'built something');
   xfCommit(r, B, p, say);
   let reply = '✅ ' + bits.join(' · ') + '.'; if (skipped) reply += ` (${skipped} did not fit there.)`; if (unk.length && B.added.length) reply += ` (I did not know: ${unk.slice(0, 3).join(', ')}.)`; if (notes.length) reply += ' ' + notes[0];
@@ -14353,8 +14488,11 @@ H.xwbuild = (c, m) => {
   const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const p = r.ps[a.i]; if (!p || p.c !== c) return;
   const now = Date.now(); if (now - (p.fbAt || 0) < XFS.GAP) return c.send({ t: 'xwev', k: 'bot', ok: 0, text: 'One moment — I am still busy with your last request. 🤖' }); p.fbAt = now;
   if (DB.mutes.includes(key(c.user.name))) return toast(c, 'You are muted.');
-  let res; try { res = xfRun(r, c, p, String(m.m == null ? '' : m.m)); } catch (e) { console.error('builder bot', e); res = { ok: 0, text: 'Oops, something went wrong in my head. Try again in a different way.' }; }
-  c.send({ t: 'xwev', k: 'bot', ok: res.ok ? 1 : 0, text: res.text, lines: res.lines || undefined, n: r.props.length, mine: xfMineCount(r, key(c.user.name)) });
+  if (Number.isInteger(m.tz) && Math.abs(m.tz) <= 900) p.tz = m.tz;   // the minutes the person's clock is away from UTC (for "what time is it")
+  const oops = { ok: 0, text: 'Oops, something went wrong in my head. Try again in a different way.' };
+  const send = res => { try { res = res || oops; c.send({ t: 'xwev', k: 'bot', ok: res.ok ? 1 : 0, text: res.text, lines: res.lines || undefined, sug: res.sug && res.sug.length ? res.sug.slice(0, 5).map(x => String(x).slice(0, 40)) : undefined, n: r.props.length, mine: xfMineCount(r, key(c.user.name)) }); } catch (e) { /* the person has left */ } };
+  let res; try { res = xfRun(r, c, p, String(m.m == null ? '' : m.m)); } catch (e) { console.error('builder bot', e); res = oops; }
+  if (res && typeof res.then === 'function') res.then(send, e => { console.error('builder bot (look-up)', e); send(oops); }); else send(res);
 };
 H.xwfset = (c, m) => {   // the host: "everyone can build" on or off · the name of the room
   const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs' || !xfStaff(r, c)) return;
@@ -14394,6 +14532,2231 @@ H.xwfdel = (c, m) => {
   const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'fs') return; const i = m.s | 0, s = xwUser(c.user); if (!Array.isArray(s.fs) || i < 0 || i >= XFS.MAXSAVE) return;
   s.fs[i] = null; saveSoon(); c.send({ t: 'xwev', k: 'saves', saves: xfSaves(c), note: 'Deleted.' });
 };
+/* =====================================================================================================
+   v18.7 — MORE SCENES for the Builder Bot ("build a zoo", "make a pirate island", "a haunted house", "a classroom" …). A scene is a small function that puts things in its own little frame
+   (u = to the right, f = forward) using the kit of xfKit(): put · ring · scatter · row. The scenes use the 142 things of the Fun Room, the colours and the sky / floor / weather.
+   K.fx = the sky / floor / weather the scene always sets · K.fxE = the same, but only in the Empty Room and only when nobody has chosen one yet.
+   (The 21 older scenes are in xw_j_fun.js; their words live in FB_SCENE_WORDS, and the new ones are added to it here.)
+   ===================================================================================================== */
+const XF_SNAME = { haunted: 'haunted house', skatepark: 'skate park', snowland: 'snow land', campsite: 'campsite', raceway: 'race track', pyramid: 'pyramid', stadium: 'stadium', obstaclecourse: 'obstacle course', spacebase: 'space base', dancefloor: 'dance floor', pirateisland: 'pirate island', castleyard: 'castle yard', candyland: 'candy land', waterpark: 'water park', icerink: 'ice rink', treehouse: 'tree house', dinopark: 'dinosaur park', volcanoisland: 'volcano island', wizardland: 'wizard land', dragonlair: 'dragon lair', christmas: 'Christmas village', halloween: 'Halloween party', partyroom: 'party room', livingroom: 'living room', trainstation: 'train station', boxingarena: 'boxing arena', basketballcourt: 'basketball court', minigolf: 'mini golf course', robotfactory: 'robot factory', alienplanet: 'alien planet', iceplace: 'ice castle', snowlodge: 'snow lodge', rooftop: 'rooftop lounge', starharbor: 'star harbor', concert: 'concert stage' };
+const xfSceneName = n => XF_SNAME[n] || n;
+const XF_PEN = (K, cu, cf, animals, col) => {   // a fenced pen (8 × 8 m) with animals in it
+  for (let i = 0; i < 2; i++) { K.put('fence', cu - 2 + i * 4, cf - 4, 0, 'brown'); K.put('fence', cu - 2 + i * 4, cf + 4, 0, 'brown'); K.put('fence', cu - 4, cf - 2 + i * 4, 1, 'brown'); K.put('fence', cu + 4, cf - 2 + i * 4, 1, 'brown'); }
+  animals.forEach((a, i) => { const sc = Array.isArray(a) ? a[1] : 1, nm = Array.isArray(a) ? a[0] : a; K.put(nm, cu + (i % 2 ? 1.6 : -1.6), cf + (i < 2 ? -1.3 : 1.5) + (i === 4 ? 1 : 0), 2, col == null ? XF_NAT : col, sc, 0); });
+};
+Object.assign(XF_SCENE, {
+  zoo(K) { K.R = 22; K.fxE = { sky: 'day', flo: 'grass' }; XF_PEN(K, -9, -9, ['lion', 'tiger', 'lion']); XF_PEN(K, 9, -9, ['elephant', 'elephant']); XF_PEN(K, -9, 9, ['giraffe', 'giraffe']); XF_PEN(K, 9, 9, ['bear', 'monkey', 'penguin', 'turtle']); K.put('fountain', 0, 0, 0, 'cyan', .8); K.ring('tree', 8, 18, 'green', 1.1, .3); K.ring('lamp', 4, 4.4, 'gold', 1, .8, 0); K.put('stall', 0, -15, 2, 'yellow', 1); K.put('icecream', 2.6, -13.4, 0, 'pink', 1.2); K.put('sign', -2, 0, 0, 'natural', 1); K.ring('flower', 8, 6, ['red', 'yellow', 'pink'], 1, .3); K.put('bench', 0, 6, 0, 'brown'); K.put('bench', 0, -6, 2, 'brown'); },
+  aquarium(K) { K.R = 20; K.fx = { sky: 'day', flo: 'water', wx: 'bubbles' }; for (let i = 0; i < 9; i++) K.put('fish', Math.sin(i * 2.4) * 11, Math.cos(i * 1.9) * 11, i % 4, ['orange', 'yellow', 'pink', 'cyan', 'red'][i % 5], 1 + (i % 3) * .3, i % 3 * .5); K.put('shark', -6, 4, 1, 'silver', 1, 0); K.put('whale', 7, -5, 3, 'blue', 1, 0); for (let i = 0; i < 4; i++) K.put('turtle', Math.sin(i * 1.7 + 1) * 9, Math.cos(i * 2.1 + 2) * 9, i, 'green', 1); K.ring('crystal', 10, 15, ['pink', 'orange', 'purple', 'cyan'], 1.3, .2); K.scatter('rock', 8, 17, 'natural', 1.2, 4); K.put('chest', 2, -9, 2, 'natural', 1.2); K.scatter('mushroom', 6, 14, ['pink', 'orange'], 1.5, 5); K.put('anchor', -10, -9, 1, 'natural', 1.2); },
+  pirateisland(K) { K.R = 22; K.fx = { sky: 'day', flo: 'sand' }; K.put('boat', 0, 12, 0, 'brown', 2.2); K.put('flag', 0, 12, 0, 'black', 1.1, 4.6); K.put('cannon', -3, 9, 0, 'natural', 1); K.put('cannon', 3, 9, 0, 'natural', 1); K.put('anchor', 5, 8, 1, 'natural', 1.2); K.scatter('palm', 9, 21, 'green', 1.2, 6); K.put('chest', -4, -4, 2, 'natural', 1.2); K.put('chest', -5.4, -4.6, 1, 'gold', .8); K.put('skeleton', -6.5, -3, 1, 'natural', 1); K.ring('barrel', 4, 3, 'brown', 1, .5); K.put('tent', 9, -5, 3, 'brown', 1); K.put('campfire', 5.5, -6, 0, 'orange'); K.put('sign', -1, -9, 0, 'natural', 1.3); K.put('sandcastle', -10, 2, 0, 'natural', 1.2); K.put('rock', 11, -12, 0, 'natural', 1.8); K.put('rock', -11, -11, 0, 'natural', 1.4); K.put('lighthouse', 15, 0, 0, 'natural', .9); K.put('pool', 0, 20, 0, 'cyan', 2.4); K.put('torch', -2, -7, 0, 'natural', 1); K.put('torch', 2, -7, 0, 'natural', 1); },
+  castleyard(K) { K.R = 20; K.fx = { sky: 'day', flo: 'stone' }; K.put('castle', 0, 11, 0, 'silver', 1.3); K.ring('tower', 4, 17, 'silver', .9, .8, 0); for (let i = 0; i < 6; i++) { K.put('wall', -9 + i * 3.6, -13, 0, 'silver', .6); } K.ring('flag', 8, 9, ['red', 'blue', 'gold'], 1, .2, 0); K.put('statue', -5, 2, 0, 'silver', 1.2); K.put('statue', 5, 2, 0, 'silver', 1.2); K.put('throne', 0, 3, 2, 'natural', 1); K.put('platform', 0, 2, 0, 'red', .9); K.ring('torch', 6, 6, 'natural', 1, .4, 0); K.put('sword', 8, -3, 0, 'natural', 1); K.put('shield', -8, -3, 0, 'red', 1); K.put('horse', -9, -8, 3, 'brown', 1); K.put('wishingwell', 9, -8, 0, 'natural', 1); K.ring('barrel', 3, 10, 'brown', 1, 1.5, 0); K.put('arch', 0, -13, 0, 'silver', 1.5); K.ring('pillar', 6, 7.5, 'white', 1, .1, 0); },
+  rooftop(K) { K.R = 15; K.fxE = { sky: 'sunset', flo: 'stone' }; K.put('sofa', -6, 5, 2, 'red', 1); K.put('sofa', 6, 5, 2, 'blue', 1); K.put('table', 0, 5, 0, 'natural', 1.2); K.put('counter', 0, -7, 2, 'natural', 1.2); K.put('speaker', -4.5, -9, 0, 'black', 1); K.put('speaker', 4.5, -9, 0, 'black', 1); K.put('discoball', 0, 0, 0, 'rainbow', 1.1, 5); K.ring('lamp', 8, 11, 'gold', 1, .2, 0); K.ring('bush', 6, 12, 'green', 1.2, .5, 0); K.put('umbrella', -8, -2, 0, 'orange', 1); K.put('umbrella', 8, -2, 0, 'pink', 1); K.put('fridge', 10, -8, 3, 'silver', 1); K.put('piano', -9, -8, 1, 'black', 1); },
+  snowlodge(K) { K.R = 18; K.fx = { sky: 'snow', flo: 'snow', wx: 'snowfall' }; K.put('house', 0, 10, 2, 'brown', 1.5); K.put('xmastree', -8, 5, 0, 'green', 1.2); K.put('xmastree', 8, 5, 0, 'green', 1.2); K.put('campfire', 0, 0, 0, 'orange'); K.ring('bench', 3, 3.2, 'brown', 1, .5); K.scatter('snowman', 3, 12, 'white', 1.1, 5); K.put('sled', -4, -5, 1, 'red', 1); K.put('sled', 4, -6, 2, 'blue', 1); K.ring('tree', 8, 16, 'green', 1.1, .3); K.put('lamp', -4, 2, 0, 'gold'); K.put('lamp', 4, 2, 0, 'gold'); K.put('igloo', 11, -7, 3, 'white', 1.1); K.scatter('rock', 4, 14, 'natural', 1, 6); K.put('penguin', -3, -9, 0, 'natural', 1); K.put('penguin', -4.6, -9.4, 1, 'natural', 1); },
+  candyland(K) { K.R = 20; K.fx = { sky: 'candy', flo: 'candy' }; K.ring('lollipop', 12, 15, ['red', 'pink', 'purple', 'orange', 'cyan', 'yellow'], 1.6, .2, 0); K.ring('candycane', 10, 11, ['red', 'green'], 1.5, .6, 0); K.put('cake', 0, 0, 0, 'pink', 2.6); K.ring('donut', 5, 6, ['pink', 'brown', 'yellow', 'cyan', 'white'], 1.2, .5, 0); K.ring('icecream', 5, 9, ['pink', 'cyan', 'yellow', 'white', 'brown'], 1.6, 1.2, 0); K.scatter('balloon', 8, 17, 'rainbow', 1, 4); K.ring('present', 6, 3.6, ['red', 'blue', 'green'], 1.1, 1, 0); K.put('house', 12, -9, 0, 'pink', 1.2); K.put('house', -12, -9, 0, 'cyan', 1.2); K.put('pizza', 0, -9, 0, 'natural', 1.4); },
+  circus(K) { K.R = 20; K.fxE = { sky: 'sunset', flo: 'sand' }; K.put('tent', 0, 6, 0, 'red', 3.2); K.put('tent', -11, -3, 1, 'blue', 1.5); K.put('tent', 11, -3, 3, 'yellow', 1.5); K.put('trampoline', -3, -4, 0, 'pink', 1); K.put('trampoline', 3, -5, 0, 'cyan', 1); K.put('cannon', 0, -10, 0, 'red', 1.2); K.put('elephant', -7, -11, 1, 'natural', .9); K.ring('balloon', 14, 13, 'rainbow', 1.1, .1, 0); K.ring('flag', 8, 10, ['red', 'yellow', 'blue'], 1, .4, 0); K.put('stall', 8, -10, 2, 'orange', 1); K.put('icecream', 6.4, -8.4, 0, 'pink', 1.2); K.put('target', -9, -9, 2, 'red', 1.3); K.ring('lamp', 6, 15, 'gold', 1, .6, 0); K.put('drumkit', 0, 12, 2, 'red', 1); K.put('hoop', 4.5, 1, 0, 'orange', 1); },
+  classroom(K) { K.R = 12; K.fxE = { sky: 'day', flo: 'wood' }; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { K.put('table', -5 + i * 5, -4 + j * 4, 0, 'brown', .75); K.put('chair', -5 + i * 5, -4 + j * 4 - 1.4, 2, 'brown', 1); } K.put('table', 0, 8, 2, 'brown', 1.2); K.put('chair', 0, 9.5, 2, 'brown', 1); K.put('tv', 0, 11.5, 2, 'black', 2.6, 1); K.put('bookshelf', -9, 4, 1, 'brown', 1); K.put('bookshelf', 9, 4, 3, 'brown', 1); K.put('sphere', -3, 8, 0, 'blue', .5, 1.2); K.put('lamp', -9, -8, 0, 'gold', 1); K.put('lamp', 9, -8, 0, 'gold', 1); K.put('flag', 7, 10, 0, 'red', 1); K.put('fridge', -9, 10, 2, 'white', 1); K.put('sign', 8, -9, 2, 'natural', 1); },
+  bedroom(K) { K.R = 10; K.fxE = { sky: 'night', flo: 'wood' }; K.put('bed', -4, 4, 2, 'blue', 1.4); K.put('bed', 4, 4, 2, 'pink', 1.4); K.put('bookshelf', 0, 9, 2, 'brown', 1); K.put('lamp', 0, 4, 0, 'gold', 1); K.put('table', -8, 0, 1, 'brown', 1); K.put('chair', -6.5, 0, 3, 'brown', 1); K.put('tv', 8, -2, 3, 'black', 1.5); K.put('sofa', 4.5, -2, 1, 'red', .9); K.put('cat', -4, 0, 1, 'natural', 1); K.put('dog', 5, 0, 0, 'natural', 1); K.put('star', -2, 8, 0, 'yellow', .6, 5); K.put('moon', 5, 9, 0, 'natural', .8, 5); K.put('present', -2, -4, 0, 'red', 1); K.put('ball', 1, -3, 0, 'yellow', 1); },
+  livingroom(K) { K.R = 11; K.fxE = { sky: 'day', flo: 'wood' }; K.put('sofa', 0, 5, 2, 'red', 1.5); K.put('sofa', -6, 0, 1, 'blue', 1.2); K.put('table', 0, 0, 0, 'brown', 1); K.put('tv', 0, -8, 0, 'black', 2); K.put('bookshelf', -9, -6, 1, 'brown', 1); K.put('bookshelf', 9, -6, 3, 'brown', 1); K.put('lamp', -7, 6, 0, 'gold', 1); K.put('lamp', 7, 6, 0, 'gold', 1); K.put('piano', 8, 1, 3, 'black', 1); K.put('fridge', 9, 7, 2, 'silver', 1); K.put('cat', 3, 1, 1, 'natural', 1); K.put('flower', 1, 0.2, 0, 'pink', 1, 1); K.put('chair', 5, -2, 3, 'brown', 1); K.put('chair', -4, -3, 1, 'brown', 1); },
+  kitchen(K) { K.R = 10; K.fxE = { sky: 'day', flo: 'wood' }; K.put('fridge', -8, 6, 2, 'silver', 1.1); K.row('counter', 3, -4, 7, 3.4, 0, 'brown', 1, 2); K.put('table', 0, -1, 0, 'brown', 1.3); for (let i = 0; i < 4; i++) K.put('chair', -2.2 + (i % 2) * 4.4, -1 + (i < 2 ? -2 : 2), i < 2 ? 0 : 2, 'brown', 1); K.put('pizza', 0, -1, 0, 'natural', .8, 1.05); K.put('cake', -9, -4, 1, 'pink', 1); K.put('cauldron', 7, 0, 0, 'black', .8); K.put('burger', 1.6, -.6, 0, 'natural', .6, 1.05); K.put('lamp', 0, 4, 0, 'gold', 1, 4); },
+  restaurant(K) { K.R = 15; K.fxE = { sky: 'night', flo: 'wood' }; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const u = -7 + i * 7, f = -2 + j * 7; K.put('table', u, f, 0, 'brown', 1); K.put('chair', u - 2, f, 1, 'red', 1); K.put('chair', u + 2, f, 3, 'red', 1); K.put('pizza', u, f, 0, 'natural', .6, 1.05); } K.put('counter', 0, -10, 2, 'brown', 1.6); K.put('fridge', 7, -11, 2, 'silver', 1); K.put('burger', 2, -10, 0, 'natural', .8, 1.12); K.put('icecream', -2.5, -10, 0, 'pink', .8, 1.12); K.ring('lamp', 6, 13, 'gold', 1, .4, 0); K.put('piano', -10, 10, 1, 'black', 1); K.put('sign', 0, 13, 2, 'natural', 1.4); },
+  market(K) { K.R = 18; K.fxE = { sky: 'day', flo: 'stone' }; for (let i = 0; i < 4; i++) { K.put('stall', -10.5 + i * 7, 6, 2, ['red', 'blue', 'yellow', 'green'][i], 1); K.put('stall', -10.5 + i * 7, -6, 0, ['orange', 'purple', 'cyan', 'pink'][i], 1); } K.ring('crate', 8, 4, 'brown', 1, .3, 0); K.ring('barrel', 6, 3, 'brown', 1, 1, 0); K.put('fountain', 0, 0, 0, 'cyan', .9); K.ring('lamp', 6, 13, 'gold', 1, .2, 0); K.put('sign', 0, 12, 2, 'natural', 1.4); K.put('horse', 11, 0, 1, 'natural', 1); K.put('cow', -11, 0, 3, 'natural', .9); K.put('crate', 4, 0, 0, 'natural', 1.6); K.ring('flag', 6, 14, ['red', 'yellow', 'blue'], 1, .8, 0); },
+  library(K) { K.R = 14; K.fxE = { sky: 'night', flo: 'wood' }; K.row('bookshelf', 5, -9, 11, 4.2, 0, 'brown', 1, 2); K.put('bookshelf', -12, 4, 1, 'brown', 1); K.put('bookshelf', -12, -2, 1, 'brown', 1); K.put('bookshelf', 12, 4, 3, 'brown', 1); K.put('bookshelf', 12, -2, 3, 'brown', 1); K.put('table', -4, 2, 0, 'brown', 1.3); K.put('table', 4, 2, 0, 'brown', 1.3); for (const u of [-4, 4]) { K.put('chair', u - 1.5, 3.4, 2, 'brown', 1); K.put('chair', u + 1.5, 0.6, 0, 'brown', 1); K.put('lamp', u, 2, 0, 'gold', .6, 1); } K.put('statue', 0, -6, 0, 'white', 1.2); K.put('sofa', 0, -9, 0, 'red', 1); K.put('ladder', -7.5, 10.4, 0, 'natural', 1); },
+  museum(K) { K.R = 18; K.fxE = { sky: 'day', flo: 'stone' }; K.put('dragon', 0, 7, 2, 'natural', 1.4); K.put('platform', 0, 7, 0, 'white', 2.2); K.ring('statue', 4, 12, 'white', 1.1, .8); K.put('rocket', -11, -2, 0, 'white', 1); K.put('ufo', 11, -2, 0, 'silver', 1.1); K.ring('pillar', 8, 14, 'white', 1.1, .2, 0); K.put('crystal', 0, -6, 0, 'cyan', 1.6); K.put('platform', 0, -6, 0, 'white', .8); K.put('elephant', -8, -10, 1, 'natural', .8); K.put('lion', 8, -10, 3, 'natural', .9); K.put('skeleton', -5, 0, 1, 'natural', 1); K.put('sign', 5, 0, 2, 'natural', 1.3); K.row('bench', 3, -4, -3, 4, 0, 'brown', 1, 0); },
+  airport(K) { K.R = 26; K.along = 1; K.fxE = { sky: 'day', flo: 'stone' }; K.put('track', 0, 0, 0, 'black', 1.6); K.put('plane', -4, -14, 0, 'white', 1.2); K.put('plane', 7, 4, 0, 'blue', 1.2); K.put('helicopter', -9, 10, 0, 'red', 1); K.put('tower', 13, 14, 0, 'silver', 1.4); K.put('house', 14, 0, 0, 'white', 1.8); K.ring('lamp', 8, 18, 'gold', 1, .3, 0); K.row('car', 3, 11, -12, 0, 6, ['yellow', 'red', 'blue'], 1, 0); K.put('rocket', 17, -12, 0, 'white', 1); K.put('flag', 12, 8, 0, 'red', 1); K.put('sign', 9, -2, 0, 'natural', 1.3); },
+  trainstation(K) { K.R = 24; K.along = 1; K.fxE = { sky: 'day', flo: 'stone' }; K.put('track', -3, 0, 0, 'black', .5); K.put('track', 3, 0, 0, 'black', .5); K.put('train', -3, -4, 0, 'blue', 1.3); K.put('train', -3, 7, 0, 'red', 1.3); K.put('platform', 8.4, 0, 0, 'silver', 1.4); for (let i = 0; i < 4; i++) { K.put('bench', 9.4, -9 + i * 6, 1, 'brown', 1); K.put('lamp', 11.5, -9 + i * 6, 0, 'gold', 1); } K.put('house', 14, 0, 3, 'sand', 1.6); K.put('trafficlight', 0, 12, 0, 'natural', 1); K.put('sign', 6, 13, 1, 'natural', 1.2); K.ring('crate', 4, 3, 'brown', 1, .2, 0); K.put('mailbox', 6.4, 10, 1, 'blue', 1); },
+  harbor(K) { K.R = 22; K.fx = { sky: 'day', flo: 'water' }; K.put('slab', 0, -6, 0, 'brown', 4.4); K.put('slab', 0, -16, 0, 'brown', 2.6); K.put('boat', -9, 4, 0, 'white', 1.6); K.put('boat', 9, 8, 2, 'red', 1.4); K.put('boat', -4, 12, 0, 'blue', 1.2); K.put('lighthouse', 6, -14, 0, 'white', 1); K.ring('barrel', 5, 4, 'brown', 1, .6, 0); K.ring('crate', 5, 5.4, 'brown', 1, 2.4, 0); K.put('anchor', -6, -3, 1, 'natural', 1.2); K.put('sign', 0, -1, 2, 'natural', 1.2); K.put('chest', -3, -8, 0, 'natural', 1); K.put('whale', 12, -2, 2, 'blue', 1); K.row('lamp', 4, -7, -3, 4.6, 0, 'gold', 1, 0); K.put('stall', 7, -8, 2, 'yellow', 1); },
+  island(K) { K.R = 18; K.fx = { sky: 'day', flo: 'water' }; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) K.put('slab', i * 4, j * 4, 0, 'sand', 1); K.put('slab', 0, 8, 0, 'sand', 1); K.put('slab', 0, -8, 0, 'sand', 1); K.scatter('palm', 4, 5, 'green', 1.2, 1); K.put('chest', 2.4, -2.4, 3, 'natural', 1); K.put('boat', 10, 6, 0, 'white', 1.2); K.put('sandcastle', -3, 2.6, 0, 'natural', 1); K.put('hammock', 0, 5.4, 0, 'natural', 1); K.put('campfire', -3, -3, 0, 'orange'); K.put('fish', -9, -4, 0, 'orange', 1, 0); K.put('fish', 8, -7, 1, 'yellow', 1, 0); K.put('whale', -11, 7, 2, 'blue', .9); K.put('turtle', 8, 2, 1, 'green', 1.2); K.put('flag', 0, 0, 0, 'red', 1); },
+  icerink(K) { K.R = 15; K.fx = { sky: 'snow', flo: 'ice', wx: 'snowfall' }; for (let i = 0; i < 6; i++) { K.put('fence', -10 + i * 4, 11, 0, 'white'); K.put('fence', -10 + i * 4, -11, 0, 'white'); } for (let i = 0; i < 5; i++) { K.put('fence', -12, -8 + i * 4, 1, 'white'); K.put('fence', 12, -8 + i * 4, 1, 'white'); } K.put('xmastree', -14, -13, 0, 'green', 1); K.put('xmastree', 14, -13, 0, 'green', 1); K.ring('lamp', 4, 13, 'gold', 1, .8, 0); K.put('stall', 0, -14, 2, 'red', 1); K.put('penguin', 1, 2, 0, 'natural', 1); K.put('penguin', -2, -2, 1, 'natural', 1); K.put('penguin', 3.4, -4, 2, 'natural', 1); K.put('snowman', 13, 6, 3, 'white', 1); K.put('bench', -14, 0, 1, 'brown', 1); K.put('bench', 14, 0, 3, 'brown', 1); },
+  boxingarena(K) { K.R = 14; K.fxE = { sky: 'night', flo: 'wood' }; K.put('ring', 0, 0, 0, 'red', 1.3); K.ring('bench', 6, 10, 'brown', 1, .3); K.put('speaker', -8, 12, 2, 'black', 1.2); K.put('speaker', 8, 12, 2, 'black', 1.2); K.put('tv', 0, 13, 2, 'black', 2.4, 3); K.ring('lamp', 4, 9, ['red', 'blue'], 1, .8, 0); K.put('flag', -8, -10, 0, 'red', 1); K.put('flag', 8, -10, 0, 'blue', 1); K.put('counter', 0, -11, 2, 'brown', 1.2); K.put('sphere', -2, 7, 0, 'red', .9); K.put('sphere', 2, 7, 0, 'red', .9); K.put('shield', -9, 2, 1, 'gold', 1); },
+  basketballcourt(K) { K.R = 19; K.fxE = { sky: 'day', flo: 'stone' }; K.put('court', 0, 0, 0, 'orange', 1); K.put('hoop', 0, -13, 0, 'natural', 1.2); K.put('hoop', 0, 13, 2, 'natural', 1.2); K.put('ball', 0, 0, 0, 'orange', 1.4); K.row('bench', 4, -7, -9.5, 4.6, 0, 'brown', 1, 0); K.row('bench', 3, -5, 9.5, 4.6, 0, 'brown', 1, 2); K.ring('lamp', 6, 17, 'gold', 1, .3, 0); K.put('stall', 15, 0, 3, 'blue', 1); K.put('speaker', -15, 4, 1, 'black', 1); K.put('speaker', -15, -4, 1, 'black', 1); K.put('trafficlight', 15, 8, 0, 'natural', 1); },
+  minigolf(K) { K.R = 20; K.fx = { sky: 'day', flo: 'grass' }; K.put('ramp', -8, -6, 0, 'brown', 1); K.put('tunnel', 0, 0, 1, 'natural', .9); K.put('windmill', 9, 6, 0, 'red', 1); K.put('bridge', -4, 8, 0, 'brown', .9); K.put('pool', 10, -8, 0, 'cyan', 1.1); K.row('flag', 4, -10, 10, 6.4, 0, ['red', 'yellow'], 1, 0); K.ring('ball', 4, 3, ['white', 'yellow', 'pink', 'cyan'], .8, .4, 0); K.ring('bush', 12, 16, 'green', 1.2, .2, 0); K.ring('flower', 10, 9, ['red', 'yellow', 'pink'], 1, .1, 0); K.put('platform', 0, -11, 0, 'green', 1.3); K.put('target', 12, 0, 3, 'red', 1); K.put('sign', -12, 8, 1, 'natural', 1); K.put('stairs', -12, -9, 0, 'natural', .8); },
+  waterpark(K) { K.R = 21; K.fxE = { sky: 'day', flo: 'sand' }; K.put('pool', -6, 0, 0, 'cyan', 1.8); K.put('pool', 10, 8, 0, 'blue', 1.1); K.put('slide', -6, -9, 2, 'red', 1.5); K.put('slide', 0, -9, 2, 'yellow', 1.5); K.put('slide', 6, -9, 2, 'blue', 1.5); K.ring('umbrella', 6, 12, ['red', 'yellow', 'blue', 'pink', 'orange', 'green'], 1, .3, 0); K.scatter('palm', 6, 20, 'green', 1.2, 10); K.ring('ball', 4, 3, 'rainbow', 1, .3, 0); K.put('sun', 0, 17, 0, 'yellow', 1.2, 0); K.row('bench', 3, 3, 12, 3.4, 0, 'white', 1, 2); K.put('icecream', 12, -3, 0, 'pink', 1.3); K.put('stall', 13, -8, 3, 'cyan', 1); K.put('boat', 10, 8, 1, 'yellow', .6, .2); K.put('fountain', 9, -1, 0, 'cyan', 1); },
+  treehouse(K) { K.R = 14; K.fxE = { sky: 'day', flo: 'grass' }; K.put('tree', 0, 0, 0, 'green', 3.2); K.put('platform', 0, 0, 0, 'brown', 1.4, 5.6); K.put('house', 0, 0, 0, 'brown', .8, 6.2); K.put('stairs', 0, -4.6, 0, 'brown', 1.2); K.put('ladder', 2.6, 1.6, 2, 'natural', 1.4); K.put('swing', -5, 3, 0, 'red', 1); K.put('slide', 5, 2, 0, 'yellow', 1.2); K.ring('bush', 8, 9, 'green', 1.2, .2, 0); K.ring('flower', 8, 6, ['red', 'yellow', 'pink'], 1, .5, 0); K.put('bird', 3.5, 0, 0, 'blue', 1, 6.2); K.put('flag', 0, 0, 0, 'red', .8, 9.4); K.put('hammock', -6, -6, 0, 'natural', 1); K.put('bench', 6, -6, 2, 'brown', 1); },
+  dinopark(K) { K.R = 22; K.fx = { sky: 'tropical', flo: 'grass' }; K.put('dragon', -6, 3, 1, 'green', 1.4); K.put('dragon', 8, -4, 3, 'orange', 1.1); K.put('dragon', 4, 11, 2, 'brown', .8); K.put('volcano', 0, -16, 0, 'natural', 1.6); K.scatter('palm', 12, 21, 'green', 1.4, 8); K.scatter('bush', 12, 20, 'green', 1.4, 3); K.scatter('rock', 8, 18, 'natural', 1.5, 4); K.scatter('mushroom', 5, 14, ['red', 'orange'], 2, 5); K.put('fence', -3, 16, 0, 'brown'); K.put('fence', 3, 16, 0, 'brown'); K.put('sign', 0, 16.6, 2, 'natural', 1.4); K.put('pool', -12, -8, 0, 'cyan', 1.2); K.put('crystal', 12, 6, 0, 'orange', 1.3); },
+  volcanoisland(K) { K.R = 20; K.fx = { sky: 'lava', flo: 'lava', wx: 'embers' }; K.put('volcano', 0, 2, 0, 'natural', 2.4); K.scatter('rock', 12, 19, 'natural', 1.5, 9); K.scatter('crystal', 6, 17, ['red', 'orange'], 1.4, 9); K.put('dragon', 11, -6, 1, 'red', 1.3); K.scatter('palm', 4, 19, 'brown', 1, 12); K.put('skeleton', -9, -8, 1, 'natural', 1.2); K.put('chest', -4, -12, 0, 'natural', 1.2); K.ring('torch', 6, 15, 'natural', 1.2, .2, 0); K.put('sign', 5, -14, 2, 'natural', 1.3); },
+  wizardland(K) { K.R = 20; K.fx = { sky: 'dawn', flo: 'grass', wx: 'sparkles' }; K.put('tower', -9, 6, 0, 'purple', 1.4); K.put('tower', 9, 8, 0, 'blue', 1.2); K.put('castle', 0, 15, 0, 'white', 1); K.put('cauldron', 0, -2, 0, 'black', 1.3); K.put('portal', 0, -10, 2, 'natural', 1.2); K.ring('mushroom', 8, 9, ['red', 'purple', 'pink', 'cyan'], 2.2, .2, 0); K.ring('crystal', 6, 12, ['purple', 'cyan', 'pink'], 1.5, .7); K.scatter('star', 8, 17, 'yellow', 1, 6); K.put('dragon', 11, -6, 1, 'purple', 1); K.ring('torch', 4, 4, 'natural', 1, .3, 0); K.put('sword', -6, -8, 0, 'natural', 1.2); K.put('ghost', -11, -2, 1, 'white', 1); K.put('chest', 5, -6, 3, 'natural', 1); K.scatter('flower', 8, 14, ['purple', 'pink', 'white'], 1, 3); },
+  dragonlair(K) { K.R = 17; K.fx = { sky: 'night', flo: 'stone', wx: 'embers' }; K.put('dragon', 0, 4, 2, 'red', 2); K.ring('rock', 10, 16, 'natural', 2, .3, 0); K.put('chest', -4, -2, 1, 'natural', 1.3); K.put('chest', 4, -3, 3, 'natural', 1); K.scatter('crystal', 6, 10, ['red', 'orange', 'gold'], 1.2, 4); K.put('skeleton', -8, 3, 1, 'natural', 1.2); K.put('skeleton', 9, 0, 3, 'natural', 1); K.put('sword', 7, -6, 0, 'natural', 1.5); K.put('shield', -7, -6, 0, 'gold', 1.3); K.ring('torch', 6, 7, 'natural', 1.2, .1, 0); K.put('campfire', 0, -8, 0, 'orange', 1); K.put('throne', 0, -13, 2, 'natural', 1); K.put('cauldron', -10, -9, 0, 'black', 1); },
+  christmas(K) { K.R = 19; K.fx = { sky: 'snow', flo: 'snow', wx: 'snowfall' }; K.put('xmastree', 0, 0, 0, 'green', 1.8); K.ring('present', 8, 3.8, ['red', 'blue', 'gold', 'green', 'pink'], 1.1, .4, 0); K.ring('xmastree', 6, 14, 'green', 1.2, .4, 0); K.ring('snowman', 4, 9, 'white', 1.1, .8, 0); K.put('sled', 8, -4, 1, 'red', 1.2); K.put('house', -12, 4, 1, 'brown', 1.3); K.put('house', 12, 4, 3, 'sand', 1.3); K.put('igloo', 0, -13, 0, 'white', 1.2); K.ring('candycane', 8, 7, ['red', 'green'], 1.3, 0, 0); K.ring('lamp', 6, 11, 'gold', 1, .2, 0); K.put('penguin', 5, -8, 1, 'natural', 1); K.put('penguin', 6.4, -8.4, 2, 'natural', 1); K.put('star', 0, 0, 0, 'gold', 1, 11); },
+  halloween(K) { K.R = 18; K.fx = { sky: 'night', flo: 'stone', wx: 'fireflies' }; K.put('house', 0, 11, 2, 'black', 1.6); K.put('tower', -9, 8, 0, 'black', 1.1); K.ring('pumpkin', 10, 8, 'orange', 1.3, .2, 0); K.ring('gravestone', 8, 13, 'natural', 1.1, .5, 0); K.scatter('ghost', 5, 12, 'white', 1.2, 3); K.put('cauldron', 0, 0, 0, 'black', 1.4); K.scatter('skeleton', 3, 9, 'natural', 1.1, 4); K.ring('tree', 6, 17, 'black', 1.3, .4, 0); K.put('fence', -4, -12, 0, 'black'); K.put('fence', 0, -12, 0, 'black'); K.put('fence', 4, -12, 0, 'black'); K.ring('torch', 4, 5, 'natural', 1, .8, 0); K.put('moon', 8, 16, 0, 'natural', 1.4, 7); K.put('chest', 6, -6, 3, 'natural', 1); },
+  partyroom(K) { K.R = 16; K.fxE = { sky: 'night', flo: 'neon' }; K.put('cake', 0, 3, 0, 'pink', 2); K.put('table', 0, 3, 0, 'white', 1.8); K.ring('balloon', 14, 12, 'rainbow', 1.2, .1, 0); K.ring('present', 8, 8, ['red', 'blue', 'gold', 'green', 'pink'], 1.2, .2, 0); K.put('discoball', 0, 0, 0, 'rainbow', 1.5, 6); K.put('speaker', -8, 11, 2, 'black', 1.2); K.put('speaker', 8, 11, 2, 'black', 1.2); K.ring('flag', 8, 13, ['red', 'yellow', 'blue', 'green'], 1, .5, 0); K.put('tv', 0, 13, 2, 'black', 2.2, 1); K.row('chair', 4, -4.5, -4, 3, 0, 'natural', 1, 0); K.put('star', -10, 4, 0, 'yellow', 1, 5); K.put('star', 10, 4, 0, 'pink', 1, 6); K.put('icecream', 3, 1, 0, 'pink', 1, 1.8); },
+  bakery(K) { K.R = 11; K.fxE = { sky: 'day', flo: 'wood' }; K.put('counter', 0, -4, 2, 'pink', 1.8); K.row('cake', 3, -3, -4, 3, 0, ['pink', 'white', 'brown'], .7, 0); for (let i = 0; i < 3; i++) K.put('donut', -3 + i * 3, -4.2, 0, ['pink', 'brown', 'yellow'][i], .8, 1.15); K.put('fridge', -8, -2, 1, 'white', 1.1); K.put('table', -4, 4, 0, 'white', 1); K.put('table', 4, 4, 0, 'white', 1); for (const u of [-4, 4]) { K.put('chair', u - 1.5, 4, 1, 'pink', 1); K.put('chair', u + 1.5, 4, 3, 'pink', 1); K.put('pizza', u, 4, 0, 'natural', .6, 1.05); } K.put('lollipop', 8, 0, 0, 'red', 1.3); K.put('candycane', 9, 1.4, 0, 'red', 1.2); K.put('lamp', 0, 8, 0, 'gold', 1, 1); K.put('icecream', 7, -3, 0, 'pink', 1.3); K.put('sign', 0, 9, 2, 'natural', 1.4); },
+  robotfactory(K) { K.R = 18; K.fxE = { sky: 'storm', flo: 'metal' }; K.ring('robot', 8, 7, ['silver', 'cyan', 'white', 'orange'], 1.1, .3); K.row('platform', 5, -8, -10, 4.4, 0, 'silver', 1, 0); K.row('tunnel', 3, -5, 10, 5.4, 0, 'silver', 1, 0); K.ring('barrel', 6, 12, 'silver', 1, .2, 0); K.ring('crate', 6, 14, 'orange', 1, .5, 0); K.put('tower', -13, -8, 0, 'silver', 1.4); K.put('tower', 13, -8, 0, 'silver', 1.4); K.put('tv', 0, -13, 2, 'black', 2.4, 1.5); K.put('speaker', -4, -12, 2, 'black', 1); K.put('speaker', 4, -12, 2, 'black', 1); K.put('cauldron', 0, 0, 0, 'silver', 1.2); K.put('crystal', 0, 0, 0, 'cyan', 1, 1.6); K.ring('lamp', 4, 5, 'cyan', 1, .8, 0); },
+  alienplanet(K) { K.R = 20; K.fx = { sky: 'space', flo: 'sand' }; K.scatter('rock', 10, 19, 'orange', 1.8, 4); K.scatter('crystal', 10, 18, ['purple', 'cyan', 'pink', 'green'], 1.6, 6); K.put('ufo', 0, 4, 0, 'silver', 1.6); K.put('rocket', -9, -6, 0, 'white', 1.2); K.scatter('mushroom', 8, 17, ['purple', 'cyan', 'pink'], 2.4, 5); K.put('robot', 6, -4, 2, 'silver', 1.2); K.put('planet', -12, 8, 0, 'red', 1.5, 0); K.put('moon', 12, 10, 0, 'natural', 1.2, 0); K.scatter('star', 6, 18, 'yellow', 1, 8, 3); K.put('flag', 0, -9, 0, 'white', 1.2); K.put('igloo', 10, -9, 1, 'silver', 1.2); },
+  iceplace(K) { K.R = 18; K.fx = { sky: 'snow', flo: 'ice', wx: 'snowfall' }; K.put('castle', 0, 10, 0, 'white', 1.4); K.ring('tower', 4, 15, 'white', .9, .8, 0); K.ring('snowman', 6, 7, 'white', 1.2, .3, 0); K.ring('crystal', 8, 12, ['cyan', 'white', 'blue'], 1.5, .1); K.put('throne', 0, 2, 2, 'cyan', 1); K.ring('xmastree', 6, 16, 'green', 1, .6, 0); K.ring('torch', 6, 5, 'natural', 1, .2, 0); K.put('penguin', -4, -5, 0, 'natural', 1); K.put('penguin', 4, -6, 2, 'natural', 1); K.put('bear', 0, -9, 2, 'white', 1); K.put('igloo', -11, -4, 1, 'white', 1.2); K.put('arch', 0, -14, 0, 'cyan', 1.3); },
+  concert(K) { K.R = 18; K.fxE = { sky: 'night', flo: 'neon' }; K.put('platform', 0, 8, 0, 'black', 3.6); K.put('drumkit', 0, 9, 0, 'red', 1.2, .6); K.put('piano', -5, 8, 0, 'black', 1, .6); K.put('speaker', -8.5, 7, 2, 'black', 1.5); K.put('speaker', 8.5, 7, 2, 'black', 1.5); K.put('speaker', -8.5, 12, 2, 'black', 1.5); K.put('speaker', 8.5, 12, 2, 'black', 1.5); K.put('tv', 0, 14, 2, 'black', 3, 4); K.put('discoball', 0, 2, 0, 'rainbow', 1.6, 6); K.ring('lamp', 8, 8, ['neon', 'pink', 'cyan', 'purple'], 1, 0, 0); K.ring('star', 6, 5, ['yellow', 'pink', 'cyan'], .8, .5, 0); K.put('robot', 5, 9, 2, 'silver', 1, .6); K.row('flag', 5, -8, -10, 4, 0, ['red', 'yellow', 'blue', 'pink', 'green'], 1, 0); },
+  cinema(K) { K.R = 14; K.fxE = { sky: 'night', flo: 'wood' }; K.put('tv', 0, 10, 2, 'black', 6, 1); for (let j = 0; j < 3; j++) for (let i = -1; i <= 1; i++) K.put('sofa', i * 5, -4 + j * 4.5, 0, 'red', .9, 0); K.put('stall', -10, -8, 1, 'red', .9); K.put('speaker', -9, 8, 2, 'black', 1.2); K.put('speaker', 9, 8, 2, 'black', 1.2); K.ring('lamp', 4, 11, 'gold', .8, .2, 0); K.put('sign', 10, -9, 2, 'natural', 1.2); K.put('icecream', -8.4, -6.2, 0, 'pink', 1, 0); K.put('burger', -9.4, -6.4, 0, 'natural', .8, 0); },
+  gym(K) { K.R = 12; K.fxE = { sky: 'day', flo: 'wood' }; K.put('court', 0, 0, 0, 'orange', .6); K.put('hoop', 0, -9, 0, 'natural', 1.1); K.put('hoop', 0, 9, 2, 'natural', 1.1); K.row('bench', 3, -3, 11, 3.4, 0, 'brown', 1, 2); K.put('trampoline', -8, -3, 0, 'blue', 1); K.put('ring', 9, -5, 0, 'red', .8); K.put('ball', 1, 1, 0, 'orange', 1.2); K.put('ball', -1.4, 2, 0, 'white', 1.2); K.put('stairs', -10, 5, 1, 'natural', .8); K.put('flag', 8, 10, 0, 'red', 1); K.put('speaker', -9, 10, 2, 'black', 1); }
+});
+/* the words of the new scenes (the older ones are in xw_j_fun.js) */
+const XF_SCENE_WORDS2 = {
+  zoo: 'zoo safari wildlife-park animal-park petting-zoo', aquarium: 'aquarium underwater-world ocean-floor coral-reef reef fish-tank sea-world',
+  pirateisland: 'pirate pirates pirate-island pirate-ship pirate-cove pirate-bay treasure-island pirate-town', castleyard: 'castle-yard courtyard medieval knight-castle castle-town',
+  rooftop: 'rooftop roof-top rooftop-lounge terrace roof-terrace', snowlodge: 'snow-lodge ski-lodge ski-resort skiing winter-lodge snow-cabin',
+  candyland: 'candyland candy-land candy-world sweet-land sweetland candy-kingdom sweets-land', circus: 'circus bigtop clown-town',
+  classroom: 'classroom school school-room schoolroom class lesson kindergarten', bedroom: 'bedroom my-room kids-room sleeping-room', livingroom: 'living-room lounge livingroom sitting-room tv-room',
+  kitchen: 'kitchen cooking-room', restaurant: 'restaurant cafe diner pizzeria pizza-place cafeteria bistro', market: 'market marketplace bazaar mall shopping-street',
+  library: 'library bookstore bookshop reading-room', museum: 'museum art-museum exhibition', airport: 'airport airfield airstrip runway hangar',
+  trainstation: 'train-station railway railroad railway-station trainstation station', harbor: 'harbor harbour port dock docks marina seaport',
+  island: 'island desert-island tropical-island beach-island palm-island', icerink: 'ice-rink skating-rink skating iceskating ice-skating hockey-rink',
+  boxingarena: 'boxing-arena boxing-gym boxing-club fight-club fighting-arena', basketballcourt: 'basketball-court basketball-arena basketball-gym basketball-game',
+  minigolf: 'mini-golf minigolf crazy-golf putt-putt golf golf-course', waterpark: 'water-park waterpark swimming-park pool-party waterslide water-slides splash-park',
+  treehouse: 'treehouse tree-house', dinopark: 'dinosaur-park dino-park jurassic jurassic-park dino-land dinosaur-land prehistoric',
+  volcanoisland: 'volcano-island lava-land lava-island fire-island volcano-world', wizardland: 'wizard wizard-land wizard-tower magic-school magic-land fairyland fairy-land fantasy-land enchanted magical-land',
+  dragonlair: 'dragon-lair dragon-cave lair dragon-den dragons-den cave dragon-nest', christmas: 'christmas christmas-village xmas xmas-village north-pole santa-village winter-village',
+  halloween: 'halloween halloween-party spooky-party haunted-party trick-or-treat', partyroom: 'birthday birthday-party party-room party-hall party-venue',
+  bakery: 'bakery bake-shop cake-shop sweet-shop candy-shop ice-cream-shop donut-shop', robotfactory: 'factory robot-factory workshop lab laboratory robot-lab', alienplanet: 'alien-planet mars-colony alien-world other-planet planet-surface',
+  iceplace: 'ice-castle ice-palace frozen-castle frozen-kingdom ice-kingdom', concert: 'concert music-stage band-stage rock-concert gig', cinema: 'cinema movie-theater movie-theatre theatre theater movies', gym: 'gym gymnasium fitness sports-hall'
+};
+for (const k of Object.keys(XF_SCENE_WORDS2)) { FB_SCENE_WORDS[k] = XF_SCENE_WORDS2[k]; const i = FB_SCENES.push(k) - 1; FB.addWords(k, XF_SCENE_WORDS2[k], { t: 'scene', i }, false); }
+/* =====================================================================================================
+   v18.7 — the FUN side of the Builder Bot: jokes, riddles, quiz questions, fun facts, "would you rather", tongue twisters, a magic 8-ball, truth or dare, short stories, words of the day, translations.
+   Everything is family friendly, and the jokes, riddles and rhymes are old folk ones or written for this game.
+   ===================================================================================================== */
+const XB_JOKES = [
+  `Why did the scarecrow win an award? Because he was outstanding in his field!`, `What do you call a bear with no teeth? A gummy bear!`, `Why can't you give Elsa a balloon? Because she will let it go!`, `What do you call a fake noodle? An impasta!`,
+  `Why did the cookie go to the doctor? Because it felt crumbly!`, `What do you call cheese that is not yours? Nacho cheese!`, `Why was the math book sad? It had too many problems.`, `How do you make a tissue dance? You put a little boogie in it!`,
+  `What did the ocean say to the beach? Nothing, it just waved.`, `Why do bees have sticky hair? Because they use honeycombs!`, `What do you call a sleeping dinosaur? A dino-snore!`, `Why did the computer go to the doctor? It had a virus!`,
+  `What is a robot's favourite snack? Computer chips!`, `Why did the banana go to the doctor? It was not peeling well.`, `What kind of tree fits in your hand? A palm tree!`, `Why don't skeletons fight each other? They don't have the guts.`,
+  `Why do dragons sleep during the day? So they can hunt knights at night!`, `Why did the pirate go to school? To improve his arrrrrr-ticulation!`, `What do you get when you cross a snowman and a vampire? Frostbite!`, `Why is it hard to keep a secret in a cornfield? Because there are too many ears.`,
+  `What did one wall say to the other? I'll meet you at the corner!`, `Why did the golfer bring two pairs of trousers? In case he got a hole in one!`, `What do you call a pig that does karate? A pork chop!`, `What do you call a cow with no legs? Ground beef!`,
+  `What do you call an alligator in a vest? An investigator!`, `Why did the student eat his homework? Because the teacher said it was a piece of cake!`, `How does the moon cut his hair? Eclipse it!`, `Why did the tomato turn red? Because it saw the salad dressing!`,
+  `What is a ghost's favourite fruit? Boo-berries!`, `What do you call a snowman in summer? A puddle!`, `Why do seagulls fly over the sea? Because if they flew over the bay they would be bagels!`, `What do elves learn in school? The elf-abet!`,
+  `Why can't a bicycle stand up by itself? It is two tired.`, `What did the left eye say to the right eye? Between you and me, something smells.`, `Why did the gamer bring a ladder? To reach the next level!`, `What do you call a pet that is a pixel? A bit-bull!`,
+  `Why did the chicken join a band? Because it had the drumsticks!`, `How do you catch a squirrel? Climb up a tree and act like a nut!`, `What is orange and sounds like a parrot? A carrot!`, `What do you call a lazy kangaroo? A pouch potato!`,
+  `Why did the astronaut break up with the Moon? There was not enough space.`, `What did the pencil say to the paper? I dot my i's on you!`, `Why are ghosts bad liars? Because you can see right through them.`, `What did the grape say when it got stepped on? Nothing, it just let out a little wine... I mean whine!`,
+  `Knock knock. Who's there? Boo. Boo who? Don't cry, it's only a joke!`, `Knock knock. Who's there? Lettuce. Lettuce who? Lettuce in, it's cold out here!`, `Knock knock. Who's there? Orange. Orange who? Orange you glad I told you a joke?`, `Knock knock. Who's there? Cow says. Cow says who? No silly, a cow says moo!`,
+  `Knock knock. Who's there? Interrupting cow. Interrupting cow w— MOOOO!`, `Knock knock. Who's there? Atch. Atch who? Bless you!`, `Why did the egg not tell jokes? It might crack up.`, `What do you call a dog magician? A labracadabrador!`,
+  `Why did the cat sit on the computer? To keep an eye on the mouse!`, `What is a cat's favourite colour? Purr-ple!`, `What do you call a bear in the rain? A drizzly bear!`, `Where do pencils go on holiday? Pencil-vania!`,
+  `What did the traffic light say to the car? Don't look, I'm changing!`, `Why was the broom late? It over-swept.`, `What has hands but cannot clap? A clock!`, `Why did the music teacher need a ladder? To reach the high notes!`,
+  `Why do the fish swim in salt water? Because pepper makes them sneeze!`, `What is a mummy's favourite type of music? Wrap!`, `What building has the most stories? The library!`, `How do you talk to a giant? Use big words!`
+];
+const XB_RIDDLES = [
+  [`What has keys but cannot open locks?`, `A piano!`], [`What has a face and two hands but no arms or legs?`, `A clock!`], [`What gets wetter the more it dries?`, `A towel!`], [`What can you catch but not throw?`, `A cold!`],
+  [`What has many teeth but cannot bite?`, `A comb!`], [`What goes up but never comes down?`, `Your age!`], [`What has a head and a tail but no body?`, `A coin!`], [`The more you take, the more you leave behind. What am I?`, `Footsteps!`],
+  [`What can travel around the world while staying in a corner?`, `A stamp!`], [`What has one eye but cannot see?`, `A needle!`], [`What is full of holes but still holds water?`, `A sponge!`], [`What begins with T, ends with T and has T in it?`, `A teapot!`],
+  [`I am tall when I am young and short when I am old. What am I?`, `A candle!`], [`What has legs but cannot walk?`, `A table (or a chair)!`], [`What runs but never walks, has a mouth but never talks?`, `A river!`], [`What is always in front of you but cannot be seen?`, `The future!`],
+  [`What can fill a room but takes up no space?`, `Light!`], [`What belongs to you but other people use it more than you do?`, `Your name!`], [`I have cities but no houses, mountains but no trees, and water but no fish. What am I?`, `A map!`], [`What has a thumb and four fingers but is not alive?`, `A glove!`],
+  [`What month of the year has 28 days?`, `All of them!`], [`What do you break when you say its name?`, `Silence!`], [`If you have me you want to share me, but once you share me you do not have me. What am I?`, `A secret!`], [`What flies without wings?`, `Time!`],
+  [`What can you hold in your left hand but never in your right hand?`, `Your right hand!`], [`What has to be broken before you can use it?`, `An egg!`], [`Which word becomes shorter when you add two letters to it?`, `"Short"! (short + er = shorter)`], [`What kind of room has no doors or windows?`, `A mushroom!`],
+  [`I have branches but no fruit, trunk or leaves. What am I?`, `A bank!`], [`What is so fragile that saying its name breaks it?`, `Silence!`]
+];
+/* quiz: [category, question, [4 answers], index of the right one] */
+const XB_QUIZ = [
+  ['space', `Which planet is closest to the Sun?`, ['Venus', 'Mercury', 'Mars', 'Earth'], 1], ['space', `Which planet is known for its big rings?`, ['Jupiter', 'Neptune', 'Saturn', 'Mars'], 2], ['space', `What is the name of our galaxy?`, ['Andromeda', 'The Milky Way', 'Orion', 'Sombrero'], 1],
+  ['space', `Who was the first person to walk on the Moon?`, ['Buzz Aldrin', 'Yuri Gagarin', 'Neil Armstrong', 'Michael Collins'], 2], ['space', `How many planets are in our solar system?`, ['7', '8', '9', '10'], 1], ['space', `Which planet is called the Red Planet?`, ['Mars', 'Jupiter', 'Venus', 'Mercury'], 0],
+  ['space', `What is the biggest planet?`, ['Saturn', 'Earth', 'Jupiter', 'Neptune'], 2], ['space', `What do we call a huge group of stars held together by gravity?`, ['A comet', 'A galaxy', 'A moon', 'A nebula cloud only'], 1],
+  ['animals', `What is the fastest land animal?`, ['Lion', 'Horse', 'Cheetah', 'Ostrich'], 2], ['animals', `How many legs does a spider have?`, ['6', '8', '10', '4'], 1], ['animals', `What is the biggest animal in the world?`, ['African elephant', 'Giraffe', 'Blue whale', 'Great white shark'], 2],
+  ['animals', `A baby kangaroo is called a…`, ['Cub', 'Joey', 'Pup', 'Kit'], 1], ['animals', `Which bird cannot fly but swims very well?`, ['Eagle', 'Penguin', 'Owl', 'Parrot'], 1], ['animals', `What do pandas mostly eat?`, ['Fish', 'Bamboo', 'Meat', 'Berries only'], 1],
+  ['animals', `Which animal is known as the "king of the jungle"?`, ['Tiger', 'Lion', 'Gorilla', 'Elephant'], 1], ['animals', `How many hearts does an octopus have?`, ['1', '2', '3', '8'], 2], ['animals', `What is a group of lions called?`, ['A pack', 'A pride', 'A herd', 'A flock'], 1],
+  ['geography', `What is the capital of France?`, ['Paris', 'Lyon', 'Nice', 'Rome'], 0], ['geography', `What is the capital of Japan?`, ['Osaka', 'Kyoto', 'Tokyo', 'Seoul'], 2], ['geography', `Which is the largest continent?`, ['Africa', 'Asia', 'Europe', 'North America'], 1],
+  ['geography', `Which ocean is the biggest?`, ['Atlantic', 'Indian', 'Pacific', 'Arctic'], 2], ['geography', `What is the capital of Australia?`, ['Sydney', 'Melbourne', 'Canberra', 'Perth'], 2], ['geography', `Which European country is shaped like a boot on the map?`, ['Spain', 'Italy', 'Portugal', 'Greece'], 1],
+  ['geography', `Which is the tallest mountain above sea level?`, ['K2', 'Mount Everest', 'Mount Kilimanjaro', 'Mont Blanc'], 1], ['geography', `On which continent is Egypt?`, ['Asia', 'Europe', 'Africa', 'South America'], 2], ['geography', `What is the capital of Canada?`, ['Toronto', 'Vancouver', 'Ottawa', 'Montreal'], 2],
+  ['geography', `What is the capital of Brazil?`, ['Rio de Janeiro', 'São Paulo', 'Brasília', 'Buenos Aires'], 2], ['geography', `What is the capital of Egypt?`, ['Cairo', 'Alexandria', 'Giza', 'Luxor'], 0], ['geography', `Which country is the pyramid city of Giza in?`, ['Mexico', 'Egypt', 'Peru', 'Sudan'], 1],
+  ['science', `What gas do plants take in from the air?`, ['Oxygen', 'Carbon dioxide', 'Helium', 'Nitrogen'], 1], ['science', `What is H2O?`, ['Salt', 'Water', 'Oxygen', 'Hydrogen only'], 1], ['science', `How many bones does an adult human have?`, ['106', '206', '306', '406'], 1],
+  ['science', `What force keeps us on the ground?`, ['Magnetism', 'Friction', 'Gravity', 'Wind'], 2], ['science', `What is the hardest natural material?`, ['Gold', 'Iron', 'Diamond', 'Quartz'], 2], ['science', `At what temperature does water freeze (in °C)?`, ['0', '10', '32', '-10'], 0],
+  ['science', `Which organ pumps blood around your body?`, ['Lungs', 'Brain', 'Heart', 'Liver'], 2], ['science', `What is the chemical symbol for gold?`, ['Go', 'Gd', 'Au', 'Ag'], 2], ['science', `What do bees make?`, ['Milk', 'Honey', 'Silk', 'Sugar crystals'], 1],
+  ['science', `Which is a mammal?`, ['Shark', 'Dolphin', 'Trout', 'Octopus'], 1], ['science', `What do we call a scientist who studies dinosaurs' fossils?`, ['A paleontologist', 'An astronomer', 'A chemist', 'A geologist'], 0],
+  ['math', `What is 7 × 8?`, ['54', '56', '58', '64'], 1], ['math', `What is 144 ÷ 12?`, ['10', '11', '12', '14'], 2], ['math', `How many sides does a hexagon have?`, ['5', '6', '7', '8'], 1], ['math', `What is the square root of 81?`, ['7', '8', '9', '11'], 2],
+  ['math', `What is 15% of 200?`, ['20', '25', '30', '35'], 2], ['math', `Which of these is a prime number?`, ['21', '27', '29', '33'], 2], ['math', `How many degrees are in a right angle?`, ['45', '90', '180', '360'], 1], ['math', `What is 2 to the power of 5?`, ['10', '16', '25', '32'], 3],
+  ['history', `Who was the first president of the United States?`, ['Abraham Lincoln', 'George Washington', 'Thomas Jefferson', 'John Adams'], 1], ['history', `Which ancient people built the pyramids of Giza?`, ['Romans', 'Greeks', 'Egyptians', 'Vikings'], 2], ['history', `Who invented the telephone?`, ['Thomas Edison', 'Alexander Graham Bell', 'Nikola Tesla', 'Marconi'], 1],
+  ['history', `In which year did people first land on the Moon?`, ['1959', '1969', '1979', '1989'], 1], ['history', `Which ship hit an iceberg and sank in 1912?`, ['Mayflower', 'Titanic', 'Santa Maria', 'Victory'], 1], ['history', `Who painted the Mona Lisa?`, ['Michelangelo', 'Picasso', 'Leonardo da Vinci', 'Van Gogh'], 2],
+  ['general', `How many days are in a leap year?`, ['364', '365', '366', '367'], 2], ['general', `How many colours are in a rainbow?`, ['5', '6', '7', '8'], 2], ['general', `How many players are on a soccer team on the pitch?`, ['9', '10', '11', '12'], 2], ['general', `How many keys does a standard piano have?`, ['66', '76', '88', '98'], 2],
+  ['general', `What is the longest river in Africa?`, ['Congo', 'Nile', 'Niger', 'Zambezi'], 1], ['general', `What colour do you get by mixing blue and yellow?`, ['Green', 'Purple', 'Orange', 'Brown'], 0], ['general', `Which language has the most native speakers?`, ['English', 'Spanish', 'Mandarin Chinese', 'French'], 2],
+  ['game', `In this game, what do you use to hatch a new pet?`, ['A potion', 'An egg', 'A coin only', 'A cape'], 1], ['game', `Which room in this game starts completely empty so you can ask the Builder Bot to make anything?`, ['The Park', 'The Beach', 'The Empty Room', 'The Rooftop'], 2], ['game', `In the trade window of this game, what shows if a trade is fair?`, ['A timer', 'Trade points', 'A coin counter only', 'A map'], 1]
+];
+const XB_FUNFACTS = [
+  `Honey never goes bad. People have found pots of honey in ancient Egyptian tombs that were still good to eat.`, `A day on Venus is longer than a year on Venus.`, `Octopuses have three hearts and blue blood.`, `Bananas are berries, but strawberries are not.`,
+  `A group of flamingos is called a flamboyance.`, `There are more stars in the universe than grains of sand on all the beaches of Earth.`, `Your nose can remember about 50,000 different smells.`, `A snail can sleep for up to three years.`,
+  `The Eiffel Tower grows about 15 cm taller in summer because the metal expands in the heat.`, `Sloths can hold their breath longer than dolphins, up to about 40 minutes.`, `Wombats are the only animals that make cube-shaped poop.`, `The heart of a blue whale is as big as a small car.`,
+  `Butterflies taste with their feet.`, `A fluffy cloud can weigh as much as 100 elephants (about 500 tonnes). It floats because the tiny drops are spread out over a huge space.`, `Lightning is about five times hotter than the surface of the Sun.`, `Cats can hear much higher sounds than people can, which helps them hear a mouse squeak from far away.`,
+  `Humans share about 60% of their genes with bananas.`, `The shortest war in history lasted less than an hour (the Anglo-Zanzibar War, 1896).`, `Fireflies make light with almost no heat at all. The trick is called bioluminescence.`, `Sharks do not have any bones. Their skeleton is made of cartilage, the bendy stuff in your nose and ears.`,
+  `Rabbits cannot burp or throw up.`, `An ostrich's eye is bigger than its brain.`, `The Moon has moonquakes, little earthquakes on the Moon.`, `A polar bear's fur is not really white: every hair is clear and hollow.`,
+  `Dolphins give each other names: each one has its own signature whistle.`, `Crows can remember human faces for years.`, `A hive of bees visits about 2 million flowers to make one jar of honey.`, `There is a place in the Pacific Ocean called Point Nemo that is further from land than any other place on Earth. The nearest humans are often the astronauts on the space station.`,
+  `The first computer mouse was made of wood.`, `Tomatoes were once thought to be poisonous in Europe.`, `Worker ants take about 250 short power naps a day, each about a minute long.`, `The tongue of a blue whale weighs as much as an elephant.`,
+  `Humans are the only animals that can blush.`, `A group of crows is called a murder, a group of owls is a parliament and a group of kittens is a kindle.`, `Space is completely silent, because there is no air for sound to travel through.`, `A giraffe's tongue is dark purple to protect it from sunburn.`,
+  `The world's oldest known board game, Senet, is about 5,000 years old and comes from ancient Egypt.`, `Chess has more possible games than there are atoms in the observable universe.`, `The word "robot" comes from the Czech word "robota", which means hard work.`, `The first email was sent in 1971.`,
+  `You can't hum while holding your nose closed. Try it!`, `A day on Mars is only about 37 minutes longer than a day on Earth.`, `Saturn is so light that it would float if you could find a bathtub big enough.`, `The tallest tree ever measured was over 115 metres tall, taller than a 30-storey building.`,
+  `A shrimp's heart is in its head.`, `If you could fold a piece of paper 42 times, it would reach the Moon. (In theory!)`, `Hot water can freeze faster than cold water in some conditions. It is called the Mpemba effect.`, `Pineapples take about two years to grow.`,
+  `Koalas have fingerprints almost the same as human ones.`, `Elephants cannot jump, but they are great swimmers and can use their trunks like snorkels.`, `The smell of rain has a name: petrichor.`, `The inventor of the Frisbee was inspired by flying pie tins.`
+];
+const XB_WYR = [
+  [`be able to fly`, `be able to breathe underwater`], [`have a pet dragon`, `have a pet unicorn`], [`be invisible`, `be able to read minds`], [`live in a treehouse`, `live in a castle`], [`explore space`, `explore the deep ocean`],
+  [`always be hot`, `always be cold`], [`have super speed`, `have super strength`], [`talk to animals`, `speak every language`], [`never do homework again`, `never have to clean your room again`], [`eat only pizza forever`, `eat only ice cream forever`],
+  [`have a robot best friend`, `have an alien best friend`], [`be a famous game maker`, `be a famous scientist`], [`live on the beach`, `live on a mountain`], [`have a pause button for time`, `have a rewind button for time`], [`be able to teleport`, `be able to time travel`],
+  [`ride a dinosaur`, `ride a dragon`], [`have a house made of candy`, `have a house made of toy bricks`], [`never be bored`, `never be tired`], [`have a bigger brain`, `have a bigger heart`], [`always know the answer`, `always find the fun in everything`],
+  [`have summer all year`, `have winter all year`], [`be the best at every sport`, `be the best at every video game`], [`live in a world of cartoons`, `live in a world of toys`], [`have wings`, `have gills`], [`be a pirate`, `be a wizard`]
+];
+const XB_TWISTERS = [
+  `She sells seashells by the seashore.`, `Peter Piper picked a peck of pickled peppers.`, `How much wood would a woodchuck chuck if a woodchuck could chuck wood?`, `Red lorry, yellow lorry.`, `Unique New York, unique New York, you know you need unique New York.`,
+  `Fuzzy Wuzzy was a bear. Fuzzy Wuzzy had no hair. Fuzzy Wuzzy wasn't very fuzzy, was he?`, `A proper copper coffee pot.`, `Six slippery snails slid slowly seaward.`, `Betty Botter bought some butter, but she said the butter's bitter.`, `I scream, you scream, we all scream for ice cream!`,
+  `Three free throws.`, `Toy boat. Toy boat. Toy boat.`, `Black background, brown background.`, `The sixth sick sheikh's sixth sheep's sick.`, `Fred fed Ted bread, and Ted fed Fred bread.`, `Mixed biscuits, mixed biscuits, mixed biscuits.`,
+  `Which witch switched the Welsh wristwatches?`, `A big black bug bit a big black bear.`, `Can you can a can as a canner can can a can?`, `Eddie edited it.`
+];
+const XB_8BALL = [`Yes, definitely! 🎱`, `It is certain. 🎱`, `Without a doubt. 🎱`, `You can count on it. 🎱`, `Most likely. 🎱`, `Signs point to yes. 🎱`, `Ask again later. 🎱`, `Hmm, I cannot tell right now. 🎱`, `Better not tell you now. 🎱`, `Concentrate and ask again. 🎱`, `Don't count on it. 🎱`, `My answer is no. 🎱`, `Very doubtful. 🎱`, `The stars say maybe. 🎱`, `Outlook good. 🎱`, `Try it and see! 🎱`, `Ask a friend, then decide. 🎱`, `Yes, but be kind about it. 🎱`];
+const XB_TRUTH = [`What is your favourite game in this whole game?`, `What is the silliest thing you have ever built in a room?`, `If you could have any pet in the world, which one would it be?`, `What is something you are really good at?`, `What is your favourite food?`, `What is the funniest thing that ever happened to you?`, `If you could visit any country, where would you go?`, `What is the best present you ever got?`, `What superpower would you choose, and why?`, `Who is a person you really look up to?`, `What is a game you love but never tell anyone about?`, `What would you name a pet dragon?`, `What is your favourite animal sound to make?`, `If you could be any animal for a day, which one?`, `What is the best thing about your best friend?`];
+const XB_DARE = [`Do your best chicken dance (in real life!) for ten seconds.`, `Build something silly in this room in 30 seconds and show everybody.`, `Say the alphabet backwards as fast as you can.`, `Talk like a pirate for the next three messages. Arrr!`, `Make up a rhyme about the person next to you in this room.`, `Walk around the room doing the robot dance.`, `Say "red lorry, yellow lorry" five times fast.`, `Give someone a compliment in the chat.`, `Do 10 jumping jumps in real life (or ask a grown-up first if you are somewhere small).`, `Build the tallest tower you can in 20 seconds.`, `Use only emoji in your next three chat messages.`, `Make a funny face and hold it while you count to ten.`];
+const XB_STORIES = [
+  `🏝️ Once upon a time, a little crab named Pip found a glowing shell on the beach. When Pip held it to his ear, he heard a tiny voice say: "Follow the moon." That night Pip followed the moon's silver path across the waves and found a hidden cove full of friendly sea turtles, who were having a party. They had been waiting for a guest who could dance sideways. Pip danced until sunrise, and from then on the turtles called him the King of the Cove. The end.`,
+  `🐉 High on a mountain lived a very small dragon called Ember who could only breathe tiny sparks. The other dragons laughed, but one cold night a lost village needed light to find the way home through a snowstorm. Ember flew above the houses and sparkled like a firefly, and every villager followed the little sparks to safety. After that, the villagers built Ember a warm cave, and the little dragon never felt small again. The end.`,
+  `🚀 Robot Rolo was built to sweep the floor of a space station, but he secretly dreamed of seeing a comet up close. One day the station's window showed a bright comet drifting by. Rolo asked for permission, put on his tiny jetpack and zoomed outside, tied to the station by a long rope. The comet's tail sparkled like a million diamonds. He brought back a little bit of comet dust and gave it to the astronauts, who used it to paint the biggest picture on the station. Rolo kept sweeping, but he smiled every day. The end.`,
+  `🌳 In a big forest there was an old oak that had a hole shaped like a door. Three squirrels called Nut, Bolt and Fluff said it was a secret clubhouse. They decorated it with acorn lamps and a leaf carpet. One rainy day a lost baby hedgehog knocked on the little door. "Is there room for one more?" The squirrels looked at each other and shouted: "There is always room for one more!" And that is how the forest got its best clubhouse. The end.`,
+  `🏰 A kind knight named Sir Bumble had a very squeaky suit of armour, so he was terrible at sneaking. One day a sleepy dragon blocked the king's road. Everyone else tiptoed and failed. Sir Bumble just walked up squeaking and said "Excuse me, could you please move?" The dragon, who had only been napping and was terribly polite, said "Of course, sorry!" and moved. The king gave Sir Bumble a medal for the best way to talk to dragons: just ask nicely. The end.`,
+  `🎈 A girl named Mira found a red balloon that never popped and always pulled gently upwards. She tied it to her wagon and it carried her above the town, over the river and above the clouds. Up there, the clouds were fluffy hills, and she met a friendly cloud who gave her a sprinkle of rain to take home for her garden. When she landed, her sunflowers grew taller than the house. The end.`
+];
+/* 30 words, one for each day */
+const XB_WORDS = [
+  ['serendipity', `finding something good by luck when you were not looking for it`], ['ephemeral', `lasting for a very short time`], ['gargantuan', `extremely big`], ['luminous', `giving off light, glowing`], ['meticulous', `very careful about every little detail`],
+  ['resilient', `able to bounce back after something hard`], ['quixotic', `full of big dreams that are not very realistic`], ['nostalgia', `a warm feeling when you remember the past`], ['whimsical', `playful and a bit odd in a charming way`], ['labyrinth', `a maze with many twisting paths`],
+  ['cacophony', `a loud mix of harsh noises`], ['benevolent', `kind and wanting to help others`], ['ubiquitous', `seeming to be everywhere at once`], ['tranquil', `calm and peaceful`], ['voracious', `wanting a huge amount, like a voracious reader`],
+  ['eloquent', `able to speak or write clearly and beautifully`], ['intrepid', `very brave and not afraid of adventure`], ['mellifluous', `sweet and smooth to hear`], ['ponder', `to think about something carefully`], ['enigma', `a mystery that is hard to understand`],
+  ['jubilant', `feeling or showing great joy`], ['sagacious', `wise and good at making decisions`], ['zenith', `the highest point of something`], ['perplexed', `confused and puzzled`], ['alacrity', `a quick and cheerful readiness to do something`],
+  ['radiant', `shining brightly or looking very happy`], ['tenacious', `not giving up, holding on tight`], ['conundrum', `a tricky problem or riddle`], ['effervescent', `bubbly, full of life`], ['pinnacle', `the very top of something`]
+];
+/* hello, thank you, please, goodbye, yes, no, good morning, good night, friend, I love you — in many languages: [language names…, the ten words] */
+const XB_TR_KEYS = ['hello', 'thank you', 'please', 'goodbye', 'yes', 'no', 'good morning', 'good night', 'friend', 'i love you'];
+const XB_TR = {
+  spanish: ['hola', 'gracias', 'por favor', 'adiós', 'sí', 'no', 'buenos días', 'buenas noches', 'amigo', 'te quiero'], french: ['bonjour', 'merci', "s'il vous plaît", 'au revoir', 'oui', 'non', 'bonjour', 'bonne nuit', 'ami', "je t'aime"],
+  german: ['hallo', 'danke', 'bitte', 'auf Wiedersehen', 'ja', 'nein', 'guten Morgen', 'gute Nacht', 'Freund', 'ich liebe dich'], italian: ['ciao', 'grazie', 'per favore', 'arrivederci', 'sì', 'no', 'buongiorno', 'buonanotte', 'amico', 'ti voglio bene (or ti amo)'],
+  portuguese: ['olá', 'obrigado (obrigada if you are a girl)', 'por favor', 'tchau', 'sim', 'não', 'bom dia', 'boa noite', 'amigo', 'eu te amo'], dutch: ['hallo', 'dank je', 'alsjeblieft', 'tot ziens', 'ja', 'nee', 'goedemorgen', 'goedenacht', 'vriend', 'ik hou van je'],
+  japanese: ['こんにちは (konnichiwa)', 'ありがとう (arigatō)', 'お願いします (onegai shimasu)', 'さようなら (sayōnara)', 'はい (hai)', 'いいえ (iie)', 'おはよう (ohayō)', 'おやすみ (oyasumi)', '友達 (tomodachi)', '愛してる (aishiteru)'],
+  chinese: ['你好 (nǐ hǎo)', '谢谢 (xièxie)', '请 (qǐng)', '再见 (zàijiàn)', '是 (shì)', '不 (bù)', '早上好 (zǎoshang hǎo)', '晚安 (wǎn ān)', '朋友 (péngyǒu)', '我爱你 (wǒ ài nǐ)'],
+  korean: ['안녕하세요 (annyeonghaseyo)', '감사합니다 (gamsahamnida)', '부탁합니다 (butakhamnida)', '안녕히 가세요 (annyeonghi gaseyo)', '네 (ne)', '아니요 (aniyo)', '좋은 아침 (joeun achim)', '안녕히 주무세요 (annyeonghi jumuseyo)', '친구 (chingu)', '사랑해요 (saranghaeyo)'],
+  russian: ['привет (privet)', 'спасибо (spasibo)', 'пожалуйста (pozhaluysta)', 'до свидания (do svidaniya)', 'да (da)', 'нет (nyet)', 'доброе утро (dobroye utro)', 'спокойной ночи (spokoynoy nochi)', 'друг (drug)', 'я тебя люблю (ya tebya lyublyu)'],
+  arabic: ['مرحبا (marhaba)', 'شكرا (shukran)', 'من فضلك (min fadlak)', 'مع السلامة (ma\'a as-salama)', 'نعم (na\'am)', 'لا (la)', 'صباح الخير (sabah al-khayr)', 'تصبح على خير (tusbih ala khayr)', 'صديق (sadiq)', 'أحبك (uhibbuka)'],
+  hindi: ['नमस्ते (namaste)', 'धन्यवाद (dhanyavaad)', 'कृपया (kripya)', 'अलविदा (alvida)', 'हाँ (haan)', 'नहीं (nahin)', 'सुप्रभात (suprabhaat)', 'शुभ रात्रि (shubh raatri)', 'दोस्त (dost)', 'मैं तुमसे प्यार करता हूँ (main tumse pyaar karta hoon)'],
+  swedish: ['hej', 'tack', 'snälla', 'hej då', 'ja', 'nej', 'god morgon', 'god natt', 'vän', 'jag älskar dig'], turkish: ['merhaba', 'teşekkürler', 'lütfen', 'hoşça kal', 'evet', 'hayır', 'günaydın', 'iyi geceler', 'arkadaş', 'seni seviyorum'],
+  swahili: ['jambo', 'asante', 'tafadhali', 'kwaheri', 'ndiyo', 'hapana', 'habari za asubuhi', 'usiku mwema', 'rafiki', 'nakupenda'], greek: ['γεια σου (yia sou)', 'ευχαριστώ (efharistó)', 'παρακαλώ (parakaló)', 'αντίο (adío)', 'ναι (ne)', 'όχι (óhi)', 'καλημέρα (kaliméra)', 'καληνύχτα (kalinýhta)', 'φίλος (fílos)', 'σ\' αγαπώ (s\' agapó)'],
+  hawaiian: ['aloha', 'mahalo', 'e ʻoluʻolu', 'aloha', 'ʻae', 'ʻaʻole', 'aloha kakahiaka', 'pō maikaʻi', 'hoaloha', 'aloha au iā ʻoe']
+};
+/* words that rhyme: families (the ending) with a few words each */
+const XB_RHYMES = {
+  at: 'cat hat bat mat rat sat flat chat that fat splat', an: 'can fan man pan plan ran tan van clan scan', ig: 'big dig fig pig wig twig jig', og: 'dog log fog frog hog jog blog', op: 'hop top mop pop stop drop shop crop',
+  ake: 'cake bake lake make rake shake snake take wake brake', ine: 'line mine nine pine shine fine vine wine sign', ight: 'light night right bright fight kite might sight tight flight', ay: 'day play say way stay gray today may hay tray',
+  ee: 'bee see tree free knee three key sea tea me', ed: 'bed red head said bread shed sled fed lead', ow: 'show grow low snow slow glow flow know throw', oo: 'moon spoon soon June noon tune balloon cartoon', ound: 'sound round found ground pound around',
+  ing: 'king ring sing wing thing spring bring swing string', ove: 'love dove glove above shove', un: 'sun fun run bun gun done one', ell: 'bell tell well shell smell spell yell fell', ar: 'car star far jar bar guitar', ore: 'more door floor store core shore roar score'
+};
+/* =====================================================================================================
+   v18.7 — what the Builder Bot KNOWS (data for the brain in xw_k_brain.js). Everything here is written by hand into this file: the helper does not go online for it.
+   Only things that stay true for years are in here (no populations, no "current" presidents, no records that keep changing).
+   ===================================================================================================== */
+
+/* every country: name | capital | continent | ISO code (for the flag) | language | money */
+const XB_COUNTRY_TXT = `Algeria|Algiers|Africa|DZ|Arabic|Algerian dinar
+Angola|Luanda|Africa|AO|Portuguese|kwanza
+Benin|Porto-Novo|Africa|BJ|French|CFA franc
+Botswana|Gaborone|Africa|BW|English and Setswana|pula
+Burkina Faso|Ouagadougou|Africa|BF|French|CFA franc
+Burundi|Gitega|Africa|BI|Kirundi and French|Burundian franc
+Cabo Verde|Praia|Africa|CV|Portuguese|escudo
+Cameroon|Yaoundé|Africa|CM|French and English|CFA franc
+Central African Republic|Bangui|Africa|CF|French and Sango|CFA franc
+Chad|N'Djamena|Africa|TD|French and Arabic|CFA franc
+Comoros|Moroni|Africa|KM|Comorian, Arabic and French|Comorian franc
+Democratic Republic of the Congo|Kinshasa|Africa|CD|French|Congolese franc
+Republic of the Congo|Brazzaville|Africa|CG|French|CFA franc
+Ivory Coast|Yamoussoukro|Africa|CI|French|CFA franc
+Djibouti|Djibouti|Africa|DJ|French and Arabic|Djiboutian franc
+Egypt|Cairo|Africa|EG|Arabic|Egyptian pound
+Equatorial Guinea|Malabo|Africa|GQ|Spanish, French and Portuguese|CFA franc
+Eritrea|Asmara|Africa|ER|Tigrinya, Arabic and English|nakfa
+Eswatini|Mbabane|Africa|SZ|Swazi and English|lilangeni
+Ethiopia|Addis Ababa|Africa|ET|Amharic|birr
+Gabon|Libreville|Africa|GA|French|CFA franc
+Gambia|Banjul|Africa|GM|English|dalasi
+Ghana|Accra|Africa|GH|English|cedi
+Guinea|Conakry|Africa|GN|French|Guinean franc
+Guinea-Bissau|Bissau|Africa|GW|Portuguese|CFA franc
+Kenya|Nairobi|Africa|KE|Swahili and English|Kenyan shilling
+Lesotho|Maseru|Africa|LS|Sesotho and English|loti
+Liberia|Monrovia|Africa|LR|English|Liberian dollar
+Libya|Tripoli|Africa|LY|Arabic|Libyan dinar
+Madagascar|Antananarivo|Africa|MG|Malagasy and French|ariary
+Malawi|Lilongwe|Africa|MW|English and Chichewa|kwacha
+Mali|Bamako|Africa|ML|French|CFA franc
+Mauritania|Nouakchott|Africa|MR|Arabic|ouguiya
+Mauritius|Port Louis|Africa|MU|English|Mauritian rupee
+Morocco|Rabat|Africa|MA|Arabic and Berber|dirham
+Mozambique|Maputo|Africa|MZ|Portuguese|metical
+Namibia|Windhoek|Africa|NA|English|Namibian dollar
+Niger|Niamey|Africa|NE|French|CFA franc
+Nigeria|Abuja|Africa|NG|English|naira
+Rwanda|Kigali|Africa|RW|Kinyarwanda, French and English|Rwandan franc
+São Tomé and Príncipe|São Tomé|Africa|ST|Portuguese|dobra
+Senegal|Dakar|Africa|SN|French|CFA franc
+Seychelles|Victoria|Africa|SC|Seychellois Creole, English and French|Seychellois rupee
+Sierra Leone|Freetown|Africa|SL|English|leone
+Somalia|Mogadishu|Africa|SO|Somali and Arabic|Somali shilling
+South Africa|Pretoria (and Cape Town and Bloemfontein)|Africa|ZA|eleven official languages|rand
+South Sudan|Juba|Africa|SS|English|South Sudanese pound
+Sudan|Khartoum|Africa|SD|Arabic and English|Sudanese pound
+Tanzania|Dodoma|Africa|TZ|Swahili and English|Tanzanian shilling
+Togo|Lomé|Africa|TG|French|CFA franc
+Tunisia|Tunis|Africa|TN|Arabic|Tunisian dinar
+Uganda|Kampala|Africa|UG|English and Swahili|Ugandan shilling
+Zambia|Lusaka|Africa|ZM|English|Zambian kwacha
+Zimbabwe|Harare|Africa|ZW|English, Shona and Ndebele|Zimbabwe Gold
+Albania|Tirana|Europe|AL|Albanian|lek
+Andorra|Andorra la Vella|Europe|AD|Catalan|euro
+Austria|Vienna|Europe|AT|German|euro
+Belarus|Minsk|Europe|BY|Belarusian and Russian|Belarusian ruble
+Belgium|Brussels|Europe|BE|Dutch, French and German|euro
+Bosnia and Herzegovina|Sarajevo|Europe|BA|Bosnian, Croatian and Serbian|convertible mark
+Bulgaria|Sofia|Europe|BG|Bulgarian|euro
+Croatia|Zagreb|Europe|HR|Croatian|euro
+Cyprus|Nicosia|Europe|CY|Greek and Turkish|euro
+Czech Republic|Prague|Europe|CZ|Czech|koruna
+Denmark|Copenhagen|Europe|DK|Danish|krone
+Estonia|Tallinn|Europe|EE|Estonian|euro
+Finland|Helsinki|Europe|FI|Finnish and Swedish|euro
+France|Paris|Europe|FR|French|euro
+Germany|Berlin|Europe|DE|German|euro
+Greece|Athens|Europe|GR|Greek|euro
+Hungary|Budapest|Europe|HU|Hungarian|forint
+Iceland|Reykjavík|Europe|IS|Icelandic|króna
+Ireland|Dublin|Europe|IE|Irish and English|euro
+Italy|Rome|Europe|IT|Italian|euro
+Kosovo|Pristina|Europe|XK|Albanian and Serbian|euro
+Latvia|Riga|Europe|LV|Latvian|euro
+Liechtenstein|Vaduz|Europe|LI|German|Swiss franc
+Lithuania|Vilnius|Europe|LT|Lithuanian|euro
+Luxembourg|Luxembourg City|Europe|LU|Luxembourgish, French and German|euro
+Malta|Valletta|Europe|MT|Maltese and English|euro
+Moldova|Chișinău|Europe|MD|Romanian|leu
+Monaco|Monaco|Europe|MC|French|euro
+Montenegro|Podgorica|Europe|ME|Montenegrin|euro
+Netherlands|Amsterdam|Europe|NL|Dutch|euro
+North Macedonia|Skopje|Europe|MK|Macedonian|denar
+Norway|Oslo|Europe|NO|Norwegian|krone
+Poland|Warsaw|Europe|PL|Polish|złoty
+Portugal|Lisbon|Europe|PT|Portuguese|euro
+Romania|Bucharest|Europe|RO|Romanian|leu
+Russia|Moscow|Europe and Asia|RU|Russian|ruble
+San Marino|San Marino|Europe|SM|Italian|euro
+Serbia|Belgrade|Europe|RS|Serbian|dinar
+Slovakia|Bratislava|Europe|SK|Slovak|euro
+Slovenia|Ljubljana|Europe|SI|Slovene|euro
+Spain|Madrid|Europe|ES|Spanish|euro
+Sweden|Stockholm|Europe|SE|Swedish|krona
+Switzerland|Bern|Europe|CH|German, French, Italian and Romansh|Swiss franc
+Ukraine|Kyiv|Europe|UA|Ukrainian|hryvnia
+United Kingdom|London|Europe|GB|English|pound sterling
+Vatican City|Vatican City|Europe|VA|Italian and Latin|euro
+Afghanistan|Kabul|Asia|AF|Pashto and Dari|afghani
+Armenia|Yerevan|Asia|AM|Armenian|dram
+Azerbaijan|Baku|Asia|AZ|Azerbaijani|manat
+Bahrain|Manama|Asia|BH|Arabic|Bahraini dinar
+Bangladesh|Dhaka|Asia|BD|Bengali|taka
+Bhutan|Thimphu|Asia|BT|Dzongkha|ngultrum
+Brunei|Bandar Seri Begawan|Asia|BN|Malay|Brunei dollar
+Cambodia|Phnom Penh|Asia|KH|Khmer|riel
+China|Beijing|Asia|CN|Mandarin Chinese|yuan
+Georgia|Tbilisi|Asia|GE|Georgian|lari
+India|New Delhi|Asia|IN|Hindi and English|Indian rupee
+Indonesia|Jakarta|Asia|ID|Indonesian|rupiah
+Iran|Tehran|Asia|IR|Persian|rial
+Iraq|Baghdad|Asia|IQ|Arabic and Kurdish|Iraqi dinar
+Israel|Jerusalem|Asia|IL|Hebrew|shekel
+Japan|Tokyo|Asia|JP|Japanese|yen
+Jordan|Amman|Asia|JO|Arabic|Jordanian dinar
+Kazakhstan|Astana|Asia|KZ|Kazakh and Russian|tenge
+Kuwait|Kuwait City|Asia|KW|Arabic|Kuwaiti dinar
+Kyrgyzstan|Bishkek|Asia|KG|Kyrgyz and Russian|som
+Laos|Vientiane|Asia|LA|Lao|kip
+Lebanon|Beirut|Asia|LB|Arabic|Lebanese pound
+Malaysia|Kuala Lumpur|Asia|MY|Malay|ringgit
+Maldives|Malé|Asia|MV|Dhivehi|rufiyaa
+Mongolia|Ulaanbaatar|Asia|MN|Mongolian|tögrög
+Myanmar|Naypyidaw|Asia|MM|Burmese|kyat
+Nepal|Kathmandu|Asia|NP|Nepali|Nepalese rupee
+North Korea|Pyongyang|Asia|KP|Korean|North Korean won
+Oman|Muscat|Asia|OM|Arabic|Omani rial
+Pakistan|Islamabad|Asia|PK|Urdu and English|Pakistani rupee
+Philippines|Manila|Asia|PH|Filipino and English|Philippine peso
+Qatar|Doha|Asia|QA|Arabic|Qatari riyal
+Saudi Arabia|Riyadh|Asia|SA|Arabic|Saudi riyal
+Singapore|Singapore|Asia|SG|English, Malay, Mandarin and Tamil|Singapore dollar
+South Korea|Seoul|Asia|KR|Korean|South Korean won
+Sri Lanka|Sri Jayawardenepura Kotte (Colombo is the biggest city)|Asia|LK|Sinhala and Tamil|Sri Lankan rupee
+Syria|Damascus|Asia|SY|Arabic|Syrian pound
+Taiwan|Taipei|Asia|TW|Mandarin Chinese|New Taiwan dollar
+Tajikistan|Dushanbe|Asia|TJ|Tajik|somoni
+Thailand|Bangkok|Asia|TH|Thai|baht
+Timor-Leste|Dili|Asia|TL|Tetum and Portuguese|US dollar
+Turkey|Ankara|Europe and Asia|TR|Turkish|Turkish lira
+Turkmenistan|Ashgabat|Asia|TM|Turkmen|manat
+United Arab Emirates|Abu Dhabi|Asia|AE|Arabic|dirham
+Uzbekistan|Tashkent|Asia|UZ|Uzbek|soum
+Vietnam|Hanoi|Asia|VN|Vietnamese|dong
+Yemen|Sana'a|Asia|YE|Arabic|Yemeni rial
+Antigua and Barbuda|Saint John's|North America|AG|English|East Caribbean dollar
+Bahamas|Nassau|North America|BS|English|Bahamian dollar
+Barbados|Bridgetown|North America|BB|English|Barbadian dollar
+Belize|Belmopan|North America|BZ|English|Belize dollar
+Canada|Ottawa|North America|CA|English and French|Canadian dollar
+Costa Rica|San José|North America|CR|Spanish|colón
+Cuba|Havana|North America|CU|Spanish|Cuban peso
+Dominica|Roseau|North America|DM|English|East Caribbean dollar
+Dominican Republic|Santo Domingo|North America|DO|Spanish|Dominican peso
+El Salvador|San Salvador|North America|SV|Spanish|US dollar
+Grenada|St. George's|North America|GD|English|East Caribbean dollar
+Guatemala|Guatemala City|North America|GT|Spanish|quetzal
+Haiti|Port-au-Prince|North America|HT|French and Haitian Creole|gourde
+Honduras|Tegucigalpa|North America|HN|Spanish|lempira
+Jamaica|Kingston|North America|JM|English|Jamaican dollar
+Mexico|Mexico City|North America|MX|Spanish|Mexican peso
+Nicaragua|Managua|North America|NI|Spanish|córdoba
+Panama|Panama City|North America|PA|Spanish|balboa and US dollar
+Saint Kitts and Nevis|Basseterre|North America|KN|English|East Caribbean dollar
+Saint Lucia|Castries|North America|LC|English|East Caribbean dollar
+Saint Vincent and the Grenadines|Kingstown|North America|VC|English|East Caribbean dollar
+Trinidad and Tobago|Port of Spain|North America|TT|English|Trinidad and Tobago dollar
+United States|Washington, D.C.|North America|US|English|US dollar
+Argentina|Buenos Aires|South America|AR|Spanish|Argentine peso
+Bolivia|Sucre (La Paz is the seat of government)|South America|BO|Spanish|boliviano
+Brazil|Brasília|South America|BR|Portuguese|real
+Chile|Santiago|South America|CL|Spanish|Chilean peso
+Colombia|Bogotá|South America|CO|Spanish|Colombian peso
+Ecuador|Quito|South America|EC|Spanish|US dollar
+Guyana|Georgetown|South America|GY|English|Guyanese dollar
+Paraguay|Asunción|South America|PY|Spanish and Guaraní|guaraní
+Peru|Lima|South America|PE|Spanish|sol
+Suriname|Paramaribo|South America|SR|Dutch|Surinamese dollar
+Uruguay|Montevideo|South America|UY|Spanish|Uruguayan peso
+Venezuela|Caracas|South America|VE|Spanish|bolívar
+Australia|Canberra|Oceania|AU|English|Australian dollar
+Fiji|Suva|Oceania|FJ|English, Fijian and Hindi|Fijian dollar
+Kiribati|Tarawa|Oceania|KI|English and Gilbertese|Australian dollar
+Marshall Islands|Majuro|Oceania|MH|Marshallese and English|US dollar
+Micronesia|Palikir|Oceania|FM|English|US dollar
+Nauru|Yaren|Oceania|NR|Nauruan and English|Australian dollar
+New Zealand|Wellington|Oceania|NZ|English and Māori|New Zealand dollar
+Palau|Ngerulmud|Oceania|PW|Palauan and English|US dollar
+Papua New Guinea|Port Moresby|Oceania|PG|English, Tok Pisin and Hiri Motu|kina
+Samoa|Apia|Oceania|WS|Samoan and English|tala
+Solomon Islands|Honiara|Oceania|SB|English|Solomon Islands dollar
+Tonga|Nukuʻalofa|Oceania|TO|Tongan and English|paʻanga
+Tuvalu|Funafuti|Oceania|TV|Tuvaluan and English|Australian dollar
+Vanuatu|Port Vila|Oceania|VU|Bislama, English and French|vatu
+England|London|Europe|GB|English|pound sterling
+Scotland|Edinburgh|Europe|GB|English and Scots|pound sterling
+Wales|Cardiff|Europe|GB|English and Welsh|pound sterling
+Northern Ireland|Belfast|Europe|GB|English|pound sterling`;
+/* other names people use for a country */
+const XB_COUNTRY_ALIAS = { usa: 'united states', us: 'united states', america: 'united states', 'united states of america': 'united states', uk: 'united kingdom', britain: 'united kingdom', 'great britain': 'united kingdom', holland: 'netherlands', 'the netherlands': 'netherlands', czechia: 'czech republic', 'czech': 'czech republic', 'cote d ivoire': 'ivory coast', "cote d'ivoire": 'ivory coast', 'côte d\'ivoire': 'ivory coast', burma: 'myanmar', uae: 'united arab emirates', emirates: 'united arab emirates', drc: 'democratic republic of the congo', 'dr congo': 'democratic republic of the congo', congo: 'democratic republic of the congo', 'cape verde': 'cabo verde', 'east timor': 'timor-leste', türkiye: 'turkey', turkiye: 'turkey', 'korea': 'south korea', 'republic of korea': 'south korea', 'swaziland': 'eswatini', 'russian federation': 'russia', 'the bahamas': 'bahamas', 'the gambia': 'gambia', 'sao tome and principe': 'são tomé and príncipe', 'vatican': 'vatican city', 'the vatican': 'vatican city', 'micronesia': 'micronesia', 'new zealand': 'new zealand', 'macedonia': 'north macedonia', 'palestine': '', 'ireland republic': 'ireland' };
+/* the 50 states: name | capital | short name */
+const XB_STATE_TXT = `Alabama|Montgomery|AL
+Alaska|Juneau|AK
+Arizona|Phoenix|AZ
+Arkansas|Little Rock|AR
+California|Sacramento|CA
+Colorado|Denver|CO
+Connecticut|Hartford|CT
+Delaware|Dover|DE
+Florida|Tallahassee|FL
+Georgia|Atlanta|GA
+Hawaii|Honolulu|HI
+Idaho|Boise|ID
+Illinois|Springfield|IL
+Indiana|Indianapolis|IN
+Iowa|Des Moines|IA
+Kansas|Topeka|KS
+Kentucky|Frankfort|KY
+Louisiana|Baton Rouge|LA
+Maine|Augusta|ME
+Maryland|Annapolis|MD
+Massachusetts|Boston|MA
+Michigan|Lansing|MI
+Minnesota|Saint Paul|MN
+Mississippi|Jackson|MS
+Missouri|Jefferson City|MO
+Montana|Helena|MT
+Nebraska|Lincoln|NE
+Nevada|Carson City|NV
+New Hampshire|Concord|NH
+New Jersey|Trenton|NJ
+New Mexico|Santa Fe|NM
+New York|Albany|NY
+North Carolina|Raleigh|NC
+North Dakota|Bismarck|ND
+Ohio|Columbus|OH
+Oklahoma|Oklahoma City|OK
+Oregon|Salem|OR
+Pennsylvania|Harrisburg|PA
+Rhode Island|Providence|RI
+South Carolina|Columbia|SC
+South Dakota|Pierre|SD
+Tennessee|Nashville|TN
+Texas|Austin|TX
+Utah|Salt Lake City|UT
+Vermont|Montpelier|VT
+Virginia|Richmond|VA
+Washington|Olympia|WA
+West Virginia|Charleston|WV
+Wisconsin|Madison|WI
+Wyoming|Cheyenne|WY`;
+
+/* the Sun, the planets and the Moon: key | name | emoji | place | width | one year | one day | warmth | something special */
+const XB_SPACE = [
+  ['sun', 'The Sun', '☀️', 'the star in the middle of our solar system', '1.39 million km wide (109 Earths side by side)', '', 'it turns about once a month', 'about 5,500 °C on the surface and 15 million °C in the core', 'It is about 4.6 billion years old and its light needs about 8 minutes 20 seconds to reach Earth. It makes up almost all of the mass of the solar system.'],
+  ['mercury', 'Mercury', '☿️', 'the 1st planet from the Sun (58 million km away)', '4,879 km wide', 'a year is 88 Earth days', 'a day is about 59 Earth days long', 'from about −180 °C at night to 430 °C in the day', 'It is the smallest planet and has no moons. It is covered in craters like our Moon.'],
+  ['venus', 'Venus', '♀️', 'the 2nd planet from the Sun (108 million km away)', '12,104 km wide (almost the size of Earth)', 'a year is 225 Earth days', 'a day is 243 Earth days long, longer than its year, and it spins backwards', 'about 465 °C everywhere, the hottest planet', 'Thick clouds trap heat, and it has no moons. It is the brightest planet in our sky.'],
+  ['earth', 'Earth', '🌍', 'the 3rd planet from the Sun (150 million km away)', '12,742 km wide', 'a year is 365.25 days', 'a day is 24 hours', 'about 15 °C on average', 'It is the only place we know with life. About 71% of its surface is water, and it has one moon.'],
+  ['mars', 'Mars', '🪐', 'the 4th planet from the Sun (228 million km away)', '6,779 km wide', 'a year is 687 Earth days', 'a day is about 24 hours 37 minutes', 'about −60 °C on average', 'It is red because of rusty iron in the dust. It has two small moons (Phobos and Deimos) and Olympus Mons, the tallest volcano we know, about 22 km high.'],
+  ['jupiter', 'Jupiter', '🪐', 'the 5th planet from the Sun (778 million km away)', '139,820 km wide, the biggest planet (more than 1,300 Earths would fit inside)', 'a year is almost 12 Earth years', 'a day is only about 10 hours long', 'about −110 °C at the cloud tops', 'It is a ball of gas with a storm called the Great Red Spot that is bigger than Earth. It has more than 90 moons.'],
+  ['saturn', 'Saturn', '🪐', 'the 6th planet from the Sun (1.4 billion km away)', '116,460 km wide', 'a year is about 29.5 Earth years', 'a day is about 10.7 hours', 'about −140 °C at the cloud tops', 'It has the biggest rings, made of ice and rock. It has more than 270 moons, and it is so light that it would float in a giant bathtub.'],
+  ['uranus', 'Uranus', '⛢', 'the 7th planet from the Sun (2.9 billion km away)', '50,724 km wide', 'a year is 84 Earth years', 'a day is about 17 hours', 'about −195 °C', 'It spins on its side, like a rolling ball. It is an icy blue-green giant with faint rings and 28 known moons.'],
+  ['neptune', 'Neptune', '♆', 'the 8th and last planet from the Sun (4.5 billion km away)', '49,244 km wide', 'a year is 165 Earth years', 'a day is about 16 hours', 'about −200 °C', 'It is deep blue and has the fastest winds of any planet, faster than the speed of sound on Earth. It has 16 known moons.'],
+  ['moon', 'The Moon', '🌙', "Earth's moon, 384,400 km away", '3,474 km wide (about a quarter of Earth)', 'it circles the Earth every 27.3 days', 'one side always faces us', 'from about −170 °C at night to 120 °C in the day', 'Twelve people have walked on it. The first were Neil Armstrong and Buzz Aldrin in 1969 (Apollo 11). It is moving about 3.8 cm further away every year.'],
+  ['pluto', 'Pluto', '🪨', 'a dwarf planet far out past Neptune (about 5.9 billion km away)', '2,377 km wide', 'a year is 248 Earth years', 'a day is about 6.4 Earth days', 'about −230 °C', 'It was called the 9th planet from 1930 until 2006, when scientists decided it is a dwarf planet. It has five known moons, the biggest is Charon.']
+];
+
+/* the elements: number, symbol and name in one list (1 to 118) */
+const XB_EL_TXT = 'H Hydrogen,He Helium,Li Lithium,Be Beryllium,B Boron,C Carbon,N Nitrogen,O Oxygen,F Fluorine,Ne Neon,Na Sodium,Mg Magnesium,Al Aluminium,Si Silicon,P Phosphorus,S Sulfur,Cl Chlorine,Ar Argon,K Potassium,Ca Calcium,Sc Scandium,Ti Titanium,V Vanadium,Cr Chromium,Mn Manganese,Fe Iron,Co Cobalt,Ni Nickel,Cu Copper,Zn Zinc,Ga Gallium,Ge Germanium,As Arsenic,Se Selenium,Br Bromine,Kr Krypton,Rb Rubidium,Sr Strontium,Y Yttrium,Zr Zirconium,Nb Niobium,Mo Molybdenum,Tc Technetium,Ru Ruthenium,Rh Rhodium,Pd Palladium,Ag Silver,Cd Cadmium,In Indium,Sn Tin,Sb Antimony,Te Tellurium,I Iodine,Xe Xenon,Cs Caesium,Ba Barium,La Lanthanum,Ce Cerium,Pr Praseodymium,Nd Neodymium,Pm Promethium,Sm Samarium,Eu Europium,Gd Gadolinium,Tb Terbium,Dy Dysprosium,Ho Holmium,Er Erbium,Tm Thulium,Yb Ytterbium,Lu Lutetium,Hf Hafnium,Ta Tantalum,W Tungsten,Re Rhenium,Os Osmium,Ir Iridium,Pt Platinum,Au Gold,Hg Mercury,Tl Thallium,Pb Lead,Bi Bismuth,Po Polonium,At Astatine,Rn Radon,Fr Francium,Ra Radium,Ac Actinium,Th Thorium,Pa Protactinium,U Uranium,Np Neptunium,Pu Plutonium,Am Americium,Cm Curium,Bk Berkelium,Cf Californium,Es Einsteinium,Fm Fermium,Md Mendelevium,No Nobelium,Lr Lawrencium,Rf Rutherfordium,Db Dubnium,Sg Seaborgium,Bh Bohrium,Hs Hassium,Mt Meitnerium,Ds Darmstadtium,Rg Roentgenium,Cn Copernicium,Nh Nihonium,Fl Flerovium,Mc Moscovium,Lv Livermorium,Ts Tennessine,Og Oganesson';
+/* a few things worth knowing about some of them (by symbol) */
+const XB_EL_FACT = {
+  H: 'The lightest element and the most common in the universe. Stars like our Sun burn it.', He: 'A light gas that does not burn. It makes balloons float and your voice squeaky.', C: 'The element of life: every living thing is built on carbon. Diamonds and pencil lead are both pure carbon.',
+  N: 'About 78% of the air you breathe is nitrogen.', O: 'You need it to breathe. About 21% of the air is oxygen, and water is two parts hydrogen and one part oxygen.', Ne: 'A glowing gas used in bright signs.', Na: 'A soft, shiny metal that explodes in water. Table salt is sodium and chlorine together.',
+  Al: 'A light metal used for cans, foil and planes. The name is spelled aluminum in the USA.', Si: 'The element that computer chips are made of, and the main ingredient of sand.', Fe: 'The most-used metal in the world. Steel is mostly iron, and your blood uses iron to carry oxygen.', Cu: 'A reddish metal that carries electricity very well, used in wires and pipes.',
+  Ag: 'A shiny metal that is the best conductor of electricity. Its symbol Ag comes from the Latin word argentum.', Au: 'A soft, yellow metal that never rusts. Its symbol Au comes from the Latin word aurum.', Hg: 'The only metal that is liquid at room temperature. It is poisonous.', Pb: 'A heavy, soft metal. Its symbol Pb comes from the Latin word plumbum.',
+  U: 'A heavy metal used as fuel in nuclear power stations.', Ca: 'Bones and teeth are full of calcium. Milk has a lot of it.', K: 'Bananas have potassium, and your muscles and heart need it.', Cl: 'A green, poisonous gas. In small amounts it keeps swimming pools clean.', Ti: 'A very strong, light metal used in planes and in some bike frames.', Pt: 'A rare, shiny metal that is worth more than gold.', W: 'It has the highest melting point of all metals. Its symbol W comes from its other name, wolfram.', Sn: 'A soft metal used for coating cans. Its symbol Sn comes from the Latin word stannum.', Li: 'The lightest metal. It is in the batteries of phones and laptops.', Mg: 'A bright white flame when it burns; also in green leaves.', S: 'A yellow solid. It is what makes rotten eggs smell.', P: 'Matches have it, and DNA is built on it.', I: 'A purple-black solid that gives off purple vapour. Your body needs a little of it.', Og: 'The heaviest element we know. Only a handful of atoms of it have ever been made.'
+};
+
+/* animals: name | other names | a few good facts */
+const XB_ANIMAL_TXT = `lion|lions|A big cat that lives in family groups called prides, mostly in Africa. Male lions have a mane. Lions can sleep around 20 hours a day, and a lion's roar can be heard 8 km away.
+tiger|tigers|The biggest of all the cats. Every tiger has its own pattern of stripes, even on its skin. Tigers love water and are very good swimmers.
+elephant|elephants|The biggest animal on land. Elephants use their trunks to drink, smell, hug and pick things up, and they have the longest pregnancy of any mammal, about 22 months.
+giraffe|giraffes|The tallest animal in the world (up to 5.5 metres). It has the same number of neck bones as you do (seven), just much longer ones. Its tongue is about 45 cm long and dark purple.
+cheetah|cheetahs|The fastest land animal. It can sprint at over 100 km/h, but only for short bursts. Cheetahs cannot roar, they purr.
+zebra|zebras|A striped wild horse from Africa. Every zebra has its own stripe pattern, like a fingerprint.
+hippo|hippos hippopotamus hippopotamuses|One of the heaviest land animals. It spends the day in water and comes out at night to eat grass. It gives off a red oily sweat that works like sunscreen.
+rhino|rhinos rhinoceros|A huge plant-eater with one or two horns made of keratin, the same stuff as your fingernails. Rhinos have poor eyesight but a great sense of smell.
+gorilla|gorillas|The biggest ape. Gorillas are gentle plant-eaters that live in family groups. They can learn some sign language.
+chimpanzee|chimp chimps chimpanzees|One of our closest animal relatives. Chimps use tools like sticks to get termites and they can learn to solve puzzles.
+monkey|monkeys|A clever animal with hands and often a tail. There are over 260 kinds, from the tiny pygmy marmoset to the big mandrill.
+panda|pandas giant panda|A black-and-white bear from China that eats bamboo for up to 14 hours a day. Baby pandas are about the size of a stick of butter when they are born.
+bear|bears|A big, strong mammal. Brown bears, polar bears and black bears sleep a lot in the winter. Polar bears have black skin under their white-looking fur.
+polar bear|polar bears|The biggest land hunter. It lives around the Arctic, and its fur is see-through, not white: it just looks white. It is a very strong swimmer.
+koala|koalas|A tree-living animal from Australia, not a bear. It eats eucalyptus leaves and sleeps for around 20 hours a day.
+kangaroo|kangaroos roo|A hopping animal from Australia. A baby kangaroo, called a joey, lives in its mother's pouch. A big kangaroo can jump 9 metres in one leap.
+dog|dogs puppy puppies|A friendly animal that people have lived with for thousands of years. Dogs can smell about 10,000 to 100,000 times better than people, and puppies are born deaf and blind.
+cat|cats kitten kittens|A small, clever hunter that people keep as a pet. Cats sleep for about 12 to 16 hours a day and a group of kittens is called a kindle.
+horse|horses pony|A fast, strong animal that people have ridden for thousands of years. Horses can sleep standing up, and a baby horse is called a foal.
+cow|cows cattle|A farm animal that gives us milk and beef. A cow has four stomach parts and can make about 25 litres of milk in a day.
+pig|pigs|A clever farm animal, as smart as a dog. Pigs cannot sweat, so they roll in mud to cool down.
+sheep|sheeps lamb lambs|A farm animal with thick wool. A baby is called a lamb, and sheep can recognise the faces of other sheep.
+chicken|chickens hen hens rooster|A farm bird that lays eggs. A hen can lay about 250 eggs a year, and chickens are related to dinosaurs like the T. rex.
+duck|ducks duckling|A bird that swims and has waterproof feathers. Its quack really does echo.
+goose|geese|A big water bird. Geese fly in a V shape, taking turns at the front to save energy.
+penguin|penguins|A bird that cannot fly but swims very well, like a torpedo. Most live in the cold south. Emperor penguins are the tallest, about 1.1 metres.
+eagle|eagles|A huge bird of prey with sharp eyes that can spot a rabbit from 3 km away.
+owl|owls|A night hunter with big eyes that cannot move, so it turns its head almost all the way round (about 270 degrees). Owls fly almost silently.
+parrot|parrots|A bright, clever bird that can copy sounds and even words. Some parrots live for over 60 years.
+flamingo|flamingos|A pink bird that stands on one leg. It is pink because of the tiny shrimp and algae it eats.
+peacock|peacocks|The male bird with the huge colourful tail. He shows it off to impress the females.
+bat|bats|The only mammal that can really fly. Many bats find food in the dark with echoes, and a small bat can eat thousands of tiny insects in a night.
+dolphin|dolphins|A clever sea mammal (not a fish) that talks with clicks and whistles. Dolphins sleep with half of their brain at a time.
+whale|whales blue whale|The biggest animals ever. The blue whale can be 30 metres long, as long as 3 buses, and its heart is as big as a small car.
+shark|sharks great white|A fish with a skeleton made of bendy cartilage, not bone. Sharks have been around for more than 400 million years, longer than trees. Most are harmless to people.
+octopus|octopuses octopi|A sea animal with eight arms, three hearts and blue blood. It is very clever and can squeeze through any hole bigger than its beak.
+jellyfish|jellyfishes jellies|A see-through sea animal with no brain, no heart and no bones. Some jellyfish are older than the dinosaurs.
+turtle|turtles tortoise tortoises|A reptile with a shell. Sea turtles travel thousands of kilometres, and some tortoises live for over 150 years.
+crocodile|crocodiles croc crocs alligator alligators|A big, strong reptile that has hardly changed since the time of the dinosaurs. Its bite is one of the strongest of any animal.
+snake|snakes|A reptile with no legs. Snakes smell with their tongues and can swallow animals bigger than their own head, because their jaws come apart.
+frog|frogs toad toads|An amphibian that starts life as a tadpole in water. Frogs breathe partly through their skin, and some can jump over 20 times their own length.
+spider|spiders|A small hunter with eight legs. Spiders are arachnids, not insects. Spider silk is stronger than steel of the same thickness.
+bee|bees honeybee|A flying insect that makes honey and helps flowers make seeds. A bee visits thousands of flowers a day, and bees dance to tell each other where the flowers are.
+ant|ants|A strong little insect that lives in a huge team. An ant can carry something 50 times its own weight.
+butterfly|butterflies|An insect that starts as a caterpillar, makes a chrysalis and then turns into a butterfly. Its wings are covered in tiny scales.
+ladybug|ladybugs ladybird ladybirds|A little red beetle with black dots that eats the pests that damage plants.
+dinosaur|dinosaurs dino dinos|Reptiles that ruled the Earth for around 165 million years, until about 66 million years ago. Birds are the dinosaurs that are still alive today.
+t-rex|trex tyrannosaurus tyrannosaurus rex|A huge meat-eating dinosaur that lived about 68 to 66 million years ago. It was about 12 metres long and had teeth as long as bananas.
+mammoth|mammoths woolly mammoth|A huge, hairy cousin of the elephant that lived in the Ice Age with long curved tusks. The last ones died out about 4,000 years ago.
+dragon|dragons|A made-up creature from stories all over the world, usually with wings, scales and fiery breath. There is no real dragon, but the Komodo dragon is a real giant lizard.
+unicorn|unicorns|A made-up horse with a single horn on its forehead. The narwhal, a whale with a long tusk, is sometimes called the unicorn of the sea.
+wolf|wolves|A wild relative of the dog that lives in packs and howls to talk to other wolves. Every dog came from wolves long ago.
+fox|foxes|A clever, quick member of the dog family with a bushy tail. A fox can hear a mouse squeak from far away and jump straight onto it.
+deer|deers reindeer|A graceful plant-eater. Male deer grow new antlers every year. Reindeer are a kind of deer that can live in the cold north.
+rabbit|rabbits bunny bunnies|A fast little plant-eater with long ears and strong back legs. Its teeth never stop growing, so it must keep chewing.
+hamster|hamsters|A tiny pet that stores food in its cheeks. A hamster can run up to 8 km on its wheel in one night.
+mouse|mice|A small rodent with big ears. Mice are great climbers and can squeeze through a hole the size of a pencil.
+squirrel|squirrels|A bushy-tailed climber that hides nuts for the winter. It forgets where some are, and those can grow into new trees.
+hedgehog|hedgehogs|A small animal covered in about 5,000 prickly spines. It rolls into a ball to stay safe.
+camel|camels|A desert animal. A camel's hump stores fat, not water, and it can go for a long time without a drink, then drink 100 litres in minutes.
+sloth|sloths|A very slow animal that hangs upside down in trees and sleeps about 15 hours a day. It moves so slowly that algae grows on its fur.
+seal|seals sea lion sea lions|A sea mammal with flippers and whiskers. Seals can hold their breath for over half an hour.
+otter|otters|A playful water animal. Sea otters hold hands when they sleep so they do not float away from each other, and they use rocks as tools.
+raccoon|raccoons|A clever animal with a black mask and ringed tail. It washes its food with its clever front paws.
+seahorse|seahorses|A tiny fish that swims upright. The dad seahorse carries the babies in a pouch until they are born.
+crab|crabs|A sea animal with a hard shell and ten legs, which walks sideways.
+lobster|lobsters|A sea animal with claws and a hard shell. Lobsters can live for decades.
+starfish|starfishes sea star sea stars|A sea animal with five or more arms and no brain. If it loses an arm it can often grow a new one.
+snail|snails|A slow animal with a spiral shell. A garden snail has thousands of tiny teeth on its tongue.
+worm|worms earthworm earthworms|A soft, long animal that makes soil healthy. Earthworms have five hearts.
+shrimp|shrimps prawn prawns|A small sea animal. The mantis shrimp can punch so fast that the water around its fist makes little bubbles that pop with a bang.
+eel|eels|A long, snake-shaped fish. Electric eels can make a shock strong enough to stun a horse.
+goldfish|goldfishes|A little pet fish. A goldfish has a memory that lasts months, not three seconds, and it can live for over 20 years.
+fish|fishes|An animal that lives in water and breathes with gills. There are over 30,000 kinds of fish.
+bird|birds|An animal with feathers and a beak that lays eggs. Most birds can fly, and the smallest bird is the bee hummingbird, smaller than your thumb.
+hummingbird|hummingbirds|A tiny bird that can hover and even fly backwards. Its wings beat dozens of times each second.
+crow|crows raven ravens|A very clever black bird. Crows can use tools, remember human faces and solve puzzles.
+pigeon|pigeons|A city bird that can find its way home from hundreds of kilometres away.
+swan|swans|A big, graceful white water bird. Swans often stay with the same partner for life.
+ostrich|ostriches|The biggest bird in the world. It cannot fly, but can run faster than 60 km/h, and its eye is bigger than its brain.
+rooster|roosters|A male chicken that crows at sunrise.
+llama|llamas alpaca alpacas|A woolly animal from the mountains of South America. Llamas carry loads and spit when they are cross.
+buffalo|buffaloes bison|A huge, shaggy grass-eater. Bison once roamed North America in herds of millions.
+moose|mooses|The biggest kind of deer. Its antlers can be 2 metres wide.
+leopard|leopards|A spotted big cat and an excellent climber. It often drags its prey up into a tree to eat in peace.
+panther|panthers black panther|A black panther is a leopard or jaguar with very dark fur. If you look closely you can see the spots.
+jaguar|jaguars|A strong spotted big cat from the Americas that loves water and has one of the strongest bites of any big cat.
+meerkat|meerkats|A small desert animal that stands up on its back legs to watch for danger. One meerkat in the group always acts as a guard.
+chameleon|chameleons|A lizard that changes colour to show its mood and to control its temperature. Its tongue can be as long as its body.
+gecko|geckos|A little lizard that can walk up walls and across ceilings with its sticky toes.
+dragonfly|dragonflies|A fast, shiny flying insect with two pairs of wings. It is older than the dinosaurs.
+firefly|fireflies lightning bug|A little beetle that lights up its tummy to find a mate.
+mosquito|mosquitoes|A tiny flying insect. Only the females bite, and they need blood to make their eggs.
+scorpion|scorpions|An arachnid with pincers and a stinging tail that glows under ultraviolet light.
+kraken|krakens|A giant sea monster from old sailors' stories. It may come from sightings of giant squid, real animals that can be 13 metres long.
+phoenix|phoenixes|A bird from old stories that bursts into flames and is born again from its ashes.`;
+
+/* ---------------------------------------------------------------------------------------------
+   the fact bank: [the question in plain words, more words that point to it, the answer]
+   --------------------------------------------------------------------------------------------- */
+const XB_FACTS = [
+  // ----- sky, space and Earth
+  [`why is the sky blue`, `scatter scattering light air blue sky colour color rayleigh`, `Sunlight looks white but it is made of all the colours. The air bounces blue light around the most, so blue light reaches your eyes from every part of the sky.`],
+  [`why are sunsets red orange`, `sunset sunrise red orange sky evening`, `At sunset the light travels through much more air to reach you. The blue light gets scattered away, so mostly red and orange light is left.`],
+  [`how does a rainbow form`, `rainbow rain sun colours drops water prism`, `A rainbow appears when sunlight shines through raindrops. The drops bend the light and split it into its colours: red, orange, yellow, green, blue, indigo and violet.`],
+  [`what causes day and night`, `day night spin rotate rotation earth sun dark`, `The Earth spins around once every 24 hours. The side facing the Sun has day, and the side facing away has night.`],
+  [`why do we have seasons`, `seasons summer winter spring autumn fall tilt axis`, `The Earth is tilted. When your part of the world leans towards the Sun you get summer, and when it leans away you get winter. The distance to the Sun is not the reason.`],
+  [`what are the phases of the moon`, `moon phases phase new full crescent gibbous quarter shape change`, `The Moon does not make light, it reflects the Sun. As it circles the Earth (about 29.5 days from one full moon to the next) we see more or less of its lit side: new, crescent, quarter, gibbous and full.`],
+  [`what is a solar eclipse`, `solar eclipse sun moon blocks covers dark day`, `A solar eclipse happens when the Moon moves exactly between the Earth and the Sun and covers the Sun. Never look at the Sun directly, even in an eclipse, unless you wear special eclipse glasses.`],
+  [`what is a lunar eclipse`, `lunar eclipse moon earth shadow red blood moon`, `A lunar eclipse happens when the Earth moves between the Sun and the Moon, and the Earth's shadow falls on the Moon. The Moon often turns a reddish colour.`],
+  [`what is a black hole`, `black hole gravity space collapse star escape light`, `A black hole is a place in space where gravity is so strong that nothing, not even light, can escape. Many are made when a very big star collapses.`],
+  [`what is a star`, `star stars sun burning gas shine twinkle`, `A star is a huge ball of hot gas that makes its own light and heat. Our Sun is a star. Stars look tiny only because they are so far away.`],
+  [`what is a galaxy`, `galaxy galaxies stars milky way spiral`, `A galaxy is a giant group of stars, gas and dust held together by gravity. Our galaxy is called the Milky Way and has hundreds of billions of stars.`],
+  [`how old is the universe`, `universe age old billion big bang`, `About 13.8 billion years old. It began with the Big Bang, when everything started to expand from a tiny, hot, dense state.`],
+  [`what is the big bang`, `big bang beginning universe start expand`, `The Big Bang is the name for how the universe began about 13.8 billion years ago: everything was packed in a tiny, very hot point that has been expanding ever since.`],
+  [`how fast is the speed of light`, `speed light fast kilometres second fastest`, `Light travels about 299,792 kilometres every second (about 186,000 miles per second). Nothing is faster. Light from the Sun takes about 8 minutes 20 seconds to reach us.`],
+  [`what is gravity`, `gravity force pull fall down newton weight`, `Gravity is the force that pulls things towards each other. Earth's gravity keeps you on the ground and keeps the Moon circling us. Heavier things pull harder.`],
+  [`why do we have tides`, `tides tide ocean sea high low moon pull`, `Tides are caused mostly by the Moon's gravity pulling on the oceans. Most coasts get two high tides and two low tides every day.`],
+  [`how far is the moon`, `moon distance far away kilometres miles`, `The Moon is about 384,400 km (238,900 miles) from Earth. A car at motorway speed would need about 4 months to get there.`],
+  [`how far is the sun`, `sun distance far away kilometres miles`, `The Sun is about 150 million km (93 million miles) away. Light needs about 8 minutes 20 seconds to come from the Sun to Earth.`],
+  [`what is a comet`, `comet tail ice dust halley`, `A comet is a ball of ice, dust and rock that grows a glowing tail when it gets close to the Sun. Halley's Comet comes back about every 76 years.`],
+  [`what is an asteroid`, `asteroid space rock belt jupiter mars`, `An asteroid is a rocky object that circles the Sun. Most are in the asteroid belt between Mars and Jupiter. The biggest, Ceres, is a dwarf planet.`],
+  [`what is the difference between a meteor and a meteorite`, `meteor meteorite meteoroid shooting star falling space rock`, `A meteor is the streak of light you see when a space rock burns up in the air (a shooting star). If a piece lands on the ground, it is called a meteorite.`],
+  [`what is a constellation`, `constellation stars pattern orion big dipper zodiac`, `A constellation is a pattern of stars that people named after animals, heroes or objects, such as Orion the hunter or the Big Dipper. There are 88 official constellations.`],
+  [`what is the north star polaris`, `north star polaris pole star direction navigation`, `Polaris, the North Star, sits almost exactly above the North Pole, so it hardly moves in the sky. Sailors used it to find north.`],
+  [`who was the first person in space`, `first person space yuri gagarin astronaut cosmonaut 1961`, `Yuri Gagarin from the Soviet Union, on 12 April 1961. His flight around the Earth lasted about 108 minutes.`],
+  [`who was the first person on the moon`, `first person moon neil armstrong apollo 11 1969 buzz aldrin`, `Neil Armstrong, on 20 July 1969 during the Apollo 11 mission. Buzz Aldrin walked next to him, and Michael Collins stayed in orbit.`],
+  [`who was the first woman in space`, `first woman space valentina tereshkova 1963`, `Valentina Tereshkova from the Soviet Union, in 1963.`],
+  [`what is the international space station`, `iss international space station orbit astronauts live`, `The International Space Station (ISS) is a big laboratory that orbits Earth about 400 km up, going around about every 90 minutes. Astronauts from many countries live and work on it.`],
+  [`why is there no sound in space`, `sound space silence vacuum air hear`, `Sound needs something to travel through, like air or water. Space is almost empty (a vacuum), so sound cannot travel there.`],
+  [`how old is the earth`, `earth age old billion years planet`, `The Earth is about 4.5 billion years old.`],
+  [`what is inside the earth`, `earth layers inside core mantle crust centre`, `The Earth has four layers: a thin rocky crust, a thick hot mantle, a liquid outer core and a solid inner core. The inner core is about as hot as the surface of the Sun.`],
+  [`what is a volcano`, `volcano lava magma erupt eruption mountain`, `A volcano is an opening in the Earth's crust where hot melted rock (magma) comes out. Once it is out of the ground, we call it lava.`],
+  [`what causes earthquakes`, `earthquake quake shake plates tectonic ground`, `The Earth's crust is broken into huge pieces called tectonic plates. When they slip or bump against each other, the ground shakes.`],
+  [`what is a tsunami`, `tsunami wave giant ocean earthquake`, `A tsunami is a series of huge ocean waves, usually caused by an earthquake or a volcano under the sea. It can be a very small bump in deep water and grow tall near the coast.`],
+  [`what is a hurricane`, `hurricane typhoon cyclone storm wind tropical`, `A hurricane (also called a typhoon or cyclone) is a giant spinning storm that forms over warm ocean water with strong winds and heavy rain.`],
+  [`what is a tornado`, `tornado twister funnel wind spin storm`, `A tornado is a narrow, fast-spinning column of air that reaches from a storm cloud to the ground. Winds can top 300 km/h.`],
+  [`what causes thunder and lightning`, `thunder lightning storm bolt flash noise`, `Lightning is a giant spark of electricity in a storm cloud. It heats the air so fast that the air booms: that is thunder. You see lightning first because light is faster than sound.`],
+  [`why does it rain`, `rain cloud water drops fall weather`, `Water from oceans, lakes and plants rises as vapour, cools and forms tiny droplets in clouds. When the drops get heavy enough, they fall as rain.`],
+  [`what is the water cycle`, `water cycle evaporation condensation precipitation rain clouds`, `Water evaporates from the oceans and lakes, rises and cools into clouds (condensation), falls as rain or snow (precipitation), and flows back to the sea. Then it starts again.`],
+  [`what is the greenhouse effect`, `greenhouse effect warming gas carbon dioxide heat atmosphere`, `Some gases in the air, such as carbon dioxide and methane, trap heat from the Sun like a blanket. A natural amount keeps Earth warm enough for life, but extra gases from burning fuels warm it more.`],
+  [`what is climate change`, `climate change global warming earth hotter weather`, `Climate change means the average weather of the Earth is changing over a long time. Today it mostly means the planet is warming because people release extra heat-trapping gases by burning coal, oil and gas.`],
+  [`what is the ozone layer`, `ozone layer atmosphere uv sun protect`, `The ozone layer is a thin layer high in the air that soaks up most of the Sun's harmful ultraviolet rays.`],
+  [`what is the tallest mountain`, `tallest highest mountain everest peak`, `Mount Everest, on the border of Nepal and China (Tibet), is the highest mountain above sea level at about 8,849 metres. Mauna Kea in Hawaii is taller if you measure from the sea floor.`],
+  [`what is the deepest part of the ocean`, `deepest ocean sea mariana trench bottom`, `The Challenger Deep in the Mariana Trench, in the Pacific Ocean, is about 11 kilometres deep. Mount Everest would fit inside it with room to spare.`],
+  [`what is the biggest ocean`, `biggest largest ocean pacific`, `The Pacific Ocean is the biggest and deepest. It covers about a third of the Earth. The five oceans are the Pacific, Atlantic, Indian, Southern (Antarctic) and Arctic.`],
+  [`how many oceans are there`, `oceans how many five seas`, `There are five oceans: the Pacific, Atlantic, Indian, Southern and Arctic.`],
+  [`how many continents are there`, `continents how many seven`, `There are seven continents: Africa, Antarctica, Asia, Australia (Oceania), Europe, North America and South America.`],
+  [`what is the longest river in the world`, `longest river world nile amazon`, `The Nile in Africa (about 6,650 km) is usually named the longest, though some measurements say the Amazon in South America is. The Amazon carries much more water.`],
+  [`what is the biggest desert`, `biggest largest desert sahara antarctica`, `Antarctica is the biggest desert of all, because a desert is a place with very little rain or snow. The biggest hot desert is the Sahara in Africa.`],
+  [`what is the biggest country`, `biggest largest country area world russia`, `Russia is the largest country by area. The smallest is Vatican City. Canada is the second largest, then the United States and China.`],
+  [`what is the smallest country`, `smallest tiniest country world vatican`, `Vatican City, in the middle of Rome, is the smallest country. It is smaller than most city parks, about 0.44 square kilometres.`],
+  [`what is the biggest island`, `biggest largest island world greenland`, `Greenland is the biggest island that is not a continent. Australia is bigger, but it counts as a continent.`],
+  [`what is the tallest waterfall`, `tallest highest waterfall angel falls venezuela`, `Angel Falls in Venezuela is the tallest waterfall on Earth. Water falls 979 metres.`],
+  [`what is the coldest place on earth`, `coldest place cold antarctica temperature lowest`, `Antarctica. The lowest temperature ever measured on Earth was about −89 °C at Vostok Station in Antarctica.`],
+  [`what is the biggest lake`, `biggest largest lake world caspian superior baikal`, `The Caspian Sea is the biggest lake by area. Lake Baikal in Russia is the deepest and holds the most fresh water. Lake Superior is the biggest freshwater lake by area.`],
+  [`how long is the great wall of china`, `great wall china long length`, `Counting all its branches, the Great Wall of China is more than 21,000 kilometres long. It was built over many centuries, but you cannot see it from space with the naked eye.`],
+  [`what is the equator`, `equator earth line middle hemisphere`, `The Equator is an imaginary line around the middle of the Earth, halfway between the North and South Poles. It splits the Earth into the northern and southern hemispheres.`],
+  [`what is latitude and longitude`, `latitude longitude map coordinates lines grid`, `Latitude lines run east-west and tell you how far north or south of the Equator you are. Longitude lines run from pole to pole and tell you how far east or west you are. Together they give any place a position.`],
+  [`what are the four cardinal directions`, `cardinal directions north south east west compass`, `North, South, East and West. A trick to remember the order clockwise: Never Eat Soggy Waffles.`],
+  [`what is a time zone`, `time zone timezone clock hours world different`, `The Earth turns, so it is morning in one place while it is night in another. The world is split into time zones so that noon is roughly when the Sun is highest. There are 24 main ones.`],
+  // ----- the human body
+  [`how many bones are in the human body`, `bones body adult skeleton how many`, `An adult has 206 bones. A baby is born with about 300, and some of them join together as the child grows.`],
+  [`how many teeth do people have`, `teeth tooth adult baby how many`, `Children have 20 baby teeth. Adults have 32 teeth, including 4 wisdom teeth.`],
+  [`what is the biggest organ of the body`, `biggest largest organ body skin`, `Your skin. An adult's skin covers about 2 square metres. The biggest organ inside the body is the liver.`],
+  [`what is the largest bone in the body`, `largest biggest bone body femur thigh`, `The thigh bone, called the femur. The smallest bone is the stapes, deep in your ear.`],
+  [`what is the smallest bone in the body`, `smallest bone body stapes ear stirrup`, `The stapes (or stirrup) deep inside your ear. It is about 3 millimetres long.`],
+  [`how many muscles are in the human body`, `muscles body how many`, `Over 600 muscles. The muscles in your jaw are very strong for their size, and the biggest muscle is the gluteus maximus in your bottom.`],
+  [`how does the heart work`, `heart pump blood beat beats body`, `Your heart is a muscle that pumps blood around your body. It beats about 100,000 times a day. Blood carries oxygen and food to every part of you.`],
+  [`how many senses do we have`, `senses five sight hearing smell taste touch`, `The five senses people usually talk about are sight, hearing, smell, taste and touch. Scientists find a few more, like balance.`],
+  [`how does the brain work`, `brain neurons think nerves signals`, `Your brain has about 86 billion nerve cells (neurons). They send tiny electrical signals to each other all the time. It controls everything you think, feel, remember and do.`],
+  [`why do we sleep`, `sleep why tired rest brain body`, `While you sleep your body grows and repairs itself, and your brain sorts what you learned that day. Kids aged 6 to 13 need about 9 to 11 hours of sleep.`],
+  [`why do we dream`, `dream dreams sleep why brain`, `Scientists are not completely sure. Dreams happen mostly during a stage of sleep called REM, and the brain seems to be sorting memories and feelings.`],
+  [`why do we yawn`, `yawn yawning tired why catching`, `Nobody knows for sure. One idea is that yawning cools the brain and wakes you up a little. Yawns are also catching: seeing someone yawn makes you want to.`],
+  [`why do we get hiccups`, `hiccup hiccups why cause stop`, `Hiccups happen when the muscle under your lungs (the diaphragm) twitches and your vocal cords snap shut, making the "hic". They usually stop on their own.`],
+  [`why do we sneeze`, `sneeze sneezing nose why dust`, `A sneeze is your body's way of blowing out dust, germs or anything that tickles your nose. A sneeze can travel at over 100 km/h, so cover it with your elbow.`],
+  [`what are germs`, `germs bacteria virus viruses sick illness wash hands`, `Germs are tiny living things, such as bacteria and viruses, that can make you sick. Washing your hands with soap for 20 seconds gets rid of most of them.`],
+  [`how do vaccines work`, `vaccine vaccines vaccination shot immune`, `A vaccine shows your body a harmless piece or weak copy of a germ, so your immune system learns to fight it. Later, if the real germ comes, your body is ready.`],
+  [`what is dna`, `dna genes genetic code cells instructions`, `DNA is a long molecule in almost every cell that holds the instructions for building and running a living thing. It is shaped like a twisted ladder (a double helix).`],
+  [`what is a cell`, `cell cells biology smallest living`, `A cell is the smallest unit of life. Your body is made of about 30 trillion cells, and each one has a job.`],
+  [`how much blood is in the body`, `blood body litres how much`, `An adult has about 5 litres of blood. It is red because of a protein called haemoglobin, which carries oxygen.`],
+  [`why do we have fingerprints`, `fingerprint fingerprints unique grip fingers`, `Fingerprints help your fingers grip things. Every person has different ones, even identical twins.`],
+  [`why do we get goosebumps`, `goosebumps goose bumps cold skin hair`, `Tiny muscles pull your body hairs upright when you are cold or scared. Long ago, when we were hairier, this made us look bigger or kept us warmer.`],
+  [`why do we cry`, `cry crying tears sad why eyes`, `Tears wash and protect your eyes. We also cry when we feel strong feelings like sadness, joy or pain. Crying can help you feel calmer.`],
+  [`why do we need water`, `water drink body thirsty hydrate why`, `More than half of your body is water. You need it to keep a steady temperature, move nutrients around and get rid of waste. Drink when you are thirsty.`],
+  [`what do vitamins do`, `vitamins vitamin healthy food body minerals`, `Vitamins are things in food that your body needs in small amounts to grow and stay healthy. Fruit, vegetables, milk, meat, fish and grains are all good sources.`],
+  [`what is healthy eating`, `healthy eating food diet fruit vegetables balanced`, `Eat a mix: lots of fruit and vegetables, grains, some protein like beans, fish, eggs or meat, and some dairy. Sweets and fried food are fine as a treat, not every day.`],
+  [`how do i keep my teeth healthy`, `teeth brush brushing dentist cavities`, `Brush for 2 minutes, twice a day, with a fluoride toothpaste, clean between your teeth, eat fewer sugary snacks and see the dentist regularly.`],
+  [`how long should i wash my hands`, `wash hands soap seconds germs twenty`, `Wash with soap and water for at least 20 seconds. That is about the time it takes to sing "Happy Birthday" twice.`],
+  [`how fast do fingernails grow`, `nails fingernails grow how fast`, `Fingernails grow about 3 millimetres a month, which is about four times faster than toenails.`],
+  [`what is a fever`, `fever temperature hot sick ill body`, `A fever means your body is hotter than normal, usually because it is fighting germs. If you feel sick or hot, tell a grown-up so they can help you.`],
+  [`why does my stomach growl`, `stomach growl growling hungry rumble tummy`, `The rumble is the sound of food, liquid and air moving through your stomach and intestines. It is louder when your stomach is empty.`],
+  // ----- science and nature
+  [`what is an atom`, `atom atoms smallest particle proton electron neutron`, `An atom is the tiny building block that everything is made of. It has a middle called the nucleus (protons and neutrons) with electrons buzzing around it. You could line up about a million atoms across the width of a human hair.`],
+  [`what is a molecule`, `molecule molecules atoms bond water`, `A molecule is two or more atoms joined together. A water molecule (H2O) is two hydrogen atoms and one oxygen atom.`],
+  [`what are the states of matter`, `states of matter solid liquid gas plasma`, `The three you meet every day are solid, liquid and gas. Water is the best example: ice, water and steam. A fourth state, plasma, is a very hot glowing gas, like inside the Sun and lightning.`],
+  [`why does ice float`, `ice float floats water frozen lighter density`, `When water freezes it expands and takes up more space, so ice is less dense than liquid water and floats. That is why lakes freeze from the top and fish can survive underneath.`],
+  [`at what temperature does water boil and freeze`, `water boil boiling freeze freezing temperature celsius degrees`, `Water freezes at 0 °C (32 °F) and boils at 100 °C (212 °F) at sea level.`],
+  [`what is photosynthesis`, `photosynthesis plants sunlight make food leaves oxygen carbon dioxide`, `Photosynthesis is how plants make their food. Leaves use sunlight, water and carbon dioxide from the air to make sugar, and they give out oxygen for us to breathe.`],
+  [`what do plants need to grow`, `plants grow need sunlight water soil seeds`, `Light, water, air (carbon dioxide) and nutrients from the soil. Most plants also need the right warmth.`],
+  [`why are leaves green`, `leaves green chlorophyll plants colour`, `Leaves contain chlorophyll, a green chemical that catches sunlight for photosynthesis.`],
+  [`why do leaves change colour in autumn`, `leaves autumn fall colour red yellow orange trees`, `In autumn trees stop making green chlorophyll, so the yellow and orange colours that were always hidden in the leaf show up. Some leaves also make new red colours.`],
+  [`what is a food chain`, `food chain web producer consumer predator prey`, `A food chain shows who eats whom: grass is eaten by a rabbit, the rabbit by a fox. It starts with plants (producers), then plant-eaters, then meat-eaters.`],
+  [`what is the difference between a herbivore carnivore and omnivore`, `herbivore carnivore omnivore plant meat eater`, `A herbivore eats only plants (cows, rabbits). A carnivore eats meat (lions, sharks). An omnivore eats both plants and animals (bears, pigs and people).`],
+  [`what is a mammal`, `mammal mammals warm blooded milk fur hair`, `A mammal is a warm-blooded animal that has hair or fur and feeds its babies milk. People, dogs, whales and bats are mammals.`],
+  [`what is a reptile`, `reptile reptiles cold blooded scales snake lizard`, `A reptile is a cold-blooded animal with dry scaly skin that usually lays eggs, like snakes, lizards, turtles and crocodiles.`],
+  [`what is an insect`, `insect insects six legs bug antennae`, `An insect has six legs, three body parts (head, thorax, abdomen) and usually two antennae. Spiders have eight legs, so they are not insects.`],
+  [`what is the difference between a frog and a toad`, `frog toad difference amphibian skin`, `Frogs usually have smooth, moist skin and long legs for jumping. Toads have drier, bumpy skin and shorter legs for walking and hopping.`],
+  [`what is the fastest animal`, `fastest animal speed quickest`, `The peregrine falcon is the fastest animal: it can dive at about 390 km/h. The fastest on land is the cheetah, at over 100 km/h.`],
+  [`what is the biggest animal`, `biggest largest animal world blue whale`, `The blue whale is the biggest animal that has ever lived, up to about 30 metres long. The biggest on land is the African elephant.`],
+  [`what is the smallest animal`, `smallest tiniest animal mammal bat shrew`, `Many animals are microscopic. The smallest mammals are the bumblebee bat and the Etruscan shrew, each weighing about as much as a coin.`],
+  [`how long do animals live`, `oldest longest living animal lifespan age`, `A mayfly lives for about a day, a dog for about 10 to 14 years, an elephant for about 60 to 70, a giant tortoise for over 150, and a Greenland shark can live for several hundred years.`],
+  [`how many legs does a spider have`, `spider legs eight 8 arachnid`, `Eight. Spiders are arachnids, and they have two body parts and no antennae.`],
+  [`how many legs does an insect have`, `insect legs six 6 bug`, `Six. All insects have six legs.`],
+  [`how many hearts does an octopus have`, `octopus hearts three 3 blue blood`, `Three. Two pump blood through the gills and one pumps it round the body. Its blood is blue.`],
+  [`do fish sleep`, `fish sleep rest eyes lids`, `Yes, but not like us. Most fish have no eyelids, so they rest by floating still or staying very quiet and slow while they stay alert for danger.`],
+  [`why do cats purr`, `cat cats purr purring why happy`, `Cats purr when they are happy, but also to calm themselves when they are scared or hurt. The purr is made by their throat muscles.`],
+  [`why do dogs wag their tails`, `dog dogs wag tail why happy`, `A wagging tail is how dogs show feelings: usually excitement or happiness, but not always. A stiff, high wag can mean alert, and a low tucked tail can mean scared.`],
+  [`why do zebras have stripes`, `zebra stripes why flies camouflage`, `Scientists think the stripes confuse biting flies, which find it hard to land on stripes. Stripes may also help keep zebras cool.`],
+  [`why do birds fly south for the winter`, `birds migrate migration south winter fly`, `Many birds fly to warmer places in winter because there is more food there. This long trip is called migration, and some birds follow the same path every year.`],
+  [`how do birds fly`, `birds fly flying wings feathers lift air`, `A bird's wings are shaped so that air moving over them lifts the bird up. Birds flap their wings to push forward and hollow bones keep them light.`],
+  [`how do fish breathe`, `fish breathe gills water oxygen`, `Fish use gills. Water flows over the gills, which take out the oxygen that is dissolved in the water.`],
+  [`what is the biggest tree`, `biggest tallest tree redwood sequoia`, `The giant sequoia is the biggest tree by volume (General Sherman in California). The tallest trees are coast redwoods, over 115 metres.`],
+  [`how old is the oldest tree`, `oldest tree age bristlecone pine`, `Some bristlecone pines in California are more than 4,800 years old, which makes them the oldest single trees we know.`],
+  [`how do bees make honey`, `honey bees make nectar flowers hive`, `Bees collect nectar from flowers and store it in their honey stomach. Back at the hive they pass it to other bees, which fan it and dry it until it becomes thick honey.`],
+  [`where does chocolate come from`, `chocolate cocoa cacao bean tree`, `Chocolate is made from the beans (seeds) of the cacao tree, which grows in warm places near the Equator. The beans are dried, roasted and ground, then mixed with sugar and often milk.`],
+  [`why is the sea salty`, `sea ocean salty salt why water`, `Rain slowly washes tiny bits of salt out of rocks, and rivers carry it to the sea. When sea water evaporates, the salt stays behind, so over millions of years the oceans got salty.`],
+  [`why does popcorn pop`, `popcorn pop popping corn kernel steam`, `Each kernel has a tiny bit of water inside. When it gets hot, the water turns to steam and the pressure grows until the hard shell bursts open and the starch puffs out.`],
+  [`how are rainbows and colours of light made`, `colours light primary colours mix red green blue`, `Light has three primary colours: red, green and blue. Mixed in different amounts they make every other colour on a screen. Paint is different: its primary colours are usually red, yellow and blue.`],
+  [`what are the colours of the rainbow`, `colours colors rainbow seven order`, `Red, orange, yellow, green, blue, indigo and violet. A trick to remember them: Richard Of York Gave Battle In Vain.`],
+  [`what colour do you get when you mix blue and yellow`, `mix colours blue yellow green paint`, `Green. Red and yellow make orange, red and blue make purple, and blue and yellow make green.`],
+  [`what is electricity`, `electricity electric current power electrons`, `Electricity is the flow of tiny charged particles called electrons through a wire or other material. It powers lights, computers and games. Never put anything into a wall socket.`],
+  [`what is a magnet`, `magnet magnetic magnets poles attract iron`, `A magnet is something that attracts iron and some other metals. Every magnet has a north and a south pole: opposite poles pull together and the same poles push apart.`],
+  [`why does a compass point north`, `compass north magnet needle earth`, `The Earth acts like a giant magnet. A compass needle is a tiny magnet that lines up with Earth's magnetic field, so one end points north.`],
+  [`what is sound`, `sound waves vibrate vibration hear ear loud pitch`, `Sound is a vibration that travels through the air (or water or solids) as a wave. Your ear picks up the vibrations and your brain turns them into sound.`],
+  [`how fast is the speed of sound`, `speed sound fast metres second mach`, `In air, sound travels about 343 metres per second, which is about 1,235 km/h. That is much slower than light, which is why you see lightning before you hear thunder.`],
+  [`what is friction`, `friction rub slide surfaces rough grip heat`, `Friction is a force that slows things down when they rub against each other. It makes your shoes grip the ground and warms your hands when you rub them.`],
+  [`what is energy`, `energy power heat light movement forms`, `Energy is the ability to make things happen. It comes in many forms: heat, light, movement, electricity, sound and chemical energy in food. Energy cannot be made or destroyed, only changed from one form to another.`],
+  [`what are newton's laws of motion`, `newton laws motion three force inertia`, `1) Things keep doing what they are doing (staying still or moving straight) unless a force changes it. 2) A bigger force makes a bigger change in motion, and a heavier thing needs more force. 3) Every action has an equal and opposite reaction.`],
+  [`what is absolute zero`, `absolute zero coldest lowest temperature kelvin`, `Absolute zero is the coldest temperature that is possible: −273.15 °C (0 kelvin). At that point atoms have almost no energy left to give away.`],
+  [`why does iron rust`, `rust iron rusting oxygen water orange`, `When iron meets water and oxygen, a slow chemical reaction turns it into a flaky orange-brown stuff called rust.`],
+  [`what is a renewable energy`, `renewable energy solar wind hydro water power clean`, `Renewable energy comes from sources that do not run out, like sunlight (solar), wind, flowing water (hydro) and heat from deep in the Earth (geothermal).`],
+  [`how does a solar panel work`, `solar panel panels sunlight electricity photovoltaic`, `A solar panel has special cells that turn sunlight directly into electricity.`],
+  [`what is a battery`, `battery batteries store energy electricity chemical`, `A battery stores energy in chemicals and turns it into electricity when you need it.`],
+  [`what is a vacuum`, `vacuum empty space nothing air`, `A vacuum is a space with no air or almost nothing in it. Space is almost a vacuum.`],
+  [`what is a fossil`, `fossil fossils dinosaur bones rock ancient`, `A fossil is the preserved remains or print of a plant or animal that lived long ago. Usually it forms when it is buried in mud that slowly turns into rock.`],
+  [`what are the dinosaurs`, `dinosaurs extinct why died asteroid`, `Dinosaurs ruled the land for about 165 million years. Most died out around 66 million years ago, probably after a huge asteroid hit the Earth near what is now Mexico. Birds are their living relatives.`],
+  [`what is evolution`, `evolution darwin natural selection species change`, `Evolution is how living things change over many generations. Animals and plants that are better suited to where they live tend to survive and have more babies, so their useful features spread. Charles Darwin described this idea.`],
+  [`what is an ecosystem`, `ecosystem habitat nature living things environment`, `An ecosystem is a community of living things (plants, animals, tiny microbes) and the place they live in, all depending on each other.`],
+  [`what is recycling`, `recycle recycling waste paper plastic reuse`, `Recycling means turning used things like paper, glass, metal and some plastics into new things instead of throwing them away. It saves materials and energy.`],
+  // ----- computers and technology
+  [`what is a computer`, `computer computers cpu hardware machine`, `A computer is a machine that follows instructions (a program) to work with information. It has input (keyboard, mouse), a brain called the CPU, memory, storage and output (screen, speakers).`],
+  [`what is the internet`, `internet web network online connected computers`, `The internet is a huge worldwide network of connected computers that share information. The World Wide Web, which you visit with a browser, is just one thing that runs on it.`],
+  [`who invented the world wide web`, `web www tim berners-lee invent invented`, `Tim Berners-Lee, a British scientist working at CERN, invented the World Wide Web in 1989 and the first website went live in 1991. The internet itself was built by many people before that.`],
+  [`what is coding`, `coding programming code program developer software`, `Coding (programming) means writing instructions for a computer in a language it understands, like JavaScript or Python. A set of instructions is called a program, and a step-by-step method is called an algorithm.`],
+  [`what is an algorithm`, `algorithm steps instructions recipe computer`, `An algorithm is a list of clear steps to solve a problem, like a recipe. Computers follow algorithms to do almost everything.`],
+  [`what is artificial intelligence`, `artificial intelligence ai machine learning computers smart`, `Artificial intelligence (AI) means computer programs that can do things that normally need human thinking, like recognising pictures or talking. Many learn patterns from huge amounts of examples. I am NOT one of those: I am a built-in helper that follows rules.`],
+  [`what is a robot`, `robot robots machine automatic program`, `A robot is a machine that can do tasks by itself or with a computer's help. Some are arms in factories, some are vacuum cleaners and some explore Mars.`],
+  [`what is binary`, `binary zero one bits computer code base 2`, `Binary is a number system that only uses 0 and 1. Computers use it because a tiny switch can be on (1) or off (0). Eight bits make one byte.`],
+  [`what is a pixel`, `pixel pixels screen picture dot resolution`, `A pixel is the smallest dot of colour on a screen. A picture is made of thousands or millions of them.`],
+  [`what is html`, `html website web page markup language browser`, `HTML (HyperText Markup Language) is the code that tells a browser what is on a web page: headings, text, pictures and buttons. CSS makes it pretty and JavaScript makes it do things.`],
+  [`what is javascript`, `javascript js code browser programming language game web`, `JavaScript is a programming language that makes web pages interactive. This whole game's screens and its server are written in JavaScript.`],
+  [`what is wifi`, `wifi wi-fi wireless internet router connect`, `Wi-Fi sends information through the air as radio waves, so your phone or computer can use a router to connect to the internet without a cable.`],
+  [`what is ram`, `ram memory computer short term`, `RAM is the computer's short-term memory. It holds the things the computer is working on right now, and it empties when you switch off.`],
+  [`what is a video game engine`, `game engine unity unreal godot make games`, `A game engine is a toolkit for making games, with things like graphics, sound, physics and controls ready to use. Examples are Unity, Unreal Engine and Godot.`],
+  [`how do i make a strong password`, `password strong safe secure online account`, `Make it long (12 or more characters or a few random words), different for every site, and never share it with anybody, even a friend. Do not use your name or birthday. A grown-up can help you set up a password manager.`],
+  [`how do i stay safe online`, `online safety safe internet stranger privacy kids`, `Never share personal things like your real name, address, school, phone number or passwords. Be careful with links and downloads, be kind to others, and tell a trusted grown-up if somebody makes you uncomfortable or asks to meet.`],
+  [`what is cyberbullying`, `cyberbullying bullying online mean bully messages`, `Cyberbullying is when someone is mean to another person over the internet or phones. If it happens to you, do not reply, save a screenshot, block the person and tell a trusted grown-up. It is never your fault.`],
+  [`how much screen time is okay`, `screen time phone tablet games hours eyes`, `There is no perfect number. Take a break every hour, rest your eyes by looking far away, and make sure there is time for sleep, homework, friends and moving around.`],
+  // ----- maths
+  [`what is pi`, `pi circle 3.14 circumference diameter number`, `Pi (π) is the number you get when you divide a circle's circumference by its diameter. It is about 3.14159 and its digits never end or repeat. People celebrate Pi Day on 14 March (3/14).`],
+  [`what is a prime number`, `prime number primes divisible factors`, `A prime number is a whole number bigger than 1 that can only be divided evenly by 1 and itself. The first primes are 2, 3, 5, 7, 11, 13, 17, 19, 23 and 29. Ask me "is 97 prime?" and I will check.`],
+  [`what is the difference between even and odd numbers`, `even odd numbers difference divide two`, `An even number can be split into two equal groups (it ends in 0, 2, 4, 6 or 8). An odd number leaves one over (it ends in 1, 3, 5, 7 or 9).`],
+  [`what is a fraction`, `fraction numerator denominator half quarter part`, `A fraction shows a part of a whole. In 3/4, the bottom number (denominator) says how many equal parts the whole is cut into, and the top number (numerator) says how many you have.`],
+  [`what is a percent`, `percent percentage per cent hundred`, `Percent means "out of 100". 50% is half, 25% is a quarter and 10% of 80 is 8. Ask me "20% of 80".`],
+  [`what is the pythagorean theorem`, `pythagoras pythagorean theorem triangle right angle hypotenuse`, `In a right-angled triangle, the square of the longest side (the hypotenuse) equals the sum of the squares of the other two sides: a² + b² = c². For example, sides 3 and 4 give 5.`],
+  [`what is the area of a circle`, `area circle formula radius pi`, `Area = π × radius × radius (πr²). The distance around a circle, its circumference, is 2 × π × radius.`],
+  [`what is the area of a rectangle`, `area rectangle formula square length width`, `Area of a rectangle = length × width. A square is a rectangle with equal sides, so its area is side × side.`],
+  [`what is the area of a triangle`, `area triangle formula base height`, `Area of a triangle = ½ × base × height.`],
+  [`how many degrees are in a triangle`, `degrees triangle angles sum 180 add`, `The three angles of any triangle always add up to 180 degrees. A full circle is 360 degrees and a right angle is 90 degrees.`],
+  [`how many degrees are in a circle`, `degrees circle 360 full turn`, `360 degrees. A half turn is 180 degrees and a right angle is 90 degrees.`],
+  [`how many sides does a hexagon have`, `sides shapes polygon hexagon pentagon octagon heptagon`, `Triangle 3, square 4, pentagon 5, hexagon 6, heptagon 7, octagon 8, nonagon 9, decagon 10.`],
+  [`what is infinity`, `infinity infinite endless forever number`, `Infinity (∞) is the idea of something that never ends. It is not a normal number, because there is no biggest number: you can always add 1.`],
+  [`what is a googol`, `googol google number zeros big huge`, `A googol is 1 followed by 100 zeros. The company Google took its name from it.`],
+  [`how many zeros are in a million billion trillion`, `zeros million billion trillion thousand how many`, `A thousand has 3 zeros, a million has 6, a billion has 9 and a trillion has 12.`],
+  [`what is a dozen`, `dozen twelve gross score number`, `A dozen is 12, a gross is 144 (a dozen dozen) and a score is 20.`],
+  [`what is the mean median and mode`, `mean median mode average statistics`, `Mean: add all the numbers and divide by how many there are (the average). Median: the middle number when they are in order. Mode: the number that appears most often.`],
+  [`what is a square number`, `square numbers squares 1 4 9 16 25`, `A square number is what you get when you multiply a whole number by itself: 1, 4, 9, 16, 25, 36, 49, 64, 81, 100…`],
+  [`what is a decade century and millennium`, `decade century millennium years ten hundred thousand`, `A decade is 10 years, a century is 100 years and a millennium is 1,000 years.`],
+  [`what are roman numerals`, `roman numerals i v x l c d m`, `Roman numerals use letters: I = 1, V = 5, X = 10, L = 50, C = 100, D = 500 and M = 1,000. IV is 4, IX is 9 and MMXXVI is 2026. Ask me "roman numeral for 49".`],
+  [`what is algebra`, `algebra equation variable x unknown`, `Algebra uses letters like x for numbers we do not know yet, so we can solve puzzles such as x + 5 = 12 (x is 7). Ask me "solve x + 5 = 12".`],
+  // ----- time and calendar
+  [`how many days are in a year`, `days year 365 366 leap`, `A normal year has 365 days. A leap year has 366: the extra day is 29 February, added every 4 years because the Earth takes about 365.25 days to go around the Sun.`],
+  [`why do we have leap years`, `leap year february 29 extra day four years`, `The Earth takes about 365 and a quarter days to circle the Sun. Adding one extra day (29 February) every 4 years keeps our calendar in line with the seasons.`],
+  [`how many days are in each month`, `days month months 28 30 31 february`, `January 31, February 28 (29 in a leap year), March 31, April 30, May 31, June 30, July 31, August 31, September 30, October 31, November 30 and December 31. "Thirty days has September, April, June and November."`],
+  [`how many seconds are in a minute hour day`, `seconds minute hour day how many time`, `60 seconds in a minute, 60 minutes (3,600 seconds) in an hour, and 24 hours (86,400 seconds) in a day.`],
+  [`how many weeks are in a year`, `weeks year 52 how many`, `There are 52 weeks in a year (and one or two extra days).`],
+  // ----- history and people
+  [`who was the first president of the united states`, `first president usa united states washington`, `George Washington was the first President of the United States, from 1789 to 1797.`],
+  [`when did the us declare independence`, `independence day july 4 1776 declaration usa america`, `The Declaration of Independence was adopted on 4 July 1776, which is why Americans celebrate Independence Day on the Fourth of July.`],
+  [`who was abraham lincoln`, `lincoln president sixteenth civil war slavery`, `Abraham Lincoln was the 16th President of the United States. He led the country during the Civil War and signed the Emancipation Proclamation in 1863, an important step towards ending slavery.`],
+  [`who was martin luther king`, `martin luther king mlk civil rights dream speech`, `Martin Luther King Jr. was an American leader of the civil rights movement. He worked peacefully for equal rights for all people, and gave his famous "I Have a Dream" speech in Washington in 1963.`],
+  [`who was nelson mandela`, `nelson mandela south africa apartheid prison president`, `Nelson Mandela fought against apartheid, the unfair system of racial separation in South Africa. He spent 27 years in prison, then became South Africa's first Black president in 1994.`],
+  [`who was gandhi`, `gandhi mahatma india peaceful independence`, `Mahatma Gandhi led India's non-violent movement for independence from British rule, which India won in 1947.`],
+  [`who was albert einstein`, `einstein relativity genius physicist e=mc2`, `Albert Einstein was a physicist who came up with the theory of relativity and the famous equation E = mc². He won the Nobel Prize in Physics in 1921.`],
+  [`who was isaac newton`, `newton gravity apple laws motion physicist`, `Isaac Newton was an English scientist who explained gravity and the laws of motion in the 1600s. The story of the apple falling on his head is probably not true, but an apple did help him think about gravity.`],
+  [`who was charles darwin`, `darwin evolution origin of species finches beagle`, `Charles Darwin was an English naturalist who developed the theory of evolution by natural selection after his voyage on the ship HMS Beagle. His book On the Origin of Species came out in 1859.`],
+  [`who was marie curie`, `marie curie radioactivity nobel radium polonium scientist`, `Marie Curie was a Polish-French scientist who discovered the elements polonium and radium. She was the first person to win two Nobel Prizes, in physics and in chemistry.`],
+  [`who was galileo`, `galileo telescope jupiter moons italian astronomer`, `Galileo Galilei was an Italian scientist who used a telescope in 1609 to see the mountains on the Moon and four moons of Jupiter. He showed that the Earth goes around the Sun.`],
+  [`who was leonardo da vinci`, `leonardo da vinci mona lisa artist inventor renaissance`, `Leonardo da Vinci (1452 to 1519) was an Italian artist, inventor and scientist. He painted the Mona Lisa and The Last Supper, and drew flying machines hundreds of years before planes.`],
+  [`who painted the mona lisa`, `mona lisa painted painting painter artist who made`, `Leonardo da Vinci painted the Mona Lisa about 500 years ago. It hangs in the Louvre museum in Paris.`],
+  [`who painted the starry night`, `starry night van gogh painted painting painter artist`, `Vincent van Gogh painted The Starry Night in 1889. He used swirling brush strokes and thick paint.`],
+  [`who painted the sistine chapel ceiling`, `sistine chapel ceiling michelangelo painted vatican`, `Michelangelo painted the ceiling of the Sistine Chapel in Rome between 1508 and 1512.`],
+  [`who was william shakespeare`, `shakespeare romeo juliet hamlet play writer author playwright`, `William Shakespeare (1564 to 1616) was an English playwright and poet who wrote about 37 plays, including Romeo and Juliet, Hamlet and A Midsummer Night's Dream.`],
+  [`who wrote romeo and juliet`, `romeo juliet author wrote written play`, `William Shakespeare wrote Romeo and Juliet, around 1595.`],
+  [`who was mozart`, `mozart composer music classical child prodigy`, `Wolfgang Amadeus Mozart (1756 to 1791) was an Austrian composer who wrote his first music at age 5 and over 600 pieces in his short life.`],
+  [`who was beethoven`, `beethoven composer music deaf symphony fifth`, `Ludwig van Beethoven (1770 to 1827) was a German composer. He kept writing great music, such as the Fifth and Ninth Symphonies, even after he lost his hearing.`],
+  [`who was cleopatra`, `cleopatra egypt queen pharaoh ancient`, `Cleopatra VII was the last active ruler of ancient Egypt, who lived from 69 to 30 BCE. She spoke many languages and was friends with Julius Caesar and Mark Antony.`],
+  [`who was julius caesar`, `julius caesar rome roman dictator general`, `Julius Caesar was a Roman general and leader who became dictator of Rome. He was killed by a group of senators on the Ides of March (15 March) in 44 BCE.`],
+  [`who was alexander the great`, `alexander the great macedonia king empire conqueror`, `Alexander the Great was a king of Macedonia (in Greece) who built one of the biggest empires in history by the time he was 30. He died in 323 BCE aged 32.`],
+  [`who was christopher columbus`, `columbus 1492 america voyage explorer ships`, `Christopher Columbus was an Italian sailor who, in 1492, sailed from Spain looking for a sea route to Asia and reached islands in the Caribbean. People had lived in the Americas for thousands of years before that.`],
+  [`who discovered america`, `discovered america first columbus vikings leif erikson native`, `The first people arrived in the Americas more than 15,000 years ago. Vikings led by Leif Erikson reached North America around the year 1000, and Christopher Columbus reached the Caribbean in 1492.`],
+  [`who was queen victoria`, `queen victoria britain england empire victorian`, `Queen Victoria ruled the United Kingdom from 1837 to 1901, more than 63 years, until Queen Elizabeth II passed her record.`],
+  [`who built the pyramids`, `pyramids egypt built giza pharaoh khufu ancient`, `Skilled workers in ancient Egypt built the pyramids about 4,500 years ago as tombs for their pharaohs. The Great Pyramid of Giza was built for Pharaoh Khufu and was the tallest building in the world for almost 4,000 years.`],
+  [`when did world war 2 end`, `world war two ii 2 end ended 1945 ww2 wwii`, `World War II ran from 1939 to 1945. It ended in Europe in May 1945 and in the Pacific in September 1945.`],
+  [`when was world war 1`, `world war one i 1 ww1 wwi 1914 1918`, `World War I lasted from 1914 to 1918.`],
+  [`when did the titanic sink`, `titanic ship sink sank iceberg 1912`, `The RMS Titanic hit an iceberg and sank on 15 April 1912 on its first trip from England to New York. More than 1,500 people died.`],
+  [`what was the renaissance`, `renaissance art europe history rebirth leonardo`, `The Renaissance (about 1300 to 1600) was a time in Europe of new ideas, art and science, starting in Italy. Leonardo da Vinci and Michelangelo lived then.`],
+  [`what was the roman empire`, `roman empire rome ancient fall 476 julius augustus`, `The Roman Empire was one of the biggest empires in ancient history, ruling around the Mediterranean Sea. Its western half fell in the year 476 CE.`],
+  [`what was the ice age`, `ice age glacier woolly mammoth cold`, `The last Ice Age ended about 11,700 years ago. Huge sheets of ice covered much of North America and Europe, and animals like woolly mammoths lived there.`],
+  [`what is the industrial revolution`, `industrial revolution factories steam machines history`, `The Industrial Revolution (starting in Britain in the 1700s) was the time when factories and steam-powered machines began to replace hand-made work.`],
+  [`who invented the telephone`, `telephone phone invented invent inventor alexander graham bell`, `Alexander Graham Bell patented the telephone in 1876.`],
+  [`who invented the light bulb`, `light bulb lamp invented invent edison swan`, `Thomas Edison made the first practical long-lasting light bulb in 1879, and Joseph Swan in England was working on bulbs at the same time.`],
+  [`who invented the airplane`, `airplane plane aeroplane invented invent wright brothers flight`, `The Wright brothers, Orville and Wilbur, made the first powered, controlled airplane flight on 17 December 1903 at Kitty Hawk, North Carolina. It lasted 12 seconds.`],
+  [`who invented the printing press`, `printing press gutenberg invented books`, `Johannes Gutenberg built the first printing press in Europe with movable metal type around 1440. It made books much cheaper.`],
+  [`who invented the car`, `car automobile invented invent karl benz`, `Karl Benz built the first practical petrol car, the Benz Patent-Motorwagen, in 1885 to 1886 in Germany.`],
+  [`who invented the computer`, `computer invented invent babbage turing eniac`, `Many people helped. Charles Babbage designed a mechanical computer in the 1830s, Ada Lovelace wrote the first program for it, and ENIAC (1945) was one of the first big electronic computers.`],
+  [`who was ada lovelace`, `ada lovelace first programmer babbage computer`, `Ada Lovelace (1815 to 1852) was an English mathematician who wrote what is often called the first computer program, for Charles Babbage's design of a machine.`],
+  [`who discovered penicillin`, `penicillin discovered alexander fleming antibiotic mould`, `Alexander Fleming discovered penicillin in 1928 when he noticed that a mould had killed the bacteria in one of his dishes.`],
+  [`who was nikola tesla`, `tesla nikola inventor electricity alternating current`, `Nikola Tesla (1856 to 1943) was a Serbian-American inventor who worked on electric motors and alternating current (AC), the kind of electricity that powers our homes.`],
+  [`when were the first olympic games`, `olympics olympic games first ancient greece 776 modern 1896`, `The ancient Olympic Games began in Olympia, Greece, in 776 BCE. The modern Olympics started in Athens in 1896 and are held every four years.`],
+  [`what was the first video game`, `first video game history pong spacewar tennis for two`, `Early experiments were Tennis for Two (1958) and Spacewar! (1962). The first big hit arcade game was Pong, released by Atari in 1972.`],
+  // ----- words, music, art and stories
+  [`how many letters are in the alphabet`, `alphabet letters english how many vowels consonants`, `The English alphabet has 26 letters: 5 vowels (a, e, i, o, u) and 21 consonants (plus sometimes y).`],
+  [`what is a noun verb adjective adverb`, `noun verb adjective adverb grammar parts of speech`, `A noun names a thing (dog), a verb is an action (run), an adjective describes a noun (big) and an adverb describes a verb (quickly).`],
+  [`what is a synonym and antonym`, `synonym antonym same meaning opposite words`, `A synonym means about the same as another word (big and large). An antonym means the opposite (hot and cold).`],
+  [`what is a simile and a metaphor`, `simile metaphor figure speech like as compare`, `A simile compares two things using "like" or "as" (as fast as a cheetah). A metaphor says one thing IS another (time is a thief).`],
+  [`what is a haiku`, `haiku poem japanese syllables 5 7 5`, `A haiku is a short Japanese-style poem with 3 lines of 5, 7 and 5 syllables. It is often about nature.`],
+  [`what is a limerick`, `limerick poem funny five lines aabba`, `A limerick is a funny five-line poem. Lines 1, 2 and 5 rhyme with each other, and lines 3 and 4 rhyme with each other.`],
+  [`how many strings does a guitar have`, `guitar strings how many six violin piano keys`, `A guitar has 6 strings, a violin has 4 and a standard piano has 88 keys.`],
+  [`how many keys does a piano have`, `piano keys 88 how many black white`, `A standard piano has 88 keys: 52 white keys and 36 black keys.`],
+  [`what are the musical notes`, `musical notes do re mi fa sol la ti scale a b c d e f g`, `The seven notes are A, B, C, D, E, F and G, or do, re, mi, fa, sol, la, ti. Then the pattern starts again an octave higher.`],
+  [`what are the primary colours`, `primary colours colors red yellow blue secondary tertiary`, `In painting the primary colours are red, yellow and blue. Mix two of them and you get a secondary colour: orange, green or purple.`],
+  [`what is the most spoken language`, `most spoken language world english mandarin spanish`, `Counting everyone who speaks it, English is the most spoken language. Mandarin Chinese has the most native speakers. Spanish, Hindi and Arabic are also in the top group.`],
+  [`how many languages are there`, `languages world how many spoken`, `There are about 7,000 languages spoken in the world, and many are at risk of disappearing.`],
+  [`who are the greek gods`, `greek gods zeus poseidon hades athena apollo olympus mythology`, `The main Greek gods lived on Mount Olympus: Zeus (king of the gods and sky), Hera (queen), Poseidon (sea), Hades (underworld), Athena (wisdom), Apollo (sun and music), Artemis (hunt and moon), Ares (war), Aphrodite (love), Hermes (messenger), Demeter (harvest) and Dionysus (wine and parties).`],
+  [`who are the norse gods`, `norse gods odin thor loki freya vikings mythology`, `Odin is the Allfather and ruler of the gods, Thor has the hammer Mjölnir and controls thunder, Loki is the trickster, Freya is the goddess of love and war, and Baldur is the god of light.`],
+  [`who are the egyptian gods`, `egyptian gods ra osiris isis anubis horus mythology`, `Ra was the sun god, Osiris ruled the underworld, Isis was the goddess of magic, Horus was the sky god with a falcon's head, and Anubis, with a jackal's head, guided the dead.`],
+  [`what is origami`, `origami paper folding japanese art crane`, `Origami is the Japanese art of folding paper into shapes, like a crane or a frog, without cutting or glue.`],
+  [`what is a myth`, `myth fable legend folk tale story difference`, `A myth is an old story that explains how the world works, often with gods and heroes. A fable is a short story with animals that teaches a lesson. A legend is a story based loosely on real people or events.`],
+  // ----- sports and games
+  [`how many players are on a soccer team`, `soccer football team players how many eleven 11`, `Eleven players per team on the pitch, including the goalkeeper.`],
+  [`how many players are on a basketball team`, `basketball team players how many five 5 court`, `Five players per team on the court at a time.`],
+  [`how many players are on a baseball team`, `baseball team players how many nine 9 field`, `Nine players per team on the field.`],
+  [`how long is a marathon`, `marathon run distance long kilometres miles 42`, `A marathon is 42.195 kilometres (26.2 miles). It is named after the legend of a Greek runner who ran from Marathon to Athens.`],
+  [`how often are the olympic games held`, `olympics how often every four years summer winter`, `The Summer and Winter Olympic Games are each held every four years, with the two taking turns about two years apart.`],
+  [`how many rings are on the olympic flag`, `olympic rings flag five colours`, `Five rings, joined together, to stand for the five regions of the world. The colours are blue, yellow, black, green and red, on a white flag.`],
+  [`how many squares are on a chess board`, `chess board squares 64 pieces 16`, `A chess board has 64 squares (8 × 8). Each player starts with 16 pieces: 8 pawns, 2 rooks, 2 knights, 2 bishops, a queen and a king.`],
+  [`what is checkmate`, `checkmate chess king trapped win`, `Checkmate is when a king is under attack (in check) and there is no way to get out of it. The game ends and the player who gave checkmate wins.`],
+  [`how do chess pieces move`, `chess pieces move rook bishop knight queen pawn king`, `Rook: straight lines. Bishop: diagonals. Queen: both. King: one square any way. Knight: an L shape and it can jump over pieces. Pawn: forward one square (two on its first move), and it captures diagonally.`],
+  [`how does tennis scoring work`, `tennis score scoring love 15 30 40 deuce`, `Points go love (0), 15, 30, 40, then game. If both players reach 40 it is "deuce", and you must win by two clear points. You win a set by winning six games.`],
+  [`how many points is a touchdown worth`, `touchdown points football american field goal`, `A touchdown is worth 6 points in American football, plus 1 for a kick or 2 for a run or pass after it. A field goal is worth 3.`],
+  [`what is par in golf`, `golf par birdie eagle bogey strokes`, `Par is the number of shots a good golfer is expected to need for a hole. One under par is a birdie, two under is an eagle and one over is a bogey.`],
+  // ----- everyday
+  [`what is money`, `money coins cash currency pay buy spend`, `Money is something everyone agrees to use to pay for things. Coins, notes and numbers in a bank account are all money. In this game you also earn play coins, which are only for the game.`],
+  [`what is a bank`, `bank savings account money interest safe`, `A bank keeps people's money safe, lets them save and borrow, and pays a little extra called interest on savings.`],
+  [`what is inflation`, `inflation prices rise money cost`, `Inflation is when prices go up over time, so the same money buys a little less than before.`],
+  [`how much sleep do i need`, `sleep hours kids teenagers need how much`, `Kids aged 6 to 13 need about 9 to 11 hours of sleep a night, teenagers about 8 to 10, and adults about 7 to 9.`],
+  [`what is the capital of the moon`, `capital moon`, `The Moon has no cities or countries, only craters, and a few footprints. 🌙`],
+  [`what is the meaning of life`, `meaning life purpose universe everything 42`, `A big question! In "The Hitchhiker's Guide to the Galaxy" the answer is 42. Many people say it is being kind, learning, having fun with friends and looking after our world.`],
+  // ----- v18.7 more: space, weather, animals, how things work
+  [`what is the sun made of`, `sun made hydrogen helium gas star fusion composition`, `The Sun is a giant ball of hot gas: about 73% hydrogen and 25% helium. In its core, hydrogen atoms squeeze together (called fusion) and give out huge amounts of light and heat.`],
+  [`what is the milky way`, `milky way galaxy home spiral stars band`, `The Milky Way is our home galaxy: a giant spiral of 100 to 400 billion stars, with our Solar System in one of its arms. From Earth we see it as a hazy band of light across a dark night sky.`],
+  [`what is thunder`, `thunder lightning boom sound storm loud`, `Thunder is the sound of lightning. A lightning bolt heats the air to about 30,000 °C in a flash, so the air blows outward super fast and makes a loud boom. You see lightning first because light travels much faster than sound.`],
+  [`how do airplanes fly`, `airplane aeroplane plane aircraft fly flight wings lift engine jet`, `An airplane's wings are shaped so that air moving over them makes lift, an upward push. The engines push the plane forward fast enough that the lift is bigger than its weight, and up it goes.`],
+  [`what is light`, `light photon waves speed see sight rays`, `Light is a kind of energy that travels in waves and lets us see. It is the fastest thing in the universe, about 300,000 km every second.`],
+  [`why do things fall`, `fall falling drop dropped gravity pull ground down objects`, `Things fall because of gravity, a force that pulls objects towards each other. The Earth is so big that its gravity pulls everything towards the ground.`],
+  [`what is the oldest animal`, `oldest animal live longest lifespan age years old oldest living`, `Some of the longest-living animals are the ocean quahog clam (one lived over 500 years), the Greenland shark (maybe 250 to 400 years) and giant tortoises (over 150 years).`],
+  [`what is the tallest animal`, `tallest animal giraffe height tall neck`, `The giraffe is the tallest animal. Adult males can be about 5 metres (16 feet) tall, and their necks alone are around 2 metres long.`],
+  [`what is the most populated country`, `populated country population most people biggest population india china`, `India and China are the two countries with the most people, each with more than 1.4 billion. India has slightly more now.`],
+  [`who discovered gravity`, `gravity discovered newton isaac apple who found`, `Gravity was always there, but Isaac Newton explained it in the 1600s. The story says a falling apple gave him the idea. Later, Albert Einstein described gravity in a new way: as the bending of space and time.`],
+  [`what sport uses a shuttlecock`, `shuttlecock badminton birdie racket racquet net`, `Badminton! Players hit a shuttlecock (also called a birdie) over a net with light rackets.`],
+  [`why is grass green`, `grass green chlorophyll leaves plants colour color`, `Grass is green because of chlorophyll, a green chemical in plants. It soaks up red and blue light from the Sun to make food (that is called photosynthesis) and bounces green light back to your eyes.`],
+  [`how many people live on earth`, `people population humans world live earth billion how many`, `About 8 billion people live on Earth. The number passed 8 billion in 2022.`],
+  [`what is the colosseum`, `colosseum rome roman amphitheatre amphitheater gladiators italy`, `The Colosseum is a huge ancient stadium in Rome, Italy, built almost 2,000 years ago. Crowds of around 50,000 people watched gladiator fights and shows there.`],
+  [`do aliens exist`, `aliens exist alien life other planets extraterrestrial ufo real`, `Nobody knows yet! We have never found life anywhere except on Earth, but there are billions of planets in our galaxy, so many scientists think life could exist somewhere. They look for signs of it on Mars and on icy moons.`],
+  [`what is the biggest number`, `biggest number largest highest infinity googol most`, `There is no biggest number, because you can always add 1. Some famous huge ones are a million, a billion, a trillion, a googol (1 followed by 100 zeros) and a googolplex.`],
+  [`what comes after a million`, `after million billion trillion order big numbers next`, `After a million (1,000,000) comes a billion (a thousand millions), then a trillion, a quadrillion and a quintillion.`],
+  [`how do magnets work`, `magnet magnets magnetic work poles attract repel pull push`, `Every magnet has a north pole and a south pole. Opposite poles pull towards each other and the same poles push apart. Magnets pull on iron and steel because of an invisible magnetic field around them.`],
+  [`why is the sea blue`, `sea ocean blue colour color water why seawater`, `Mostly because water soaks up red light and scatters blue light, so deep water looks blue to our eyes. The blue sky reflecting on the water adds a little more.`],
+  [`how do clouds form`, `cloud clouds form made water vapour vapor condense rise`, `Warm air full of invisible water vapour rises and cools. The vapour turns into tiny drops of water or ice around specks of dust, and millions of them together make a cloud.`],
+  [`what is snow`, `snow snowflakes ice crystals cold winter falls flakes`, `Snow is frozen water that falls from clouds as ice crystals stuck together into snowflakes. Every snowflake has six sides or arms, and it is very rare for two to look exactly the same.`],
+  [`how long does it take to get to mars`, `mars travel journey trip spaceship long take months fly`, `With today's rockets a spaceship needs about 6 to 9 months to reach Mars, because Mars is between about 55 and 400 million km away, depending on where the two planets are in their orbits.`],
+  [`what is the biggest star`, `biggest largest star uy scuti stephenson supergiant`, `Some red supergiant stars are over 1,000 times wider than our Sun. Stars like UY Scuti and Stephenson 2-18 are among the biggest known. If one sat where our Sun is, it would swallow all the planets out to around Saturn's orbit.`],
+  [`what is the smallest planet`, `smallest planet tiniest mercury little`, `Mercury is the smallest planet. It is only about 1.4 times as wide as our Moon.`],
+  [`how do rockets work`, `rocket rockets launch space fly engine thrust fuel`, `A rocket burns fuel and shoots hot gas out of the bottom very fast. The gas pushes down, and the rocket is pushed up (every push has an equal push back). Rockets carry their own oxygen so they can burn fuel even in space.`],
+  [`why is the moon bright`, `moon bright shine glow light reflect sun`, `The Moon does not make light. It looks bright because its pale dust and rock reflect sunlight back to us.`],
+  [`how do plants grow`, `plants grow seed seeds sprout roots water sun soil grow`, `A seed wakes up when it gets water and warmth. It grows roots down and a shoot up. Leaves use sunlight, air and water to make food (photosynthesis), and the plant keeps growing.`],
+  [`how do bees make honey`, `bees honey make nectar flowers hive honeycomb`, `Bees drink nectar from flowers and carry it to the hive. There they pass it from bee to bee and fan it with their wings until the water dries out. It turns into honey and is stored in wax honeycomb.`],
+  [`why do cats purr`, `cat cats purr purring happy sound kitten`, `Cats purr when they are happy and relaxed, but also when they are nervous or hurt, to calm themselves. A purr is made by the muscles in the throat, and the sound is about 25 to 150 vibrations per second.`],
+  [`why do dogs bark`, `dog dogs bark barking woof sound why`, `Dogs bark to talk: to say hello, to warn about something, to ask for attention, or because they are excited or bored. Different barks mean different things.`],
+  [`how long do dogs live`, `dog dogs live lifespan years old age how long`, `Most dogs live for about 10 to 13 years. Small dogs usually live longer than very big dogs.`],
+  [`how many teeth do people have`, `teeth tooth adults kids baby adult how many`, `Kids have 20 baby teeth. Adults have 32 teeth, including 4 wisdom teeth at the back.`],
+  [`why do we sneeze`, `sneeze sneezing achoo nose dust why`, `A sneeze is your body's way of blowing out dust, germs or other things that tickle the inside of your nose. The air can leave your nose at more than 100 km/h!`],
+  [`why do we yawn`, `yawn yawning tired sleepy bored why`, `Nobody is completely sure. Yawning may help cool the brain and wake us up a little. It is also catching: seeing someone yawn often makes you yawn too.`],
+  [`why do we dream`, `dream dreams dreaming sleep brain why night`, `Scientists are not completely sure. Dreams happen mostly in a stage of sleep called REM, when the brain is busy sorting memories and feelings from the day.`],
+  [`why do we sleep`, `sleep tired rest brain body grow why need`, `Sleep lets your body rest and grow, and it helps your brain store what you learned and clean itself up. Without sleep it is hard to think, learn or feel happy.`],
+  [`why do we have fingerprints`, `fingerprint fingerprints finger grip ridges unique`, `The tiny ridges on your fingertips help you grip things and feel textures. Everybody's fingerprints are different, even twins.`],
+  [`what is the largest organ`, `largest organ body biggest skin liver heart`, `Your skin is the biggest organ of the body. It covers you, keeps germs out and helps you feel hot and cold.`],
+  [`what is dna`, `dna genes genetic code cell inherit chromosomes`, `DNA is a tiny twisted chemical ladder inside almost every cell. It carries the instructions (genes) for building and running a living thing, which is why you look a bit like your parents.`],
+  [`what is a cell`, `cell cells living smallest unit body microscope`, `A cell is the tiny building block of every living thing. Your body is made of trillions of cells, and most are far too small to see without a microscope.`],
+  [`what are atoms`, `atom atoms molecules tiny smallest matter protons electrons`, `Atoms are the tiny building blocks that everything is made of: you, the air, water and stars. An atom has a middle (nucleus) with protons and neutrons, and electrons zipping around it.`],
+  [`what is electricity`, `electricity electric current power electrons energy plug`, `Electricity is a flow of tiny charged particles called electrons through wires. It carries energy to lights, computers and machines. Never touch plugs or wires with wet hands.`],
+  [`what is sound`, `sound sounds noise vibration waves hear ears`, `Sound is vibration travelling through the air (or water or a solid) as waves. When the waves reach your ears you hear them. There is no sound in space because there is no air.`],
+  [`what is energy`, `energy power heat light motion fuel`, `Energy is what makes things happen: it makes things move, glow, heat up or grow. It comes in forms like heat, light, movement, electricity and stored energy in food and fuel.`],
+  [`what is friction`, `friction rub rubbing slide grip surfaces slow`, `Friction is the force that slows things down when they rub together, like your shoes on the ground or brakes on a bike wheel. It makes heat, which is why rubbing your hands warms them.`],
+  [`what is a fossil`, `fossil fossils bones dinosaur rock stone ancient imprint`, `A fossil is what is left of a plant or animal that lived long ago, turned to stone over millions of years. Scientists study dinosaur bones, footprints and shells to learn about the past.`],
+  [`why did the dinosaurs die`, `dinosaurs die died extinct extinction asteroid meteor why disappeared`, `About 66 million years ago a huge space rock (an asteroid) hit the Earth near what is now Mexico. Dust blocked the sunlight and the climate changed fast, and most dinosaurs died out. Birds are the dinosaurs' living relatives.`],
+  [`what is the biggest dinosaur`, `biggest largest dinosaur longest heaviest argentinosaurus titanosaur`, `The biggest dinosaurs were long-necked plant eaters called titanosaurs, like Argentinosaurus. They were about 30 metres long (as long as 3 buses) and weighed as much as about 10 elephants. The biggest meat eaters were Spinosaurus and T. rex.`],
+  [`how old are dinosaurs`, `dinosaurs old age years lived million ago when`, `Dinosaurs lived from about 230 million to 66 million years ago, long before people. The first people appeared only a few hundred thousand years ago.`],
+  [`what is the longest river`, `longest river nile amazon water`, `The Nile in Africa (about 6,650 km) and the Amazon in South America (about 6,400 km) are the two longest rivers. The Amazon carries much more water than any other river.`],
+  [`what is the biggest desert`, `biggest largest desert sahara antarctica hot`, `The biggest hot desert is the Sahara in Africa. The biggest desert of all is Antarctica, because a desert is any place with very little rain, and Antarctica is cold, dry and icy.`],
+  [`what is the largest country`, `largest biggest country land area russia size`, `Russia is the biggest country by area (about 17 million square km), followed by Canada, China and the USA. The smallest is Vatican City.`],
+  [`what is the smallest country`, `smallest tiniest country vatican city monaco small`, `Vatican City, inside the city of Rome, is the smallest country. It covers less than half a square kilometre and has only about 800 people.`],
+  [`how many countries are there`, `countries nations world how many total united nations`, `There are 195 countries recognised in the world: 193 members of the United Nations plus 2 observers (the Vatican and Palestine).`],
+  [`what is the deepest ocean`, `deepest ocean trench mariana sea`, `The Pacific Ocean is the deepest. Its Mariana Trench is about 11 km deep, so deep that Mount Everest would fit inside with room to spare.`],
+  [`what is the largest lake`, `largest biggest lake caspian superior`, `The Caspian Sea (between Europe and Asia) is the biggest lake in the world, though it is salty. The biggest freshwater lake by area is Lake Superior in North America.`],
+  [`what is the biggest island`, `biggest largest island greenland australia`, `Greenland is the biggest island in the world (Australia is counted as a continent instead). It is mostly covered with ice.`],
+  [`how old is the universe`, `universe old age years big bang how`, `The universe is about 13.8 billion years old. It began with the Big Bang, and the Earth formed about 4.5 billion years ago.`],
+  [`how old is the earth`, `earth old age years formed planet how`, `The Earth is about 4.5 billion years old.`],
+  [`how deep is the ocean`, `deep ocean average depth sea mariana`, `The average ocean is about 3.7 km deep, and the deepest spot (the Mariana Trench) is about 11 km deep.`],
+  [`how tall is mount everest`, `everest mount mountain tall height highest metres`, `Mount Everest is about 8,849 metres (29,032 feet) tall, the highest mountain above sea level.`],
+  [`how big is the earth`, `earth big size diameter circumference around wide`, `The Earth is about 12,742 km wide, and it is about 40,000 km all the way around.`],
+  [`what is the great wall of china`, `great wall china long wall defence ancient`, `The Great Wall of China is a huge system of walls built over many centuries to guard against invaders. All its parts together are more than 20,000 km long.`],
+  [`who built the pyramids`, `pyramids built egypt ancient egyptians pharaoh giza who`, `The ancient Egyptians built the pyramids as tombs for their kings (pharaohs), more than 4,500 years ago. Thousands of skilled workers, not slaves as many people think, built the Great Pyramid of Giza.`],
+  [`who was the first person in space`, `first person space astronaut cosmonaut gagarin yuri`, `Yuri Gagarin from the Soviet Union flew around the Earth once on 12 April 1961, the first human in space.`],
+  [`who was the first president of the usa`, `first president usa america united states washington`, `George Washington was the first President of the United States (1789 to 1797).`],
+  [`when did world war 2 end`, `world war two ii second ended end year when`, `World War II ended in 1945: in Europe in May and in Asia in September.`],
+  [`how many sides does a hexagon have`, `hexagon sides shape pentagon octagon triangle square`, `A hexagon has 6 sides. Triangle 3, square 4, pentagon 5, hexagon 6, heptagon 7, octagon 8, nonagon 9, decagon 10.`],
+  [`what is pi`, `pi circle circumference diameter 3.14 number`, `Pi (π) is the number you get when you divide the distance around a circle by the distance across it. It is about 3.14159, and its digits go on forever without a pattern.`],
+  [`how many degrees in a circle`, `degrees circle 360 angle full turn`, `A full circle has 360 degrees. A right angle is 90°, and a straight line is 180°.`],
+  [`how many seconds in a day`, `seconds day minutes hours how many time`, `There are 86,400 seconds in a day (60 seconds × 60 minutes × 24 hours).`],
+  [`how many minutes in a day`, `minutes day hours how many time`, `There are 1,440 minutes in a day (60 minutes × 24 hours).`],
+  [`how many days in a leap year`, `leap year days february 366 29`, `A leap year has 366 days: February gets an extra day, the 29th. It happens about every 4 years.`],
+  [`how many players are on a soccer team`, `soccer football players team field eleven 11 how many`, `A soccer team has 11 players on the field, including the goalkeeper.`],
+  [`how many players are on a basketball team`, `basketball players team court five 5 how many`, `A basketball team has 5 players on the court at a time.`],
+  [`what is the internet`, `internet web online network websites connected computers`, `The internet is a giant network that connects billions of computers, phones and other devices all over the world, so they can share information. The web (websites) and email are two things that use it.`],
+  [`what is wifi`, `wifi wi-fi wireless internet router signal`, `Wi-Fi is a way for devices to join the internet without wires, using radio waves to talk to a box called a router.`],
+  [`what is a computer`, `computer computers pc laptop machine cpu`, `A computer is a machine that follows instructions (programs) to work with information: it can store, calculate, show pictures and play games. Phones and game consoles are computers too.`],
+  [`what is coding`, `coding code programming program software write`, `Coding (programming) means writing step-by-step instructions that tell a computer what to do. Games, apps and websites are all made with code. This whole game was built with code, too!`],
+  [`what is a robot`, `robot robots machine automatic mechanical ai`, `A robot is a machine that can do tasks by itself or follow a program, like a vacuum robot or a factory arm. I am a software helper, not a robot with a body. 🤖`],
+  [`what is a video game`, `video game games play console controller`, `A video game is a game you play on a screen with a computer, console, phone or tablet. This one has pets, bosses, an arcade and rooms you can build!`],
+  [`who invented the computer`, `invented computer babbage lovelace turing who`, `Many people helped. Charles Babbage designed the first mechanical computer in the 1800s, Ada Lovelace wrote the first computer program idea for it, and Alan Turing and others built the ideas behind modern computers in the 1900s.`],
+  [`what is the news today`, `news today headlines happening current latest`, `I cannot see live things like the news, the weather or scores, because I am not connected to the internet for that. Ask a grown-up or look at a news website made for kids!`],
+  [`what is the weather today`, `weather today forecast rain temperature outside`, `I cannot see the real weather outside. I can change the weather in this room though: try "it should rain" or "make it snow"! 🌦️`],
+  [`what is the colour of the sky at night`, `night sky dark stars black colour color`, `At night the sky looks dark because our side of the Earth faces away from the Sun. The stars and the Moon are what we can see.`],
+  [`what is a unicorn`, `unicorn unicorns horn horse mythical legend`, `A unicorn is a make-believe horse with a single spiral horn on its head, a creature from old stories. There is a unicorn you can build here too!`],
+  [`are dragons real`, `dragon dragons real exist fire myth legend`, `Dragons are make-believe creatures from legends, but they are everywhere in stories and in this game! Real animals like the Komodo dragon (a giant lizard) are named after them.`],
+  [`what is a tornado`, `tornado twister funnel wind storm spinning`, `A tornado is a spinning column of very fast wind that reaches from a storm cloud to the ground. The winds can be over 300 km/h. If you ever see one, go to a basement or a room without windows and tell a grown-up.`],
+  [`what is a hurricane`, `hurricane typhoon cyclone storm ocean wind big`, `A hurricane is a huge spinning storm that forms over warm ocean water, with strong winds, heavy rain and big waves. It can be hundreds of kilometres wide. In Asia it is called a typhoon.`],
+  [`what is the water cycle`, `water cycle evaporation condensation rain precipitation`, `Water goes round and round: the Sun heats the sea and water rises as vapour (evaporation), cools into clouds (condensation), falls as rain or snow (precipitation), and flows back to the sea.`],
+  [`what is recycling`, `recycling recycle reuse waste plastic paper bottles`, `Recycling means turning used things, like paper, glass, metal and plastic, into new things instead of throwing them away. It saves energy and keeps rubbish out of nature.`],
+  [`what is climate change`, `climate change global warming earth hot carbon greenhouse`, `Climate change means the Earth's average temperature is slowly rising, mostly because burning coal, oil and gas puts extra heat-trapping gases into the air. It changes weather, melts ice and raises the sea. People can help by saving energy, planting trees and recycling.`],
+  [`how many hours are in a week`, `hours week days how many time`, `There are 168 hours in a week (24 hours × 7 days).`],
+  [`what is the fastest car`, `fastest car speed record supersonic thrust`, `Road cars can go over 400 km/h. The fastest land vehicle ever, ThrustSSC, went faster than sound (about 1,228 km/h) in 1997.`],
+  [`what is the tallest building`, `tallest building skyscraper burj khalifa high`, `The Burj Khalifa in Dubai is the tallest building, about 828 metres (2,717 feet) and 163 floors.`],
+  [`what is the longest animal`, `longest animal worm whale snake bootlace`, `The blue whale, up to about 30 metres long, is the longest animal most people know. Some rare sea animals can be even longer: a bootlace worm or a siphonophore (a chain of tiny animals) may reach 40 to 50 metres. The longest snake, the reticulated python, is about 7 to 10 metres.`],
+  [`what is the solar system`, `solar system sun planets orbit eight`, `The solar system is the Sun and everything that travels around it: 8 planets (Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune) with their moons, dwarf planets such as Pluto, and millions of asteroids and comets. It formed about 4.6 billion years ago.`],
+  [`what is space`, `space outer universe cosmos`, `Space is everything beyond Earth's air. It is almost empty, very cold and silent, and it holds the Sun, planets, moons, stars and galaxies. Astronauts need a spacesuit or a spaceship to stay alive there.`],
+  [`what is a planet`, `planet planets`, `A planet is a big round world that travels around a star. Our Sun has 8 planets. Four are small and rocky (Mercury, Venus, Earth, Mars) and four are giants made mostly of gas and ice (Jupiter, Saturn, Uranus, Neptune).`],
+  [`what is the moon made of`, `moon made rock dust crust composition`, `The Moon is a ball of rock. It has a thin crust, a thick rocky layer under that (the mantle) and a small iron core in the middle. Its surface is covered in grey dust and craters.`],
+  [`does the moon have gravity`, `moon gravity weigh lighter jump`, `Yes, but only about one sixth of the Earth's. On the Moon you would weigh six times less and could jump about six times higher!`],
+  [`why does the moon change shape`, `moon shape phases change why crescent full new`, `The Moon always has one half lit by the Sun, but as it travels around the Earth (about every 29.5 days) we see different amounts of the lit half. That is why it goes from a thin crescent to a full circle and back again.`],
+  [`who landed on the moon`, `landed moon first walked astronaut apollo armstrong aldrin`, `Neil Armstrong and Buzz Aldrin landed on the Moon on 20 July 1969 (the Apollo 11 mission), while Michael Collins stayed in orbit. Twelve people in total have walked on the Moon.`],
+  [`what is an astronaut`, `astronaut astronauts cosmonaut spaceman`, `An astronaut is a person who is trained to travel and work in space. Astronauts train for years, wear spacesuits for spacewalks and live on the International Space Station for months at a time.`],
+  [`what is a telescope`, `telescope telescopes lens mirror`, `A telescope is a tool that makes faraway things look bigger and brighter by collecting light with lenses or mirrors. Galileo used one around 1610 to see the Moon's craters and Jupiter's moons.`],
+  [`what is a satellite`, `satellite satellites orbit gps`, `A satellite is an object that circles a bigger one in space. The Moon is the natural satellite of Earth. Thousands of human-made satellites circle the Earth and help with phones, TV, weather forecasts and maps.`],
+  [`what is a meteor`, `meteor meteors meteoroid meteorite shooting falling star`, `A meteor is the streak of light you see when a small piece of space rock burns up in the Earth's air. People call it a shooting star, but it is not a star at all. A piece that lands on the ground is called a meteorite.`],
+  [`what is a supernova`, `supernova explode star explosion`, `A supernova is the giant explosion of a very big star at the end of its life. For a short time it can shine brighter than a whole galaxy, and it spreads new elements into space.`],
+  [`what is a light year`, `light year lightyear distance`, `A light year is a distance, not a time: how far light travels in one year, about 9.5 trillion kilometres (9,500,000,000,000 km). Astronomers use it to measure the huge gaps between stars.`],
+  [`what are the layers of the earth`, `layers earth crust mantle core inside`, `The Earth has four main layers: the thin rocky crust we live on, the thick hot mantle, a liquid outer core of melted metal and a solid inner core of iron and nickel that is as hot as the surface of the Sun.`],
+  [`what is at the centre of the earth`, `centre center core earth middle hot iron inner`, `At the centre of the Earth is the core: a solid ball of iron and nickel about 5,200 °C hot (as hot as the surface of the Sun), wrapped in a layer of liquid metal.`],
+  [`what is the north pole`, `north pole arctic polar bears`, `The North Pole is the northernmost point on Earth, in the middle of the frozen Arctic Ocean. It is covered by floating ice and is extremely cold. Polar bears live around the Arctic (not at the South Pole).`],
+  [`what is the south pole`, `south pole antarctica penguins`, `The South Pole is the southernmost point on Earth. It is on the continent of Antarctica, the coldest place on Earth, under a thick sheet of ice. Penguins live in the south (not at the North Pole).`],
+  [`what is a compass`, `compass needle north magnetic direction navigate`, `A compass has a small magnetic needle that always points towards the Earth's magnetic north, so it shows you which way is which. Sailors and hikers use one to find their way.`],
+  [`what is the atmosphere`, `atmosphere air layer gases oxygen nitrogen`, `The atmosphere is the layer of air around the Earth. It is about 78% nitrogen and 21% oxygen. It gives us air to breathe, keeps us warm and protects us from space rocks and harmful rays.`],
+  [`what is a rock`, `rock rocks stone types igneous sedimentary metamorphic`, `A rock is a hard natural lump made of minerals. There are three kinds: igneous rock (cooled from hot melted rock, like granite), sedimentary rock (made of layers pressed together, like sandstone) and metamorphic rock (changed by heat and pressure, like marble).`],
+  [`what is a diamond`, `diamond diamonds gem gemstone carbon hardest`, `A diamond is a clear gemstone made of pure carbon that formed deep underground under huge heat and pressure. It is the hardest natural material, so it is used in jewellery and in cutting tools.`],
+  [`what is a rainforest`, `rainforest rainforests amazon tropical`, `A rainforest is a thick, warm forest where it rains almost every day. Rainforests cover only about 6% of the land but are home to roughly half of all the kinds of plants and animals on land. The biggest is the Amazon rainforest in South America.`],
+  [`what is a forest`, `forest forests woods woodland trees`, `A forest is a large area covered with trees, and with the plants, fungi and animals that live among them. Forests give us wood and fresh air, because trees take in carbon dioxide and give out oxygen.`],
+  [`what is a jungle`, `jungle jungles tropical dense thick`, `A jungle is thick, tangled forest in a hot, wet place, often another word for a tropical rainforest. It is full of climbing plants, insects, birds and animals such as monkeys and jaguars.`],
+  [`what is a glacier`, `glacier glaciers ice river moving`, `A glacier is a huge, slow river of ice. It forms where snow piles up for many years and turns to ice, then creeps downhill. Glaciers can carve out whole valleys.`],
+  [`what is a cave`, `cave caves cavern underground stalactite`, `A cave is a large hollow space under the ground or in a hillside or cliff. Some are made by water slowly dissolving rock. Icicle-shaped rocks called stalactites hang from some cave roofs, and stalagmites grow up from the floor.`],
+  [`what is a coral reef`, `coral reef reefs barrier`, `A coral reef is an underwater ridge built by tiny animals called corals, which stick together and leave hard skeletons behind. Reefs shelter about a quarter of all sea creatures. The Great Barrier Reef in Australia is the biggest, over 2,000 km long.`],
+  [`what is wind`, `wind winds breeze blow air moving`, `Wind is moving air. The Sun heats some parts of the Earth more than others. Warm air rises, cooler air rushes in to take its place, and that moving air is the wind.`],
+  [`what is fog`, `fog mist foggy ground`, `Fog is a cloud that touches the ground. It forms when the air near the ground cools down and its invisible water vapour turns into tiny floating drops of water.`],
+  [`what is hail`, `hail hailstones hailstorm ice balls`, `Hail is rain that freezes into balls of ice inside a stormy cloud. Strong winds carry the ice up and down so more layers freeze on, until the hailstone is heavy enough to fall.`],
+  [`what is lightning`, `lightning bolt flash storm`, `Lightning is a giant spark of electricity in a storm cloud. It heats the air so fast that the air explodes with a bang we hear as thunder. We see the flash first because light travels much faster than sound.`],
+  [`what is a river`, `river rivers stream flows source mouth`, `A river is a long stream of fresh water that flows downhill to a lake or the sea. It starts at a source (often a spring in the hills) and ends at its mouth.`],
+  [`what is a lake`, `lake lakes pond inland`, `A lake is a large area of water with land all around it. Most lakes hold fresh water, but a few, like the Great Salt Lake, are salty.`],
+  [`what is a mountain`, `mountain mountains peak hill summit range`, `A mountain is a very high part of the land with a peak at the top, higher than a hill. Mountains often form in long rows called ranges, and the highest one on Earth is Mount Everest.`],
+  [`what is an island`, `island islands surrounded water`, `An island is a piece of land with water all around it. Some are tiny and some, like Greenland, are huge.`],
+  [`what is a desert`, `desert deserts dry sand`, `A desert is a very dry place that gets almost no rain (less than about 25 cm a year). Many deserts are hot and sandy, like the Sahara, but some, like Antarctica, are icy.`],
+  [`what is a tree`, `tree trees trunk branches roots leaves bark`, `A tree is a tall plant with a woody trunk, branches and leaves. Its roots hold it up and drink water, its leaves make food from sunlight, and some trees live for hundreds or even thousands of years.`],
+  [`what is a seed`, `seed seeds sprout germinate`, `A seed is a tiny package that holds a baby plant and some food for it. With water, warmth and a little time it germinates (sprouts): the roots grow down and a shoot grows up.`],
+  [`what is a flower`, `flower flowers petals bloom blossom`, `A flower is the part of a plant that makes seeds. Its colourful petals and sweet nectar attract bees and other insects, which carry pollen from flower to flower.`],
+  [`why do leaves change colour`, `leaves leaf autumn fall colour color change green red yellow chlorophyll`, `Leaves are green in spring and summer because they hold chlorophyll, which helps the tree make food from sunlight. In autumn the tree stops making it, the green fades and the yellow and orange colours that were hidden underneath show through.`],
+  [`what is pollination`, `pollination pollinate pollen bees`, `Pollination is when pollen is carried from one flower to another, so the flower can make seeds and fruit. Bees, butterflies, birds and the wind do the carrying.`],
+  [`what is a herbivore`, `herbivore herbivores plant eater`, `A herbivore is an animal that eats only plants, like cows, rabbits, giraffes and elephants.`],
+  [`what is a carnivore`, `carnivore carnivores meat eater`, `A carnivore is an animal that eats mostly meat, like lions, sharks, eagles and wolves.`],
+  [`what is an omnivore`, `omnivore omnivores everything`, `An omnivore eats both plants and animals. Bears, pigs, chickens and people are omnivores.`],
+  [`what is a predator`, `predator predators prey hunter`, `A predator is an animal that hunts and eats other animals, which are called its prey. Lions, owls and sharks are predators; zebras, mice and fish are often prey.`],
+  [`what is a vertebrate`, `vertebrate vertebrates backbone spine invertebrate`, `A vertebrate is an animal with a backbone, like fish, frogs, reptiles, birds and mammals. Animals without a backbone, like insects, spiders, worms and jellyfish, are called invertebrates, and most animals are invertebrates.`],
+  [`what is hibernation`, `hibernation hibernate winter sleep hedgehog`, `Hibernation is a very deep sleep that some animals, like hedgehogs, bats and groundhogs, stay in through the cold winter, when food is hard to find. Their heartbeat and breathing slow right down so they use very little energy.`],
+  [`what is migration`, `migration migrate migrating birds south travel season`, `Migration is when animals travel a long way at the same time every year to find food, warmth or a safe place to have babies. Birds, whales, butterflies and wildebeest all migrate. The Arctic tern flies from the Arctic to the Antarctic and back, about 70,000 km a year.`],
+  [`what is camouflage`, `camouflage camouflaged hide blend`, `Camouflage is when an animal's colours or shape help it blend in with its surroundings, so hunters cannot see it, or prey cannot see the hunter. Stick insects, octopuses and leopards use camouflage.`],
+  [`what are lungs`, `lungs lung breathe breathing air oxygen`, `Your lungs are two spongy organs in your chest that you use to breathe. When you breathe in, they take oxygen from the air into your blood, and when you breathe out they get rid of carbon dioxide.`],
+  [`what is digestion`, `digestion digest food intestine intestines`, `Digestion is how your body breaks food down into tiny pieces it can use. It starts in your mouth when you chew, goes on in your stomach, and the goodness is soaked up in your intestines.`],
+  [`how do we see`, `see sight eyes vision light eye`, `Light bounces off things and goes into your eyes through the pupil. The lens focuses it onto the back of your eye, where it is turned into signals that travel to your brain, and your brain works out what you are looking at.`],
+  [`how do we hear`, `hear hearing ears ear sound eardrum`, `Sound waves go into your ear and make your eardrum vibrate. Three tiny bones pass the shaking on to the inner ear, which turns it into signals for your brain.`],
+  [`what is skin`, `skin organ body cover`, `Your skin is the biggest organ of your body. It covers and protects you, keeps germs out, lets you feel touch, heat and cold, and helps keep your body at the right temperature.`],
+  [`why do we have hair`, `hair follicle eyebrows eyelashes warm`, `Hair helps keep us warm and protects our skin from the sun. Eyelashes and eyebrows help keep dust and sweat out of our eyes. Each hair grows from a tiny pocket in your skin called a follicle.`],
+  [`why do we blink`, `blink blinking eyes eyelid`, `Blinking spreads a thin layer of tears over your eyes to keep them wet and clean, and it protects them from dust. You blink about 15 to 20 times a minute, usually without noticing.`],
+  [`what is a virus`, `virus viruses flu cold chickenpox`, `A virus is an extremely tiny germ, much smaller than a bacterium, that can only multiply inside living cells. Viruses cause colds, flu and chickenpox. Rest, washing your hands and vaccines help.`],
+  [`what is a doctor`, `doctor doctors physician nurse hospital`, `A doctor is a person trained to find out why people are ill or hurt and to help them get better. Doctors work in hospitals and clinics, often together with nurses.`],
+  [`what is a solid`, `solid solids`, `A solid keeps its own shape, like a rock, a toy or ice. Its tiny particles are packed tightly together and only wiggle in place.`],
+  [`what is a liquid`, `liquid liquids`, `A liquid flows and takes the shape of its container, like water, milk or juice. Its particles are close together but can slide past each other.`],
+  [`what is a gas`, `gas gases`, `A gas spreads out to fill any space it is in, like the air around us. Its particles are far apart and zoom around quickly. Steam is water as a gas.`],
+  [`what is melting`, `melting melt melts`, `Melting is when a solid turns into a liquid because it gets warm enough, like ice turning into water or chocolate in the sun. The opposite is freezing.`],
+  [`what is evaporation`, `evaporation evaporate evaporates vapour vapor`, `Evaporation is when a liquid turns into a gas (vapour). A puddle dries up because the water slowly evaporates into the air. Heat makes it happen faster.`],
+  [`what is a circuit`, `circuit circuits electricity wire loop bulb`, `An electric circuit is a loop that electricity can flow around: a battery, wires and something like a bulb. If the loop is broken, for example by a switch being off, the electricity stops and the bulb goes out.`],
+  [`what is a force`, `force forces push pull`, `A force is a push or a pull. Forces can start something moving, stop it, speed it up or change its direction. Gravity, friction and magnetism are all forces.`],
+  [`what is speed`, `speed velocity fast`, `Speed is how fast something moves: the distance it travels in a certain time. If a car goes 60 kilometres in one hour, its speed is 60 km/h (speed = distance ÷ time).`],
+  [`what is a lever`, `lever levers fulcrum seesaw crowbar`, `A lever is a bar that turns around a point called the fulcrum. It lets you lift or move something heavy with less effort. A seesaw, a crowbar and a pair of scissors all use levers.`],
+  [`what is a wheel`, `wheel wheels axle rolling`, `A wheel is a round part that turns around a middle bar called an axle. Wheels make it easy to move heavy things, because rolling has much less friction than dragging.`],
+  [`what is density`, `density dense heavy light mass volume`, `Density is how much stuff (mass) is packed into a space. A rock is denser than a sponge of the same size. Things that are less dense than water float in it.`],
+  [`why do things float`, `float floating sink sinking boat buoyancy`, `Things float when they are lighter than the same amount of water (less dense). A huge ship floats because it is mostly full of air, so overall it is lighter than the water it pushes aside. A small pebble is dense, so it sinks.`],
+  [`what is a chemical reaction`, `chemical reaction reactions fizz rust burning`, `A chemical reaction is when substances change into different substances. Baking a cake, rusting iron, burning wood and the fizzing when you mix baking soda and vinegar are all chemical reactions.`],
+  [`what is an acid`, `acid acids lemon vinegar base alkaline`, `An acid is a sour-tasting chemical, like the juice in lemons and vinegar. The opposite of an acid is a base. Never taste science chemicals: some strong acids can burn.`],
+  [`what is a website`, `website websites web page browser`, `A website is a set of web pages that you open in a browser using an address, like a book you can visit on the internet. Some are for news, games, school or shopping.`],
+  [`what is ai`, `ai artificial intelligence`, `AI stands for artificial intelligence: computer programs that can do things that usually need human thinking, like understanding speech or spotting things in pictures. I am much simpler: I am a built-in helper that follows rules, not an online AI.`],
+  [`what is a bot`, `bot bots chatbot program`, `A bot is a computer program that does a job on its own, like a chat helper or a computer player in a game. I am a bot: a helper built into this game that follows rules.`],
+  [`what is a phone`, `phone smartphone mobile telephone cell`, `A phone lets you talk to people far away. A smartphone is also a tiny computer with a screen, a camera and apps. Phones send voices and information as radio signals to nearby towers.`],
+  [`what is a drone`, `drone drones quadcopter flying camera`, `A drone is a flying machine with no pilot on board. Small ones have spinning propellers, a camera and a remote control, and they are used for photos, deliveries and games.`],
+  [`what is solar power`, `solar power panels sun electricity energy`, `Solar power is electricity made from sunlight using flat panels called solar panels. It is clean energy because it makes no smoke, and the Sun will keep shining for billions of years.`],
+  [`what is a wind turbine`, `wind turbine turbines windmill`, `A wind turbine is a tall tower with big blades that the wind spins to make electricity. A group of them together is called a wind farm.`],
+  [`what is an electric car`, `electric car cars battery charge`, `An electric car runs on a battery instead of petrol (gasoline). You charge it by plugging it in, and it makes no smoke from an exhaust pipe.`],
+  [`tell me about ancient rome`, `rome roman romans empire ancient gladiators colosseum latin`, `Ancient Rome began as a small city in Italy about 2,700 years ago and grew into a huge empire. The Romans spoke Latin and built straight roads, bridges for water called aqueducts and the Colosseum. Julius Caesar was one of its famous leaders.`],
+  [`tell me about ancient egypt`, `egypt egyptian egyptians ancient pharaoh pharaohs pyramids nile mummies hieroglyphs`, `Ancient Egypt grew up along the River Nile over 5,000 years ago. Its kings were called pharaohs. The Egyptians built the pyramids as tombs, wrote in picture writing called hieroglyphs and made mummies.`],
+  [`tell me about ancient greece`, `greece greek greeks ancient olympics athens parthenon myths zeus`, `Ancient Greece was a group of city-states around the Mediterranean Sea about 2,500 years ago. The Greeks started the Olympic Games and democracy, built temples like the Parthenon in Athens, and told myths about gods such as Zeus.`],
+  [`who were the vikings`, `vikings viking norse longship raiders scandinavia`, `The Vikings were sailors and warriors from Scandinavia (today's Norway, Sweden and Denmark) who sailed in fast wooden longships about 1,000 to 1,200 years ago. They raided, traded and settled in many lands. They did not really wear horned helmets: that is a myth.`],
+  [`what is a knight`, `knight knights armour armor medieval sword horse`, `A knight was a soldier in the Middle Ages who fought on horseback in armour. A boy trained for years, first as a page and then as a squire, before he was made a knight.`],
+  [`what is a castle`, `castle castles fortress moat drawbridge medieval`, `A castle is a big strong building with thick walls and towers, often with a moat around it, built long ago to protect a king or lord and the people with him. Many had a drawbridge that could be pulled up. You can build one here: just say "a castle"!`],
+  [`who were pirates`, `pirates pirate treasure ship jolly roger`, `Pirates were robbers who attacked ships at sea. The most famous ones sailed about 300 to 400 years ago in the Caribbean and flew a flag called the Jolly Roger. Real pirates did not often bury treasure: that mostly comes from stories.`],
+  [`what is the statue of liberty`, `statue liberty york torch france`, `The Statue of Liberty is a giant copper statue of a woman holding a torch, standing on an island in New York Harbor. France gave it to the United States in 1886 as a symbol of freedom. It is about 93 metres tall, including its base.`],
+  [`what is the eiffel tower`, `eiffel tower paris france iron`, `The Eiffel Tower is a tall iron tower in Paris, France, built for a world fair in 1889. It is about 330 metres tall, and for 41 years it was the tallest structure in the world.`],
+  [`what is a president`, `president presidents leader country elect`, `A president is the leader of a country that is a republic. In many countries the people vote to choose the president. The President of the United States is elected every four years.`],
+  [`what is a king`, `king queen monarch royal crown kingdom`, `A king is a male ruler of a kingdom, usually from a royal family. A queen is a female ruler, or the wife of a king. In many countries today kings and queens have little power and an elected government makes the laws.`],
+  [`what is democracy`, `democracy vote voting elect government`, `Democracy is a way to run a country where the people vote to choose their leaders or to make big decisions. It started in ancient Athens, in Greece, about 2,500 years ago.`],
+  [`what is the constitution`, `constitution rules country law government`, `A constitution is the set of basic rules for how a country is run. The United States Constitution, written in 1787, sets up the government and protects the rights of the people.`],
+  [`what is a map`, `map maps atlas globe`, `A map is a flat drawing of a place that shows where things are, such as roads, rivers, countries and seas. A globe is a map shaped like a ball, which shows the Earth more truly.`],
+  [`what is a decimal`, `decimal decimals point tenths`, `A decimal is a way to write a part of a whole using a dot called the decimal point: 0.5 is a half, 0.25 is a quarter and 3.7 is three and seven tenths.`],
+  [`what is multiplication`, `multiplication multiply multiplying times`, `Multiplication is fast adding of the same number: 4 × 3 means 4 + 4 + 4 = 12. You can ask me, for example, "what is 12 times 15".`],
+  [`what is an even number`, `even odd number numbers`, `An even number can be split into two equal groups, like 2, 4, 6, 8 and 10: it ends in 0, 2, 4, 6 or 8. An odd number has one left over, like 1, 3, 5, 7 and 9.`],
+  [`what is perimeter`, `perimeter around outside edge`, `Perimeter is the distance all the way around the outside of a shape. For a rectangle it is 2 × (length + width). The space inside a shape is its area.`],
+  [`what is an angle`, `angle angles degrees right acute obtuse`, `An angle is the amount of turn between two lines that meet at a point, measured in degrees. A right angle is 90° (like the corner of a book), a straight line is 180° and a full turn is 360°.`],
+  [`what is a triangle`, `triangle triangles sides corners`, `A triangle is a shape with 3 straight sides and 3 corners. Its three angles always add up to 180°. If all sides are equal it is equilateral, if two are equal it is isosceles.`],
+  [`what is zero`, `zero nought nothing number`, `Zero is the number that means "none". It is also what keeps the places in numbers like 10 and 100. Zero is an even number, and you cannot divide anything by it.`],
+  [`what is a noun`, `noun nouns naming word`, `A noun is a naming word for a person, place, animal or thing, like teacher, park, dog or castle.`],
+  [`what is a verb`, `verb verbs action doing`, `A verb is a doing or being word, like run, build, think or is. Every sentence needs a verb.`],
+  [`what is an adjective`, `adjective adjectives describing`, `An adjective is a describing word that tells you more about a noun: a big castle, a red house, a scary dragon.`],
+  [`what is a vowel`, `vowel vowels consonant consonants`, `The vowels are a, e, i, o and u (and sometimes y). Every word needs at least one vowel sound. All the other letters are called consonants.`],
+  [`what is a sentence`, `sentence sentences capital stop period`, `A sentence is a group of words that makes complete sense. It starts with a capital letter, has a verb and ends with a full stop (period), a question mark or an exclamation mark.`],
+  [`what is a poem`, `poem poems poetry rhyme verse`, `A poem is writing that uses rhythm, pictures in words and often rhyme to share feelings or ideas. It is set out in lines instead of long paragraphs. Ask me for a haiku!`],
+  [`what is an orchestra`, `orchestra orchestras conductor symphony`, `An orchestra is a big group of musicians playing together, led by a conductor. It has four sections: strings (violins, cellos), woodwinds (flutes, clarinets), brass (trumpets, trombones) and percussion (drums and bells).`],
+  [`what is a piano`, `piano pianos keys keyboard hammer`, `A piano is an instrument with black and white keys. When you press a key, a small hammer hits a string inside and makes a note. A standard piano has 88 keys.`],
+  [`what is a guitar`, `guitar guitars strings strum`, `A guitar is an instrument with strings (usually six) that you strum or pluck. An electric guitar needs an amplifier to be loud.`],
+  [`who was picasso`, `picasso pablo painter cubism spanish artist`, `Pablo Picasso (1881 to 1973) was a Spanish painter who changed art. He helped invent Cubism, where people and things are shown from several sides at once.`],
+  [`how tall is a basketball hoop`, `basketball hoop rim height tall feet`, `A basketball hoop is 10 feet (3.05 metres) above the floor.`],
+  [`what is the olympics`, `olympics olympic games rings medals`, `The Olympic Games are a huge sports event held every four years where athletes from nearly every country compete (there are summer and winter games). Winners get gold, silver and bronze medals. The modern games began in Athens, Greece, in 1896.`],
+  [`what is baseball`, `baseball bat pitcher innings home run`, `Baseball is a bat-and-ball game between two teams of nine players. The pitcher throws the ball, the batter tries to hit it and then runs round four bases to score. A hit that flies out of the park is a home run.`],
+  [`what is christmas`, `christmas xmas december santa presents`, `Christmas is a holiday on 25 December. Christians celebrate the birth of Jesus, and many families also put up a tree, give presents and share a meal. You can say "a christmas tree" and I will build one!`],
+  [`what is halloween`, `halloween october costumes trick treat pumpkin`, `Halloween is on 31 October. People dress up in costumes, carve pumpkins into glowing jack-o'-lanterns and go trick-or-treating for sweets. Say "a halloween party" and I will build one!`],
+  [`what is thanksgiving`, `thanksgiving turkey november harvest`, `Thanksgiving is a holiday in the United States (the fourth Thursday of November) and in Canada (in October) when families share a big meal and give thanks, often with roast turkey and pumpkin pie.`],
+  [`what is easter`, `easter eggs bunny spring`, `Easter is a spring holiday. Christians celebrate Jesus coming back to life, and many people also have egg hunts and chocolate eggs. It falls on a different Sunday each spring.`],
+  [`what is a birthday`, `birthday birthdays cake candles`, `A birthday is the day each year when you celebrate the day you were born, often with cake, candles and presents. Tell me yours ("my birthday is 5 May") and I can count the days for you!`],
+  [`what is the zodiac`, `zodiac star sign signs horoscope aries leo`, `The zodiac is a band of 12 constellations along the path of the Sun. Astrology gives each one a "star sign" (like Aries or Leo) based on your birthday, but scientists have found that star signs cannot tell the future.`],
+  [`what is honey`, `honey bees nectar sweet hive`, `Honey is a sweet, sticky food that bees make from flower nectar and store in their honeycomb. It takes about 12 bees their whole lives to make just one teaspoon.`],
+  [`what is pizza`, `pizza italy cheese tomato dough`, `Pizza is a flat round bread baked with tomato sauce, cheese and other toppings. It comes from Naples in Italy. You can put one in the room: say "a pizza"!`],
+  [`what is a shooting star`, `shooting falling star stars meteor streak`, `A shooting star is not a star at all: it is a meteor, a small piece of space rock that burns up with a bright streak of light as it zooms into the Earth's air. A piece that lands on the ground is called a meteorite.`],
+  [`why do onions make you cry`, `onion onions cry crying tears`, `When you cut an onion it lets out a gas that mixes with the water on your eyes and turns into a mild acid that stings. Your eyes make tears to wash it away.`],
+  [`why do we have belly buttons`, `belly button navel umbilical cord`, `Your belly button (navel) is where your umbilical cord was joined to you before you were born. The cord brought you food and oxygen from your mother. After you were born it was cut, and the little scar that healed is your belly button.`],
+  [`why do we get dizzy`, `dizzy dizziness spinning spin balance`, `Tiny tubes of fluid in your inner ear help you balance. When you spin, the fluid keeps moving after you stop, so your brain gets mixed-up signals and everything seems to spin.`],
+  [`why do we have fingernails`, `fingernails fingernail nails nail toenails`, `Fingernails protect the tips of your fingers and help you pick up small things and scratch itches. They are made of keratin, the same stuff as hair, and grow about 3 millimetres a month.`],
+  [`why are bananas curved`, `banana bananas curved bent curve`, `A banana grows pointing down but turns up towards the sunlight as it grows, and that bends it into a curve.`],
+  [`why do we laugh`, `laugh laughing laughter funny giggle`, `Laughing is a way people show that they are happy and feel close to each other. It also relaxes your muscles and makes your brain release chemicals that make you feel good.`],
+  [`why do we get hungry`, `hungry hunger appetite eat stomach`, `Your body needs food for energy. When your stomach is empty it sends signals to your brain that tell you it is time to eat.`],
+  [`why do we get thirsty`, `thirsty thirst drink water`, `More than half of your body is water, and you lose some every time you sweat, breathe and go to the toilet. When your body is running low, your brain makes you feel thirsty so that you drink.`],
+  [`why do we get old`, `old older age ageing aging grow`, `Over many years the cells in your body wear out and cannot repair themselves as well as before, so bodies slowly change. Scientists are still studying exactly why. Eating well, moving a lot and sleeping well help your body stay healthy.`],
+  [`why do we need air`, `air oxygen breathe breathing need`, `Air contains oxygen. Every part of your body uses oxygen to turn food into energy, and you breathe out carbon dioxide as waste.`],
+  [`why do we get sick`, `sick ill illness germs infection`, `Germs such as viruses and bacteria can get into your body and multiply. Your body fights back with its immune system, and a fever, a cough or a runny nose are part of that fight. Washing your hands helps keep germs out.`],
+  [`why do we have bones`, `bones bone skeleton skull ribs`, `Bones hold your body up, give it its shape, protect soft parts (your skull protects your brain and your ribs protect your heart and lungs) and let your muscles move you. Inside, they also make blood cells.`],
+  [`why do we get tired`, `tired tiredness sleepy exhausted`, `Being awake and active uses up energy, and chemicals build up in your brain the longer you stay awake. Sleeping gives your body and brain time to rest and recharge.`],
+  [`why do we cough`, `cough coughing throat airways`, `A cough is a quick blast of air that clears dust, germs or liquid out of your throat and lungs. It is your body's way of protecting your airways.`],
+  [`why do we shiver`, `shiver shivering cold shake`, `When you are cold, your muscles shake very quickly. The shaking makes heat and helps keep your body warm.`],
+  [`why do we get a fever`, `fever temperature hot ill`, `A fever is when your body gets hotter than normal (about 37 °C) to help fight germs, which do not like the heat. If you feel very hot and unwell, tell a grown-up.`],
+  [`why is fire hot`, `fire flame hot burning burn`, `Fire is a chemical reaction called burning: fuel joins with oxygen very fast and gives out lots of heat and light. Never play with fire, and tell a grown-up straight away if you see one.`],
+  [`why is snow white`, `snow white snowflake`, `Snow is made of lots of tiny ice crystals. Light bounces around inside them and back out in every direction, and because all the colours bounce back together, we see white.`],
+  [`why is blood red`, `blood red haemoglobin hemoglobin iron`, `Blood is red because of haemoglobin, a protein in red blood cells that carries oxygen and contains iron. When iron meets oxygen it turns bright red.`],
+  [`why does the sun rise`, `sun sunrise rise rises sunset sets moving`, `The Sun does not really move across the sky: the Earth spins around once every 24 hours. As your part of the Earth turns to face the Sun, it looks as if the Sun is rising.`],
+  [`why does the moon shine`, `moon shine shines glow glows light`, `The Moon does not make its own light. It shines because it reflects sunlight, like a giant mirror in the sky.`],
+  [`why do earthquakes happen`, `earthquake earthquakes happen shake ground plates`, `The Earth's crust is broken into huge pieces called tectonic plates that move very slowly. When they get stuck and then suddenly slip, the ground shakes.`],
+  [`why do hurricanes happen`, `hurricane hurricanes typhoon cyclone form happen`, `Hurricanes form over warm ocean water. Warm, wet air rises, cooler air rushes in, and the whole thing starts to spin because the Earth is turning, growing into a giant storm.`],
+  [`why do magnets stick`, `magnet magnets stick attract pull`, `A magnet has an invisible force field around it. Iron, steel and a few other metals are pulled towards it, so they stick. Opposite poles attract each other, and the same poles push apart.`],
+  [`why do balloons float`, `balloon balloons float helium fly`, `Balloons filled with helium float because helium is lighter than the air around them, so the air pushes them up. A balloon filled with your breath sinks, because that air is a little heavier.`],
+  [`why does ice melt`, `ice melt melts melting warm`, `Ice melts when it gets warmer than 0 °C. The heat makes its tiny particles wiggle so much that they break out of their fixed pattern and flow as water.`],
+  [`why do tires have treads`, `tires tyres tire tyre tread treads grooves`, `The grooves in a tyre (tire) push water out from under it, so the tyre grips the road better when it is wet.`],
+  [`how do trees grow`, `tree trees grow growing rings trunk`, `A tree starts as a seed. Its roots take in water and minerals, its leaves make food from sunlight, and every year a new layer of wood grows under the bark. Each layer makes a ring, so you can tell a tree's age by counting its rings.`],
+  [`how do clouds float`, `clouds cloud float floating sky stay`, `A cloud is made of tiny drops of water so small and light that the rising air keeps them up. When the drops join together and get heavy, they fall as rain.`],
+  [`how do volcanoes work`, `volcano volcanoes work erupt magma lava`, `Deep underground, rock melts into hot liquid called magma. When the pressure builds up, the magma pushes up through a crack and bursts out as lava, ash and gas. Over time the lava piles up and builds a mountain.`],
+  [`how does electricity work`, `electricity work works electrons wire current`, `Electricity is tiny particles called electrons moving along a wire. A battery or a power station pushes them round a loop called a circuit, and as they flow they can light a bulb, turn a motor or run a computer.`],
+  [`how does a car work`, `car cars work engine wheels motor drive`, `Most cars burn petrol in an engine (or use a battery and an electric motor) to turn the wheels. The driver steers with the steering wheel, the brakes slow the wheels down, and a gearbox lets the engine push at different speeds.`],
+  [`how does a battery work`, `battery batteries work chemicals charge`, `A battery has chemicals inside that react when it is connected to a circuit, and that pushes electric charge around the loop. When the chemicals are used up, the battery is flat. Rechargeable batteries can be charged to reverse the reaction.`],
+  [`how does a camera work`, `camera cameras work lens sensor photo picture pixels`, `Light from the scene goes through a lens and lands on a sensor, which turns the light into tiny electrical signals. The camera stores them as a picture made of many coloured dots called pixels.`],
+  [`how does a microwave work`, `microwave oven work heat food`, `A microwave oven sends invisible waves, called microwaves, into the food. They make the water in the food wiggle very fast, and the wiggling makes heat. Never put metal in a microwave.`],
+  [`how does a refrigerator work`, `refrigerator fridge freezer work cold cool`, `A fridge moves heat out of its inside. A special liquid in pipes soaks up heat from inside and lets it go through the coils at the back, so the inside stays cold and food stays fresh longer.`],
+  [`how does a phone work`, `phone phones smartphone work call signal`, `A phone has a tiny computer, a screen, a microphone, a speaker and an antenna. It turns your voice into digital signals and sends them as radio waves to a nearby phone tower, which passes them on to the other phone.`],
+  [`how does the internet work`, `internet work works web network packets`, `The internet is millions of computers joined together by cables, wifi and satellites. When you open a website, your device sends a tiny message asking for it, and the website's computer sends the page back in small packets of data that your device puts together.`],
+  [`how does wifi work`, `wifi wi-fi wireless router signal work`, `Wifi sends information as invisible radio waves between your device and a box called a router, which is connected to the internet by a cable. The router is like a little radio station for your home.`],
+  [`how does a computer work`, `computer computers work processor memory program`, `A computer follows instructions called programs. It takes in information (like the keys you press), stores it in memory, works on it in its processor (the brain of the computer) and shows the results on the screen.`],
+  [`how does a clock work`, `clock clocks watch work time pendulum`, `An old clock uses a swinging pendulum or a spring to move gears at a steady speed, and the gears move the hands. Modern clocks use a tiny crystal that vibrates exactly 32,768 times a second to keep perfect time.`],
+  [`how does a thermometer work`, `thermometer thermometers work temperature mercury`, `In many thermometers a liquid in a thin tube gets bigger when it warms up and climbs up the scale. Digital thermometers use a sensor that changes its electricity when the temperature changes.`],
+  [`how does a telescope work`, `telescope telescopes work lens mirror light`, `A telescope has a big lens or mirror that collects much more light than your eye can, and bends it to a point, so faraway things look brighter and bigger.`],
+  [`how does soap work`, `soap soaps work wash clean germs`, `Soap molecules have one end that sticks to water and one end that sticks to grease and dirt. They surround the dirt and lift it off your skin, and then the water washes it all away, germs too.`],
+  [`how do lungs work`, `lungs lung work breathing breathe diaphragm`, `When you breathe in, a muscle under your lungs called the diaphragm moves down and air rushes in through your nose and mouth, down your windpipe and into tiny air sacs. There, oxygen goes into your blood and carbon dioxide comes out, and you breathe it out again.`],
+  [`how do muscles work`, `muscles muscle work move contract pull`, `Muscles work by getting shorter (contracting) and pulling on your bones. Muscles can only pull, not push, so they work in pairs: one bends your arm and the other straightens it.`],
+  [`how do we digest food`, `digest digestion food stomach intestine journey`, `Digestion starts in your mouth, where your teeth chew and spit starts to break food down. It slides down your food pipe into your stomach, where strong juices mash it into a soup. In your small intestine the goodness goes into your blood, and what is left leaves your body as waste.`],
+  [`how does a plant make food`, `plant plants make food photosynthesis leaves sunlight`, `Plants make food with photosynthesis: their leaves soak up sunlight, take in carbon dioxide from the air and water from the roots and turn them into sugar for food. They give out oxygen too.`],
+  [`how is paper made`, `paper made make wood pulp`, `Paper is made from wood: trees are cut into tiny chips, mixed with water and chemicals into a mushy pulp, then pressed flat and dried into thin sheets. Old paper can be recycled the same way.`],
+  [`how is glass made`, `glass made make sand melted`, `Glass is made by heating sand (with soda ash and limestone) to about 1,700 °C until it melts into a glowing liquid. It is shaped while it is hot and then cooled.`],
+  [`how is cheese made`, `cheese made make milk curds whey`, `Cheese is made from milk. The milk is warmed and a special ingredient makes it separate into lumps (curds) and liquid (whey). The curds are pressed, salted and left to ripen for days or even years.`],
+  [`how is bread made`, `bread made make dough yeast flour bake`, `Bread is made by mixing flour, water, yeast and salt into dough. The yeast makes tiny bubbles of gas that make the dough rise, and baking in a hot oven turns it into bread.`],
+  [`how is butter made`, `butter made make cream churn`, `Butter is made by churning (beating or shaking) cream until the fat sticks together in lumps and a liquid called buttermilk is left over. The lumps are pressed into butter.`],
+  [`how are mountains made`, `mountains mountain made make form formed plates`, `Most mountains form when two huge pieces of the Earth's crust (tectonic plates) push into each other and crumple upwards over millions of years. Others are volcanoes, built up from lava.`],
+  [`how are islands made`, `islands island made make form formed volcano coral`, `Islands form in different ways: volcanoes can build up from the sea floor (like Hawaii), corals can build up in warm seas, and sometimes land is cut off when the sea level rises.`],
+  [`how is thunder made`, `thunder made make lightning bang rumble`, `Thunder is the sound of lightning. A bolt heats the air around it to about 30,000 °C in a flash, so the air expands super fast and makes a shock wave that we hear as a bang or a rumble.`],
+  [`how do birds fly`, `birds bird fly flying flight wings feathers`, `Birds fly with strong chest muscles that flap their wings, light hollow bones and feathers shaped to push the air. Flying helps them escape danger, find food and travel far. A few birds, such as penguins and ostriches, cannot fly.`],
+  [`why do birds fly`, `birds bird fly flying why wings`, `Flying helps birds escape danger, find food and travel far. They can do it because they have strong chest muscles that flap their wings, light hollow bones and feathers shaped to push the air.`],
+  [`how do bees make honey`, `bees bee make honey nectar honeycomb`, `Bees drink nectar from flowers, carry it home in a special honey stomach and pass it to other bees, which chew it and fan it with their wings until it thickens into honey. It is stored in the honeycomb.`],
+  [`how do spiders make webs`, `spiders spider webs web silk spin`, `A spider makes silk inside its body and pushes it out through tiny nozzles called spinnerets. It builds the web in a pattern: strong spokes first, then sticky spirals to catch insects.`],
+  [`how do snakes move`, `snakes snake move moving slither legs`, `Snakes have no legs. They squeeze their strong muscles to wriggle in S-shaped curves, pushing against the ground and rocks, while the scales on their belly grip the surface.`],
+  [`how do fish swim`, `fish swim swimming fins tail`, `Fish swim by swishing their tail and body from side to side. Their fins help them steer, balance and stop, and many have a swim bladder, a gas bag inside, that helps them float at the right depth.`],
+  [`how do whales breathe`, `whales whale breathe breathing blowhole spout`, `Whales are mammals and breathe air through blowholes on top of their heads. They swim up to the surface, blow out the old air in a big spout, take a fresh breath and dive again. Some can hold their breath for over an hour.`],
+  [`how do chameleons change color`, `chameleon chameleons change colour color skin`, `A chameleon's skin has special cells with tiny crystals. When the chameleon relaxes or tightens its skin, the crystals move and reflect different colours of light. They change colour mostly to talk to other chameleons and to control their temperature, not only to hide.`],
+  [`how do caterpillars become butterflies`, `caterpillar caterpillars become turn butterfly butterflies chrysalis metamorphosis`, `A caterpillar eats and grows, then hangs up and makes a hard shell called a chrysalis. Inside, its body breaks down and is rebuilt as a butterfly in about one to two weeks. This big change is called metamorphosis.`],
+  [`how do seeds grow`, `seeds seed grow growing sprout water`, `A seed wakes up when it gets water and warmth. It swells, a root pushes down and a shoot pushes up towards the light, and when the first leaves open the little plant can make its own food.`],
+  [`how old is the sun`, `sun old age years`, `The Sun is about 4.6 billion years old and is roughly halfway through its life. It has enough fuel to keep shining for another 5 billion years or so.`],
+  [`how fast can a human run`, `human fast run running speed bolt sprint`, `The world record for the 100 metres is 9.58 seconds, set by Usain Bolt in 2009. That is an average of about 37 km/h, and he reached about 44 km/h at his fastest. Most people jog at around 10 km/h.`],
+  [`how much does a car weigh`, `car weigh weight heavy tonnes kilograms`, `A small car weighs about 1,000 kg (1 tonne) and a big family car or SUV up to about 2,000 kg (2 tonnes).`],
+  [`how much of the earth is water`, `earth water covered percent ocean surface`, `About 71% of the Earth's surface is covered with water, and about 97% of that water is salty ocean water.`],
+  [`what is the slowest animal`, `slowest animal slow sloth snail`, `Among mammals, the sloth is famously slow. A garden snail is even slower: it creeps along at only a few metres an hour.`],
+  [`what is the loudest animal`, `loudest animal loud noise sound whale`, `The sperm whale makes the loudest sounds of any animal: its clicks can be louder than 200 decibels under water. On land, howler monkeys are among the loudest, and their calls can be heard from about 5 km away.`],
+  [`what is the smartest animal`, `smartest animal smart clever intelligent`, `It is hard to say, because animals are clever in different ways. Chimpanzees, dolphins, elephants, crows, octopuses and pigs are all famous for being smart: they use tools, solve puzzles and remember things.`],
+  [`what is the strongest animal`, `strongest animal strong powerful beetle`, `It depends how you measure it. A tiny dung beetle can pull more than 1,000 times its own weight, the record for any animal. The African elephant is the strongest land animal overall.`],
+  [`what is the deadliest animal`, `deadliest animal dangerous deadly kills mosquito`, `The animal that causes the most human deaths is the mosquito, because it spreads illnesses like malaria. Snakes and dogs also cause many deaths. Sharks hardly ever kill anyone: fewer than ten people a year.`],
+  [`what is the closest star`, `closest nearest star sun proxima centauri`, `The closest star is the Sun, about 150 million km away. The closest star after the Sun is Proxima Centauri, about 4.2 light years away (around 40 trillion km).`],
+  [`what is the biggest city`, `biggest largest city population tokyo`, `Different lists give different answers, because it depends where you draw the edge of a city. Tokyo (Japan), Jakarta (Indonesia), Delhi (India), Dhaka (Bangladesh) and Shanghai (China) are all near the top, each with 30 to 40 million people around them.`],
+  [`what is the hardest rock`, `hardest rock hard diamond mineral`, `Diamond is the hardest natural material, but it is a mineral, not a rock. Among common rocks, granite and quartzite are very hard.`],
+  [`what is the heaviest animal`, `heaviest animal heavy biggest weigh whale`, `The blue whale is the heaviest animal ever, weighing up to about 150 tonnes. The heaviest land animal is the African elephant, at up to about 6 tonnes.`],
+  [`what is the oldest language`, `oldest language ancient written`, `No one knows for sure, because speaking is much older than writing. The oldest written languages we know, Sumerian and Egyptian, are about 5,000 years old. Tamil, Greek and Chinese are among the oldest languages still spoken today.`],
+  [`what is the longest word`, `longest word english letters`, `The longest word in big English dictionaries is pneumonoultramicroscopicsilicovolcanoconiosis, with 45 letters: it is a lung illness. And here is a joke: "smiles" is a very long word, because there is a mile between the first and the last letter!`],
+  [`what is the smallest number`, `smallest number lowest least`, `There is no smallest number, because you can always go lower: 0, −1, −2, −1,000,000 … Numbers go on for ever in both directions. The smallest counting number is 1.`],
+  [`what do caterpillars eat`, `caterpillars caterpillar eat food leaves`, `Most caterpillars eat leaves, and they eat a lot! A caterpillar's main job is to eat and grow before it turns into a butterfly or a moth. Some kinds eat only one kind of plant.`],
+  [`where does rain come from`, `rain comes come from where clouds`, `Rain comes from clouds. The Sun heats the sea, lakes and plants, and the water rises as invisible vapour, cools and forms tiny drops in clouds. When the drops get heavy enough, they fall as rain.`],
+  [`where does the sun go at night`, `sun go night where goes disappear dark`, `The Sun does not go anywhere: the Earth spins, so your side turns away from the Sun and it gets dark. The Sun is still shining on the other side of the world, where it is daytime.`],
+  [`where do babies come from`, `babies baby come born from`, `That is a great question for a parent or another trusted grown-up. They can explain it in the right way for you. 💛`],
+  [`where do rainbows come from`, `rainbows rainbow come from where`, `A rainbow appears when sunlight shines through raindrops. Each drop bends the light and splits it into its colours. You see a rainbow when the Sun is behind you and the rain is in front of you.`],
+  [`where does electricity come from`, `electricity comes come from where power station`, `Most electricity is made in power stations, where something spins a giant magnet inside coils of wire: steam from burning fuel or a nuclear reactor, running water or wind. Solar panels make it straight from sunlight. It travels along wires to your home.`],
+  [`where does milk come from`, `milk comes come from where cows dairy`, `Milk comes from female mammals. Most of the milk we drink comes from cows, but some comes from goats, sheep or buffalo. It goes to a dairy to be made safe to drink (that is called pasteurising) and is then bottled.`],
+  [`where do eggs come from`, `eggs egg come from where hens chickens`, `The eggs we eat mostly come from hens on farms. A hen lays about one egg a day. Birds, reptiles, fish and insects all lay eggs.`],
+  [`where does sugar come from`, `sugar comes come from where cane beet`, `Most sugar comes from two plants: sugar cane, a tall grass that grows in hot places, and sugar beet, a root vegetable that grows in cooler places. The sweet juice is squeezed out and dried into crystals.`],
+  [`where does paper come from`, `paper comes come from where trees wood`, `Paper comes from trees. The wood is chipped, mixed with water into a pulp, and pressed and dried into sheets. Old paper can be recycled into new paper.`],
+  [`where do dreams come from`, `dreams dream come from where sleep brain`, `Dreams happen in your brain while you sleep, mostly in a stage called REM sleep. Your brain sorts out the day's memories and feelings and mixes them into a story. Scientists are still working out exactly why we dream.`],
+  [`where is antarctica`, `antarctica where located south pole`, `Antarctica is the continent at the very bottom of the world, around the South Pole. It is covered by thick ice, and nobody lives there all year, only scientists who visit.`],
+  [`who invented the internet`, `invented internet who created`, `No single person invented the internet. It grew from a network called ARPANET in the 1960s and 70s. Vint Cerf and Bob Kahn designed the rules (called TCP/IP) that computers use to talk to each other, and Tim Berners-Lee invented the World Wide Web in 1989.`],
+  [`who invented the radio`, `invented radio who wireless marconi`, `Guglielmo Marconi is usually given the credit for the first practical radio (wireless telegraph) in the 1890s, but many people, such as Heinrich Hertz and Nikola Tesla, helped with the ideas.`],
+  [`who invented tv`, `invented television tv who baird farnsworth`, `Many people helped. John Logie Baird of Scotland showed a working mechanical television in 1926, and Philo Farnsworth of the USA built the first fully electronic television in 1927.`],
+  [`who invented the bicycle`, `invented bicycle bike who drais pedals`, `Karl von Drais of Germany built a "running machine" in 1817: a wooden two-wheeler that you pushed along with your feet. Pedals came in the 1860s and the modern chain-driven bicycle in the 1880s.`],
+  [`who invented soccer`, `invented soccer football who started origin`, `Kicking-ball games are thousands of years old, from China, Greece and other places. The modern rules of soccer (football) were written in England in 1863, when the Football Association was formed.`],
+  [`who invented basketball`, `invented basketball who naismith`, `James Naismith, a teacher in Massachusetts, USA, invented basketball in 1891. He first used peach baskets and a soccer ball.`],
+  [`who discovered electricity`, `discovered electricity who invented`, `Nobody discovered it, because electricity is a force of nature (lightning is electricity). Ancient Greeks noticed static electricity, Benjamin Franklin studied lightning in the 1750s, Alessandro Volta made the first battery in 1800, and Michael Faraday and Thomas Edison helped people to use it.`],
+  [`who discovered the planet neptune`, `discovered neptune planet who found`, `Neptune was first seen through a telescope in 1846 by Johann Galle in Berlin. Urbain Le Verrier and John Couch Adams had worked out with maths where it should be, so it was the first planet found by calculation.`],
+  [`who was the first man on the moon`, `first man person moon walked armstrong`, `Neil Armstrong was the first person to walk on the Moon, on 20 July 1969. As he stepped out he said: "That's one small step for man, one giant leap for mankind."`],
+  [`who is the richest person`, `richest person man wealthy billionaire money`, `That changes all the time, and I cannot see live news, so I would only be guessing. A grown-up can help you look up a current list.`],
+  [`who is the fastest man`, `fastest man runner sprinter bolt`, `The fastest man ever timed over 100 metres is Usain Bolt of Jamaica: 9.58 seconds in 2009.`],
+  [`who is the tallest man`, `tallest man person ever height`, `The tallest person ever measured was Robert Wadlow of the USA (1918 to 1940), who was 2.72 metres (8 feet 11 inches) tall.`],
+  [`who is the oldest person`, `oldest person ever age lived`, `The oldest person ever with a proven age was Jeanne Calment of France, who lived to 122 years and 164 days (1875 to 1997).`],
+  [`who lived in the stone age`, `stone age lived people humans cavemen`, `People lived in the Stone Age from about 3 million years ago until about 5,000 years ago. They made tools from stone, hunted animals, gathered plants and lived in caves or simple huts.`],
+  [`when was the first airplane`, `first airplane aeroplane flight plane flew wright`, `The Wright brothers made the first powered airplane flight on 17 December 1903 at Kitty Hawk, North Carolina. It lasted 12 seconds and went about 37 metres.`],
+  [`when is new year`, `new year day eve january fireworks`, `New Year's Day is 1 January. People often celebrate on New Year's Eve (31 December) with fireworks and a countdown to midnight. Some cultures, like Lunar New Year, celebrate on other dates.`],
+  [`when is valentines day`, `valentines valentine day february hearts`, `Valentine's Day is on 14 February, when people give cards and treats to show they care about someone.`],
+  [`when was i born`, `when was born birthday birth`, `I do not know when you were born. Tell me "my birthday is 5 May" and I can count down the days to it!`],
+  [`what is a waterfall`, `waterfall waterfalls falls`, `A waterfall is where a river flows over a steep drop and falls down to the pool below. The tallest in the world is Angel Falls in Venezuela.`],
+  [`what is the stomach`, `stomach stomachs organ tummy`, `Your stomach is a stretchy, bag-shaped organ below your lungs. It mixes the food you swallow with strong juices and squeezes it into a thick soup, ready for your intestines.`],
+  [`what is a circle`, `circle circles round radius diameter circumference`, `A circle is a perfectly round shape where every point on the edge is the same distance from the centre. That distance is the radius, the distance straight across is the diameter (twice the radius), and the distance round the edge is the circumference.`],
+  [`what is area`, `area flat space inside square units`, `Area is the amount of flat space inside a shape, measured in square units like cm². For a rectangle, area = length × width, so a 3 by 4 rectangle has an area of 12 square units.`],
+  [`what is a square`, `square squares shape sides right angles`, `A square is a shape with 4 equal sides and 4 right angles (90°). A square number is a number multiplied by itself: 5 squared is 5 × 5 = 25.`],
+  [`what is a rectangle`, `rectangle rectangles shape sides`, `A rectangle is a shape with 4 sides and 4 right angles, where opposite sides are equal. A square is a special rectangle with all sides equal.`],
+  [`what colors make green`, `colors colours make green mix mixing blue yellow`, `In paint, blue and yellow make green. (With light it is different: green is one of the three primary colours of light.)`],
+  [`are whales mammals`, `whales whale mammals mammal fish`, `Yes! Whales are mammals, not fish. They breathe air through blowholes, are warm-blooded and feed their calves with milk.`],
+  [`how long do elephants live`, `elephants elephant live long lifespan years old`, `Elephants live for about 60 to 70 years, which is nearly as long as people.`],
+  [`where does water come from`, `water comes come from where tap river`, `On Earth the same water goes round and round for ever (the water cycle): sea, clouds, rain, rivers and back to the sea. The water from your tap usually comes from a river, a lake or from underground, and it is cleaned at a water plant before it flows through pipes to your home.`],
+  [`why do we sweat`, `sweat sweating sweaty perspire hot`, `Sweating is your body's air conditioning. When you get hot, your skin makes tiny drops of sweat, and as the sweat dries it takes heat away and cools you down.`],
+  [`why is ice cold`, `ice cold freezing freeze frozen`, `Ice is frozen water at 0 °C or colder. The water has lost heat until its tiny particles lock into a fixed pattern. When you touch ice, heat flows from your warm hand into the ice, and that is why your hand feels cold.`],
+  [`why does the earth spin`, `earth spin spins rotate rotates turn turns`, `The Earth spins because of the way it formed. About 4.6 billion years ago a spinning cloud of gas and dust collapsed to make the Sun and the planets, and they all kept the spin. Nothing in space slows the Earth down much, so it keeps turning.`],
+  [`why do we need food`, `food eat eating need energy nutrients`, `Food gives your body the energy to move and think, and the building materials (like protein and calcium) to grow and repair itself. The vitamins and minerals in food keep everything working well.`],
+  [`why do stars twinkle`, `stars star twinkle twinkling flicker`, `Stars twinkle because their light has to travel through the Earth's moving air, which bends it a little, so the star seems to flicker. Planets twinkle much less, because they look like tiny discs and not just points of light.`],
+  [`how are rainbows made`, `rainbows rainbow made make formed form`, `A rainbow appears when sunlight shines through raindrops. Each drop bends the light and splits it into its colours: red, orange, yellow, green, blue, indigo and violet. You see one when the Sun is behind you and the rain is in front of you.`],
+  [`why is the sun hot`, `sun hot heat burning fusion`, `The Sun is hot because it is a giant ball of gas where hydrogen atoms are squashed together so hard that they join up (nuclear fusion), and that releases huge amounts of heat and light.`],
+  [`how many days are in a year`, `days year many in`, `There are 365 days in a year, and 366 in a leap year (every 4 years).`],
+  [`how many weeks are in a year`, `weeks year many in`, `There are 52 weeks in a year, plus one or two extra days.`],
+  [`how many days are in a month`, `days month many in`, `Months have 28 to 31 days: January, March, May, July, August, October and December have 31; April, June, September and November have 30; and February has 28 (29 in a leap year).`],
+  [`how much water is in the human body`, `water human body percent much`, `About 60% of an adult's body is water, and a bit more in children. Your brain is about 75% water and your blood is mostly water too.`],
+  [`what is the largest bird`, `largest biggest bird ostrich tallest heaviest`, `The ostrich is the biggest bird: up to 2.7 metres tall and 150 kg. It cannot fly but can run about 70 km/h. The bird with the widest wings is the wandering albatross, with wings up to about 3.5 metres across.`],
+  [`what is the smallest bird`, `smallest tiniest bird hummingbird bee`, `The bee hummingbird of Cuba is the smallest bird: only about 6 cm long and about 2 grams, lighter than a coin.`],
+  [`what is the largest fish`, `largest biggest fish whale shark`, `The whale shark is the biggest fish: up to about 12 metres long (as long as a bus). It eats tiny plankton, so it is harmless to people.`],
+  [`what is the biggest cat`, `biggest largest cat tiger lion big`, `The tiger is the biggest of all the cats: a big male can weigh about 220 kg, and the largest tigers (Siberian tigers) can be even heavier. Lions come second.`],
+  [`what is the biggest flower`, `biggest largest flower rafflesia corpse`, `The biggest single flower is the Rafflesia, which grows in the rainforests of Southeast Asia and can be about 1 metre wide. It smells like rotting meat to attract flies!`],
+  [`what is the national animal of australia`, `national animal australia kangaroo emu`, `The kangaroo is the best-known animal of Australia, and together with the emu it appears on the country's coat of arms.`],
+  [`what is the national bird of the usa`, `national bird usa america united states eagle`, `The bald eagle is the national bird of the United States and appears on the country's Great Seal.`],
+  [`how many stars are there`, `stars many number count universe galaxy`, `Nobody can count them all. Our galaxy, the Milky Way, has 100 to 400 billion stars, and there are billions of galaxies, so scientists think there are far more stars than grains of sand on all the beaches of Earth.`],
+  [`how much does an elephant weigh`, `elephant elephants weigh weight heavy`, `An African elephant weighs about 4,000 to 6,000 kg (4 to 6 tonnes), as much as 4 or 5 cars. An Asian elephant is a bit lighter.`],
+  [`how much does a giraffe weigh`, `giraffe giraffes weigh weight heavy`, `A male giraffe weighs about 1,200 kg and a female about 800 kg, which is about as much as a small car.`],
+  [`how much does a polar bear weigh`, `polar bear bears weigh weight heavy`, `A male polar bear weighs about 400 to 600 kg, as much as 6 or 7 men. It is the biggest land hunter.`],
+  [`who built the pyramids`, `built pyramids pyramid who egypt made`, `The pyramids were built by thousands of skilled ancient Egyptian workers about 4,500 years ago, for their kings (the pharaohs). They were paid workers with homes, food and doctors, not slaves, as people once thought.`],
+  [`who built the great wall of china`, `built great wall china who made`, `Many different Chinese rulers built and rebuilt the Great Wall over about 2,000 years, using soldiers and workers. Most of the wall you can visit today was built about 500 years ago, in the time of the Ming dynasty.`],
+  [`who built the eiffel tower`, `built eiffel tower who made engineer`, `The Eiffel Tower was built by the company of the engineer Gustave Eiffel. It took about two years (1887 to 1889) and 300 workers.`],
+  [`who built the colosseum`, `built colosseum coliseum who rome made`, `The Colosseum in Rome was built by thousands of workers and slaves, ordered by the Roman emperors Vespasian and Titus, between about 70 and 80 AD. It could hold around 50,000 people.`],
+  [`who discovered america`, `discovered america who found columbus`, `People have lived in the Americas for at least 15,000 years, so the first "discoverers" were the Native peoples. Vikings under Leif Erikson reached North America around the year 1000, and Christopher Columbus arrived in the Caribbean in 1492.`],
+  [`when was the wheel invented`, `wheel invented when first wheels`, `The oldest wheels we know of are about 5,500 years old, from Mesopotamia (today's Iraq), where people first used them for making pots and then for carts.`],
+  [`where is the amazon river`, `amazon river where located south america`, `The Amazon River is in South America. It starts high in the Andes mountains in Peru, flows mostly through Brazil and ends in the Atlantic Ocean. It carries more water than any other river.`],
+  [`where is mount everest`, `everest mount mountain where located himalayas`, `Mount Everest is in the Himalayas, on the border between Nepal and China (Tibet), in Asia.`],
+  [`where is the sahara desert`, `sahara desert where located africa`, `The Sahara is in northern Africa. It is the biggest hot desert in the world and stretches across about a dozen countries, from Egypt in the east to Morocco in the west.`],
+  [`where is the great wall of china`, `great wall china where located`, `The Great Wall is in northern China, winding over mountains and hills for thousands of kilometres.`],
+  [`how many people are in the world`, `people world population many humans live earth billion`, `About 8 billion people live on Earth. The number passed 8 billion in 2022.`],
+  [`how many bones does a shark have`, `shark sharks bones bone skeleton cartilage many`, `A shark has no bones at all! Its skeleton is made of cartilage, the bendy stuff your ears and nose are made of. That makes it lighter and helps it swim fast.`],
+  [`why do giraffes have long necks`, `giraffe giraffes long necks neck why`, `Giraffes have long necks so they can reach leaves high up in the trees that other animals cannot reach. The long neck also helps them see danger from far away. A giraffe has the same number of neck bones as you: seven, just much longer.`],
+  [`why do cats have whiskers`, `cats cat whiskers whisker why`, `A cat's whiskers are super-sensitive feelers. They help the cat sense things nearby in the dark, find out whether it can fit through a gap and feel the air moving.`],
+  [`why do dogs wag their tails`, `dogs dog wag tail tails wagging why`, `Dogs wag their tails to talk. A wag usually means the dog is excited or happy, but it can also mean it is nervous, so watch the rest of the dog too.`],
+  [`why do birds sing`, `birds bird sing song singing why`, `Birds sing to claim their territory and to attract a mate. Many also use short calls to warn each other of danger. Most of the singing you hear in spring is male birds.`],
+  [`why do owls hoot`, `owls owl hoot hooting why`, `Owls hoot to talk to each other at night: to claim a territory, to find a partner and to keep in touch with their family.`],
+  [`why do flamingos stand on one leg`, `flamingos flamingo one leg stand standing why`, `Scientists think flamingos stand on one leg to save body heat and energy: tucking one leg up keeps it warm, and they can rest the other. They can even sleep like that.`],
+  [`why do bees buzz`, `bees bee buzz buzzing why`, `The buzz is the sound of a bee's wings beating about 200 times every second. Bees also buzz their flight muscles to shake pollen out of flowers.`],
+  [`why do snakes hiss`, `snakes snake hiss hissing why`, `Snakes hiss to warn animals to stay away. The hiss is just air pushed out through a special opening in their mouth, and it says "back off!".`],
+  [`why do ducks float`, `ducks duck float floating water feathers why`, `Ducks float because their bodies are full of air and light, and their feathers are covered in oil that keeps water out. Ducks and other water birds use a gland near their tail to spread that waterproof oil.`],
+  [`what is the life cycle of a butterfly`, `life cycle butterfly butterflies stages egg caterpillar chrysalis`, `A butterfly has four stages: egg, caterpillar (larva), chrysalis (pupa) and adult butterfly. The caterpillar eats and grows, then makes a chrysalis, and inside it changes into a butterfly.`],
+  [`what is the life cycle of a frog`, `life cycle frog frogs stages egg tadpole`, `A frog starts as an egg laid in water (frogspawn). It hatches into a tadpole with a tail and gills, grows back legs and then front legs, loses its tail and finally climbs out as a young frog that breathes air.`],
+  [`is a spider an insect`, `spider spiders insect insects arachnid`, `No. A spider is an arachnid, not an insect. Spiders have 8 legs and 2 body parts, and no wings or antennae. Insects have 6 legs, 3 body parts and usually 2 antennae.`],
+  [`how do bats see`, `bats bat see seeing eyes echolocation dark`, `Bats can see, but at night they mostly use echolocation: they make very high squeaks and listen to the echoes that bounce back, which tells them where things are, even tiny insects, in the dark.`],
+  [`how many states are in the usa`, `states usa america united many fifty 50`, `There are 50 states in the United States. The capital, Washington, D.C., is not a state: it is a special district.`],
+  [`how long can a camel go without water`, `camel camels water long without drink desert days`, `A camel can go for about two weeks without drinking, and when it finds water it can gulp down about 100 litres in just 10 minutes. Its hump stores fat, not water.`]
+];
+/* =====================================================================================================
+   v18.7 — the BRAIN of the Builder Bot (server). Still NOT an online AI: it is a big rule-based helper that lives in this file and in xw_k2_know.js / xw_k2_fun.js.
+   xbRoute(room, client, player, text, parsed, now) looks at what a person typed and decides whether it is a question, a tool (maths, dice, time …), small talk, a game or a gallery.
+   It returns a reply { ok, text, lines?, sug?, run? }, or null (= "this is a building request, let the builder handle it").  run = "now build this" (used by "surprise me" and "yes, do it").
+   The only thing that can go online is the optional "look it up on Wikipedia" step at the very end (xbWiki). The host can switch it off with FUN_WEB=0.
+   ===================================================================================================== */
+const xbHttps = require('https');
+const XB_STOP = new Set('a an the is are was were am be been being do does did of in on at to for from by with about as it its this that these those there here and or but if so than then can could would should will shall may might must i me my mine we us our you your he she they them his her their what whats which who whom whose when where why how please tell explain show give know want need like just really very tell me yes no ok okay hey hi hello thanks thank also too much many some any more most much kind sort type one ones'.split(' '));
+const XB_IRR = { made: 'make', wrote: 'write', written: 'write', ran: 'run', went: 'go', gone: 'go', saw: 'see', seen: 'see', ate: 'eat', eaten: 'eat', flew: 'fly', flown: 'fly', drew: 'draw', drawn: 'draw', built: 'build', found: 'find', thought: 'think', taught: 'teach', won: 'win', began: 'begin', begun: 'begin', born: 'birth', children: 'child', people: 'person', men: 'man', women: 'woman', mice: 'mouse', geese: 'goose', teeth: 'tooth', feet: 'foot', wolves: 'wolf', knives: 'knife', leaves: 'leaf',
+  biggest: 'large', bigger: 'large', big: 'large', largest: 'large', larger: 'large', greatest: 'large', huge: 'large', fastest: 'fast', quickest: 'fast', faster: 'fast', quick: 'fast', tallest: 'tall', taller: 'tall', highest: 'tall', higher: 'tall', smallest: 'small', tiniest: 'small', littlest: 'small', smaller: 'small', tiny: 'small', little: 'small', oldest: 'old', older: 'old', longest: 'long', longer: 'long', heaviest: 'heavy', hottest: 'hot', hotter: 'hot', coldest: 'cold', colder: 'cold', deepest: 'deep', strongest: 'strong', invented: 'invent', inventor: 'invent', invention: 'invent', discovered: 'discover', discoverer: 'discover', painter: 'paint', painted: 'paint', painting: 'paint', author: 'write', writer: 'write', composer: 'compose', composed: 'compose', president: 'president', presidents: 'president', countries: 'country', cities: 'city', moons: 'moon', planets: 'planet', stars: 'star', centuries: 'century', bodies: 'body', babies: 'baby', flies: 'fly', dies: 'die', lives: 'live', lived: 'live', living: 'live', ocean: 'ocean', oceans: 'ocean', seas: 'sea', whales: 'whale', cats: 'cat', dogs: 'dog' };
+/* a word in a simple form, so that "invented" "inventor" and "invent" meet */
+function xbStem(w) {
+  if (XB_IRR[w]) w = XB_IRR[w];
+  if (w.length > 4 && /ies$/.test(w)) w = w.slice(0, -3) + 'y';
+  else if (w.length > 5 && /(sses|shes|ches|xes)$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 3 && /s$/.test(w) && !/(ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  if (w.length > 5 && /ing$/.test(w)) w = w.slice(0, -3); else if (w.length > 4 && /ed$/.test(w)) w = w.slice(0, -2); else if (w.length > 6 && /(er|or)$/.test(w)) w = w.slice(0, -2);
+  if (w.length > 3 && /e$/.test(w)) w = w.slice(0, -1);
+  return XB_IRR[w] || w;
+}
+function xbNorm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`]/g, "'").replace(/[×✕]/g, '*').replace(/[÷]/g, '/').replace(/[^a-z0-9'%+\-*/^.,?!:=()<>\s]/g, ' ').replace(/\s+/g, ' ').trim(); }
+function xbWords(s) { return String(s).replace(/'s\b/g, '').replace(/n't\b/g, ' not').replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter(Boolean); }
+function xbSet(text) { const o = new Set(); for (const w of xbWords(xbNorm(text))) { if (XB_STOP.has(w)) continue; o.add(xbStem(w)); } return o; }
+const xbPick = a => a[Math.floor(Math.random() * a.length)];
+const xbRand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const xbCap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const xbTitle = s => String(s).replace(/\b[a-z]/g, m => m.toUpperCase());
+function xbFmt(n) {
+  if (!isFinite(n)) return 'a number that is too big';
+  if (Number.isInteger(n)) return Math.abs(n) >= 1e21 ? n.toExponential(6) : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const a = Math.abs(n); if (a >= 1e15 || a < 1e-9) return n.toExponential(6);
+  let t = String(+n.toPrecision(12)); if (/e/.test(t)) t = n.toFixed(10).replace(/0+$/, ''); const q = t.split('.'); q[0] = q[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return q.join('.');
+}
+/* what an answer looks like: ok:1 and some text; sug = buttons for the next question */
+const xbOk = (text, sug, lines) => ({ ok: 1, text, sug: sug && sug.length ? sug : undefined, lines: lines && lines.length ? lines : undefined });
+
+/* ---------------------------------------------------------------- the safe calculator (no eval: a small parser) */
+function xbCalc(src, vars) {
+  const s = String(src).toLowerCase().replace(/\s+/g, ''); if (!s || s.length > 90) return null;
+  const T = []; let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (/[0-9.]/.test(ch)) { const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/.exec(s.slice(i)); if (!m) return null; T.push({ n: +m[0] }); i += m[0].length; }
+    else if ('+-*/^()!%'.includes(ch)) { T.push({ o: ch }); i++; }
+    else { const m = /^(sqrt|cbrt|pi|x|e)/.exec(s.slice(i)); if (!m) return null; T.push({ w: m[1] }); i += m[1].length; }
+    if (T.length > 70) return null;
+  }
+  let k = 0, depth = 0;
+  const peek = () => T[k], isO = (t, o) => t && t.o === o;
+  function expr() { let v = term(); for (;;) { const t = peek(); if (isO(t, '+')) { k++; v += term(); } else if (isO(t, '-')) { k++; v -= term(); } else return v; } }
+  function term() {
+    let v = unary();
+    for (;;) {
+      const t = peek();
+      if (isO(t, '*')) { k++; v *= unary(); } else if (isO(t, '/')) { k++; const d = unary(); if (d === 0) throw new Error('div0'); v /= d; } else if (isO(t, '%')) { k++; const d = unary(); if (d === 0) throw new Error('div0'); v %= d; }
+      else if (t && (t.w === 'x' || t.w === 'pi' || t.w === 'e' || t.w === 'sqrt' || t.w === 'cbrt' || isO(t, '('))) { v *= unary(); }   // 2x, 3(4+5), 2pi
+      else return v;
+    }
+  }
+  function unary() { const t = peek(); if (isO(t, '-')) { k++; return -unary(); } if (isO(t, '+')) { k++; return unary(); } return power(); }
+  function power() { const b = post(); if (isO(peek(), '^')) { k++; const e = unary(); if (Math.abs(e) > 1000) throw new Error('big'); return Math.pow(b, e); } return b; }
+  function post() { let v = atom(); while (isO(peek(), '!')) { k++; if (!Number.isInteger(v) || v < 0 || v > 170) throw new Error('fact'); let f = 1; for (let j = 2; j <= v; j++) f *= j; v = f; } return v; }
+  function atom() {
+    if (++depth > 30) throw new Error('deep'); const t = T[k++]; if (!t) throw new Error('end'); let v;
+    if (t.n != null) v = t.n;
+    else if (t.w === 'pi') v = Math.PI; else if (t.w === 'e') v = Math.E;
+    else if (t.w === 'x') { if (!vars || vars.x == null) throw new Error('var'); v = vars.x; }
+    else if (t.w === 'sqrt' || t.w === 'cbrt') { let a; if (isO(peek(), '(')) { k++; a = expr(); if (!isO(peek(), ')')) throw new Error('paren'); k++; } else a = post(); if (t.w === 'sqrt' && a < 0) throw new Error('neg'); v = t.w === 'sqrt' ? Math.sqrt(a) : Math.cbrt(a); }
+    else if (isO(t, '(')) { v = expr(); if (!isO(peek(), ')')) throw new Error('paren'); k++; }
+    else throw new Error('tok');
+    depth--; return v;
+  }
+  try { const v = expr(); if (k !== T.length) return null; return isFinite(v) ? v : null; } catch (e) { return null; }
+}
+
+/* ---------------------------------------------------------------- numbers */
+const xbGcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; };
+function xbIsPrime(n) { if (n < 2 || !Number.isInteger(n)) return false; if (n < 4) return true; if (n % 2 === 0 || n % 3 === 0) return false; for (let i = 5; i * i <= n; i += 6) if (n % i === 0 || n % (i + 2) === 0) return false; return true; }
+function xbPrimeFactors(n) { const o = []; for (let d = 2; d * d <= n && o.length < 60; d++) while (n % d === 0) { o.push(d); n /= d; } if (n > 1) o.push(n); return o; }
+function xbFactors(n) { const a = [], b = []; for (let i = 1; i * i <= n; i++) if (n % i === 0) { a.push(i); if (i * i !== n) b.push(n / i); } return a.concat(b.reverse()); }
+const XB_ROM = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+function xbRoman(n) { let o = ''; for (const [v, r] of XB_ROM) while (n >= v) { o += r; n -= v; } return o; }
+function xbFromRoman(t) { t = t.toUpperCase(); if (!/^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(t) || !t) return null; const V = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 }; let n = 0; for (let i = 0; i < t.length; i++) { const a = V[t[i]], b = V[t[i + 1]] || 0; n += a < b ? -a : a; } return n; }
+const XB_NUMRE = '-?\\d+(?:\\.\\d+)?';
+function xbNums(str) { return (String(str).match(/-?\d+(?:\.\d+)?/g) || []).map(Number).filter(isFinite); }
+function xbSolve(eq) {   // x + 5 = 12 · 2x + 3 = 11 · x/4 = 5
+  const q = eq.replace(/\s+/g, '').replace(/[^0-9x+\-*\/^().=]/g, ''); const parts = q.split('='); if (parts.length !== 2 || !/x/.test(q) || !parts[0] || !parts[1]) return null;
+  const f = x => { const a = xbCalc(parts[0], { x }), b = xbCalc(parts[1], { x }); return a == null || b == null ? null : a - b; };
+  const f0 = f(0), f1 = f(1), f2 = f(2); if (f0 == null || f1 == null || f2 == null) return null; const a = f1 - f0; if (Math.abs(a) < 1e-12 || Math.abs((f2 - f0) - 2 * a) > 1e-9 * Math.max(1, Math.abs(f2))) return null;
+  return -f0 / a;
+}
+function xbMath(ctx) {
+  const s = ctx.s; let m;
+  if ((m = /(?:^|\b)(?:is|are) (\d{1,12})\s*(?:a )?prime(?: number)?\??$/.exec(s)) || (m = /^prime(?: number)?(?: check)? (\d{1,12})$/.exec(s)) || (m = /\bis (\d{1,12}) (?:a )?prime\b/.exec(s))) { const n = +m[1]; if (n > 1e12) return xbOk('That number is too big for me to check. Try one under a trillion!'); if (xbIsPrime(n)) return xbOk(`🔢 Yes! ${xbFmt(n)} is a prime number: only 1 and ${xbFmt(n)} divide it evenly.`); const f = xbPrimeFactors(n); return xbOk(n < 2 ? `🔢 No, ${n} is not a prime number (primes start at 2).` : `🔢 No, ${xbFmt(n)} is not prime: ${xbFmt(n)} = ${f.map(xbFmt).join(' × ')}.`); }
+  if ((m = /\b(?:prime factors|prime factorization|prime factorisation|factorise|factorize)(?: of)? (\d{1,12})\b/.exec(s))) { const n = +m[1]; if (n < 2) return xbOk('Prime factors start at 2. Try a bigger number!'); const f = xbPrimeFactors(n); return xbOk(`🔢 ${xbFmt(n)} = ${f.map(xbFmt).join(' × ')}${f.length === 1 ? ' (it is a prime number)' : ''}.`); }
+  if ((m = /\bfactors? of (\d{1,9})\b/.exec(s))) { const n = +m[1]; if (n < 1) return xbOk('Try a number bigger than 0.'); const f = xbFactors(n); return xbOk(`🔢 The factors of ${xbFmt(n)} are: ${f.slice(0, 40).map(xbFmt).join(', ')}${f.length > 40 ? ', …' : ''} (${f.length} in all).`); }
+  if ((m = /\b(?:is|are) (\d{1,15}) (even|odd)\b/.exec(s))) { const n = +m[1], ev = n % 2 === 0; return xbOk(`🔢 ${xbFmt(n)} is ${ev ? 'even' : 'odd'}${m[2] === (ev ? 'even' : 'odd') ? '. Yes!' : '.'}`); }
+  if ((m = /\b(?:gcd|hcf|greatest common (?:divisor|factor)|highest common factor)(?: of)? (\d{1,12})(?: and|,)? (\d{1,12})\b/.exec(s))) return xbOk(`🔢 The greatest common divisor of ${m[1]} and ${m[2]} is ${xbFmt(xbGcd(+m[1], +m[2]))}.`);
+  if ((m = /\b(?:lcm|least common multiple|lowest common multiple)(?: of)? (\d{1,9})(?: and|,)? (\d{1,9})\b/.exec(s))) { const a = +m[1], b = +m[2]; return xbOk(`🔢 The least common multiple of ${a} and ${b} is ${xbFmt(a / xbGcd(a, b) * b)}.`); }
+  if ((m = /\b(?:(\d{1,3}) factorial|factorial(?: of)? (\d{1,3}))\b/.exec(s))) { const n = +(m[1] || m[2]); const v = xbCalc(n + '!'); return xbOk(v == null ? '🔢 That factorial is too big for me (the biggest I can do is 170!).' : `🔢 ${n}! = ${n > 20 ? v.toExponential(6) + ' (a huge number)' : xbFmt(v)}.`); }
+  if ((m = /\bfibonacci(?: number)?(?: (?:number )?(?:of |number )?(\d{1,2}))?\b/.exec(s)) && /\bfibonacci\b/.test(s)) {
+    const n = m[1] ? +m[1] : 0; if (!n) return xbOk(`🌀 The Fibonacci numbers start 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89 … each number is the two before it added together.`, ['fibonacci 20']);
+    if (n > 78) return xbOk('Try a number up to 78!'); let a = 0, b = 1; for (let i = 0; i < n; i++) [a, b] = [b, a + b]; return xbOk(`🌀 Fibonacci number ${n} is ${xbFmt(a)}. (Starting 0, 1, 1, 2, 3, 5, 8, …)`);
+  }
+  if ((m = /\bnext prime(?: number)?(?: after| than| bigger than)? (\d{1,12})\b/.exec(s))) { let n = +m[1] + 1; while (!xbIsPrime(n) && n < 1e13) n++; return xbOk(`🔢 The next prime after ${m[1]} is ${xbFmt(n)}.`); }
+  if ((m = /\bfirst (\d{1,2}) primes?\b/.exec(s))) { const k = Math.min(40, +m[1]); const o = []; for (let n = 2; o.length < k; n++) if (xbIsPrime(n)) o.push(n); return xbOk(`🔢 The first ${k} primes: ${o.join(', ')}.`); }
+  if ((m = /\bsum (?:of )?(?:all )?(?:the )?(?:numbers |integers )?(?:from )?(\d+) (?:to|through|and) (\d+)\b/.exec(s)) || (m = /\badd(?: up)? (?:the )?(?:numbers )?(?:from )?(\d+) to (\d+)\b/.exec(s))) { const a = +m[1], b = +m[2]; if (b >= a && b - a < 1e9) return xbOk(`➕ The numbers from ${a} to ${b} add up to ${xbFmt((a + b) * (b - a + 1) / 2)}. (Trick: pair the first with the last.)`); }
+  if ((m = /\b(\d+(?:\.\d+)?)\s*(?:%|percent|per cent) of (\d+(?:\.\d+)?)/.exec(s))) { const a = +m[1], b = +m[2]; return xbOk(`📐 ${xbFmt(a)}% of ${xbFmt(b)} = ${xbFmt(a * b / 100)}`); }
+  if ((m = /\bwhat (?:percent|percentage|%) (?:is|of) (\d+(?:\.\d+)?) (?:of|out of|in) (\d+(?:\.\d+)?)/.exec(s)) || (m = /\b(\d+(?:\.\d+)?) is what (?:percent|percentage|%) of (\d+(?:\.\d+)?)/.exec(s)) || (m = /\b(\d+(?:\.\d+)?) out of (\d+(?:\.\d+)?)(?: as a| in)? (?:percent|percentage|%)/.exec(s))) { const a = +m[1], b = +m[2]; if (b) return xbOk(`📐 ${xbFmt(a)} is ${xbFmt(a / b * 100)}% of ${xbFmt(b)}.`); }
+  if ((m = /\b(\d+(?:\.\d+)?)\s*(?:%|percent) (?:off|discount)(?: of| on)? (\d+(?:\.\d+)?)/.exec(s))) { const a = +m[1], b = +m[2]; return xbOk(`🏷️ ${xbFmt(a)}% off ${xbFmt(b)}: you save ${xbFmt(b * a / 100)} and pay ${xbFmt(b * (1 - a / 100))}.`); }
+  if ((m = /\b(increase|raise|add|decrease|reduce|lower|cut|take off)\s+(\d+(?:\.\d+)?)\s+(?:by )?(\d+(?:\.\d+)?)\s*(?:%|percent)/.exec(s))) { const a = +m[2], b = +m[3], up = /^(increase|raise|add)$/.test(m[1]); return xbOk(`📐 ${xbFmt(a)} ${up ? 'increased' : 'decreased'} by ${xbFmt(b)}% is ${xbFmt(a * (1 + (up ? 1 : -1) * b / 100))}.`); }
+  if ((m = /\b(average|mean|median|mode|sum|total|biggest|largest|smallest|lowest|highest|maximum|minimum|range)\b(?: number)?(?: of| for| between)?\s+((?:-?\d+(?:\.\d+)?[\s,&]*(?:and )?){2,30})$/.exec(s.replace(/\?$/, '')))) {
+    const n = xbNums(m[2]); if (n.length >= 2) { const w = m[1], sorted = n.slice().sort((a, b) => a - b); let v, name = w;
+      if (/average|mean/.test(w)) v = n.reduce((a, b) => a + b, 0) / n.length; else if (w === 'median') v = n.length % 2 ? sorted[(n.length - 1) / 2] : (sorted[n.length / 2 - 1] + sorted[n.length / 2]) / 2;
+      else if (w === 'mode') { const cnt = new Map(); for (const x of n) cnt.set(x, (cnt.get(x) || 0) + 1); const best = Math.max(...cnt.values()); v = best === 1 ? null : [...cnt].filter(e => e[1] === best).map(e => e[0]).join(' and '); if (v == null) return xbOk(`📊 There is no mode: no number shows up more than once in ${n.map(xbFmt).join(', ')}.`); }
+      else if (/sum|total/.test(w)) v = n.reduce((a, b) => a + b, 0); else if (/biggest|largest|highest|maximum/.test(w)) v = sorted[sorted.length - 1]; else if (/smallest|lowest|minimum/.test(w)) v = sorted[0]; else v = sorted[sorted.length - 1] - sorted[0];
+      return xbOk(`📊 The ${name} of ${n.map(xbFmt).join(', ')} is ${typeof v === 'number' ? xbFmt(v) : v}.`); }
+  }
+  if ((m = /\bround (-?\d+(?:\.\d+)?) to (?:the nearest )?(ten|hundred|thousand|whole number|one|(\d) (?:decimal places?|decimals?|dp))/.exec(s))) { const x = +m[1]; let v; if (m[3]) v = +x.toFixed(Math.min(10, +m[3])); else if (m[2] === 'ten') v = Math.round(x / 10) * 10; else if (m[2] === 'hundred') v = Math.round(x / 100) * 100; else if (m[2] === 'thousand') v = Math.round(x / 1000) * 1000; else v = Math.round(x); return xbOk(`📐 ${xbFmt(x)} rounded to ${m[2]} is ${xbFmt(v)}.`); }
+  if ((m = /\b(\d{1,15}) (?:in|to|into|as) (binary|hex|hexadecimal|octal)\b/.exec(s)) || (m = /\b(binary|hex|hexadecimal|octal)(?: (?:of|for|code))? (\d{1,15})\b/.exec(s)) && (m = [m[0], m[2], m[1]])) { const n = +m[1], base = /bin/.test(m[2]) ? 2 : /oct/.test(m[2]) ? 8 : 16; return xbOk(`💻 ${n} in ${/bin/.test(m[2]) ? 'binary' : base === 8 ? 'octal' : 'hexadecimal'} is ${n.toString(base).toUpperCase()}.`); }
+  if ((m = /\b(?:binary )?([01]{2,30}) (?:in|to|from) (?:binary|decimal|base 10|normal numbers|a number)\b/.exec(s)) || (m = /\bconvert ([01]{2,30}) from binary\b/.exec(s))) return xbOk(`💻 The binary number ${m[1]} is ${parseInt(m[1], 2)} in decimal.`);
+  if ((m = /\b(?:roman numerals?|roman numeral) (?:for|of) (\d{1,4})\b/.exec(s)) || (m = /\b(\d{1,4}) (?:in|as|to) roman(?: numerals?)?\b/.exec(s)) || (m = /\broman (?:numerals? )?(\d{1,4})\b/.exec(s))) { const n = +m[1]; if (n < 1 || n > 3999) return xbOk('Roman numerals work for 1 to 3999 here.'); return xbOk(`🏛️ ${n} in Roman numerals is ${xbRoman(n)}.`); }
+  if ((m = /\b(?:what is|whats|what's|convert|read)\s+([ivxlcdm]{1,15})\s+(?:in|as|to)\s+(?:normal |regular |arabic )?(?:numbers?|decimal|digits)\b/.exec(s)) || (m = /\b([ivxlcdm]{2,15}) in roman\b/.exec(s)) && (m = [m[0], m[1]])) { const n = xbFromRoman(m[1]); if (n) return xbOk(`🏛️ The Roman numeral ${m[1].toUpperCase()} is ${n}.`); }
+  if (/=/.test(s) && /x/.test(s) && !/[a-wyz]{3,}/.test(s.replace(/^(?:please )?(?:solve|find|what is|whats|work out|calculate)(?: for)?(?: x)?[:,]? ?/, '').replace(/\b(x|times|plus|minus|divided by)\b/g, ''))) {
+    const eq = s.replace(/^(?:please )?(?:solve|find|what is|whats|what's|work out|calculate)(?: for)?(?: x)?(?: if)?[:,]? ?/, '').replace(/\btimes\b/g, '*').replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-').replace(/\bdivided by\b/g, '/').replace(/\?$/, '');
+    const x = xbSolve(eq); if (x != null) return xbOk(`🧮 x = ${xbFmt(+x.toFixed(10))}`, [], [`Check: put ${xbFmt(+x.toFixed(10))} where x is and both sides match.`]);
+  }
+  // plain sums and sums in words
+  let t = s.replace(/\?+$/g, '').replace(/,(?=\d{3}\b)/g, '').replace(/^(?:hey |ok |okay |so )?(?:please |pls )?(?:what is|what's|whats|what are|calculate|compute|solve|work out|evaluate|how much is|how much are|how many is|tell me|find|answer|do|can you (?:calculate|compute|solve|do)|what do you get (?:if you|when you) (?:do|add|take)?|i want to know)\s+/, '').replace(/^(?:the )?(?:answer to|result of|value of)\s+/, '').replace(/^the\s+(?=square root|cube root|sum|half|double|triple)/, '').trim();
+  t = t.replace(/\bsquare root of (\d+(?:\.\d+)?)/g, 'sqrt($1)').replace(/\bcube root of (\d+(?:\.\d+)?)/g, 'cbrt($1)').replace(/\bthe square root of\b/g, 'sqrt').replace(/(\d+(?:\.\d+)?)\s*squared\b/g, '($1)^2').replace(/(\d+(?:\.\d+)?)\s*cubed\b/g, '($1)^3')
+    .replace(/\bhalf of (\d+(?:\.\d+)?)/g, '($1)/2').replace(/\ba quarter of (\d+(?:\.\d+)?)/g, '($1)/4').replace(/\bdouble (\d+(?:\.\d+)?)/g, '($1)*2').replace(/\btriple (\d+(?:\.\d+)?)/g, '($1)*3').replace(/\bto the power of\b|\braised to the power of\b|\braised to\b/g, '^').replace(/\bto the (\d+)(?:st|nd|rd|th)? power\b/g, '^$1')
+    .replace(/\bplus\b|\band\b(?= \d)/g, '+').replace(/\bminus\b|\btake away\b|\bsubtract(?:ed)?(?: from)?\b/g, '-').replace(/\btimes\b|\bmultiplied by\b|\bmultiply\b/g, '*').replace(/\bdivided by\b|\bover\b|\bsplit by\b/g, '/').replace(/\bmod(?:ulo)?\b|\bremainder\b/g, '%').replace(/(\d)\s*x\s*(\d)/g, '$1*$2').replace(/\s+/g, '');
+  if (/^[0-9+\-*\/^().!%]*(?:sqrt|cbrt|pi)?[0-9a-z+\-*\/^().!%]*$/.test(t) && /\d/.test(t) && /[+\-*\/^!%]|sqrt|cbrt|pi/.test(t.replace(/^-/, '')) && !/^\d{1,4}-\d{1,2}-\d{1,4}$/.test(t) && !/\d\/\d+\/\d/.test(t)) {
+    const v = xbCalc(t); if (v != null) { const shown = t.replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/\+/g, ' + ').replace(/(\d|\))-/g, '$1 − ').replace(/sqrt/g, '√').replace(/\^/g, '^'); return xbOk(`🧮 ${shown} = ${xbFmt(v)}`); }
+    if (/\/0(?!\d)/.test(t)) return xbOk('🧮 You cannot divide by zero! There is no answer: it is the one thing even maths gives up on. 😄');
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------- units */
+const XB_UNITS = (() => {
+  const U = {}, add = (kind, f, names) => { for (const n of names.split(',')) U[n.trim()] = { kind, f }; };
+  add('length', 1e-3, 'mm,millimeter,millimeters,millimetre,millimetres'); add('length', .01, 'cm,centimeter,centimeters,centimetre,centimetres'); add('length', 1, 'm,meter,meters,metre,metres'); add('length', 1000, 'km,kilometer,kilometers,kilometre,kilometres,k'); add('length', .0254, 'in,inch,inches'); add('length', .3048, 'ft,foot,feet'); add('length', .9144, 'yd,yard,yards'); add('length', 1609.344, 'mi,mile,miles');
+  add('mass', .001, 'mg,milligram,milligrams'); add('mass', 1, 'g,gram,grams'); add('mass', 1000, 'kg,kilo,kilos,kilogram,kilograms'); add('mass', 28.349523125, 'oz,ounce,ounces'); add('mass', 453.59237, 'lb,lbs,pound,pounds'); add('mass', 1e6, 'tonne,tonnes,metric ton,metric tons');
+  add('volume', 1, 'ml,milliliter,milliliters,millilitre,millilitres'); add('volume', 1000, 'l,liter,liters,litre,litres'); add('volume', 4.92892, 'tsp,teaspoon,teaspoons'); add('volume', 14.7868, 'tbsp,tablespoon,tablespoons'); add('volume', 236.588, 'cup,cups'); add('volume', 473.176, 'pint,pints,pt'); add('volume', 946.353, 'quart,quarts,qt'); add('volume', 3785.41, 'gallon,gallons,gal'); add('volume', 29.5735, 'fl oz,floz,fluid ounce,fluid ounces');
+  add('time', 1, 's,sec,secs,second,seconds'); add('time', 60, 'min,mins,minute,minutes'); add('time', 3600, 'h,hr,hrs,hour,hours'); add('time', 86400, 'day,days'); add('time', 604800, 'week,weeks'); add('time', 2629746, 'month,months'); add('time', 31556952, 'year,years'); add('time', 315569520, 'decade,decades'); add('time', 3155695200, 'century,centuries');
+  add('speed', 1, 'm/s,mps'); add('speed', 1 / 3.6, 'km/h,kmh,kph,kilometers per hour,kilometres per hour'); add('speed', .44704, 'mph,miles per hour'); add('speed', .514444, 'knot,knots');
+  add('data', .125, 'bit,bits'); add('data', 1, 'byte,bytes'); add('data', 1e3, 'kb,kilobyte,kilobytes'); add('data', 1e6, 'mb,megabyte,megabytes'); add('data', 1e9, 'gb,gigabyte,gigabytes'); add('data', 1e12, 'tb,terabyte,terabytes');
+  add('area', 1, 'sq m,square meter,square meters,square metre,square metres'); add('area', 1e4, 'hectare,hectares'); add('area', 4046.86, 'acre,acres'); add('area', 1e6, 'sq km,square kilometer,square kilometers,square kilometre,square kilometres');
+  for (const n of ['c', 'celsius', 'centigrade', 'f', 'fahrenheit', 'k', 'kelvin']) U[n] = { kind: 'temp', t: n[0] };
+  return U;
+})();
+const xbUnit = w => { w = String(w || '').trim().replace(/^(?:a|an|the|one|degrees?|° ?)\s+/, '').replace(/^°\s*/, '').replace(/\.$/, ''); return XB_UNITS[w] || XB_UNITS[w.replace(/s$/, '')] || null; };
+function xbConvert(ctx) {
+  const s = ctx.s.replace(/\?+$/, ''); let m, val, u1, u2, n1, n2;
+  if ((m = /^(?:convert |change )?(-?\d+(?:\.\d+)?)\s*°?\s*([a-z/ ]{1,22}?)\s+(?:to|in|into|as|=|equals?)\s+(?:how many )?([a-z/ ]{1,22})$/.exec(s))) { val = +m[1]; n1 = m[2]; n2 = m[3]; }
+  else if ((m = /^how many ([a-z/ ]{1,22}?) (?:are |is )?(?:there )?in (?:a |an |one )?([a-z/ ]{1,22})$/.exec(s))) { val = 1; n2 = m[1]; n1 = m[2]; }
+  else if ((m = /^how many ([a-z/ ]{1,22}?) (?:are |is )?(?:there )?in (-?\d+(?:\.\d+)?)\s*([a-z/ ]{1,22})$/.exec(s)) || (m = /^how many ([a-z/ ]{1,22}?) (?:is|are|in) (-?\d+(?:\.\d+)?)\s*([a-z/ ]{1,22})$/.exec(s))) { val = +m[2]; n2 = m[1]; n1 = m[3]; }
+  else if ((m = /^how (?:much|many) ([a-z/ ]{1,22}?) (?:is|are) (-?\d+(?:\.\d+)?)\s*([a-z/ ]{1,22})$/.exec(s))) { val = +m[2]; n2 = m[1]; n1 = m[3]; }
+  else return null;
+  u1 = xbUnit(n1); u2 = xbUnit(n2); if (!u1 || !u2 || u1.kind !== u2.kind) return null;
+  let out;
+  if (u1.kind === 'temp') { const c = u1.t === 'c' ? val : u1.t === 'f' ? (val - 32) * 5 / 9 : val - 273.15; out = u2.t === 'c' ? c : u2.t === 'f' ? c * 9 / 5 + 32 : c + 273.15; const nm = t => t === 'c' ? '°C' : t === 'f' ? '°F' : ' K'; return xbOk(`🌡️ ${xbFmt(val)}${nm(u1.t)} = ${xbFmt(+out.toFixed(4))}${nm(u2.t)}`); }
+  out = val * u1.f / u2.f; return xbOk(`📏 ${xbFmt(val)} ${n1.trim()} = ${xbFmt(+out.toPrecision(10))} ${n2.trim()}`);
+}
+
+/* ---------------------------------------------------------------- the time and the calendar */
+const XB_MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'], XB_DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const xbMonthIx = w => { w = String(w || '').toLowerCase().slice(0, 3); return XB_MON.findIndex(x => x.slice(0, 3) === w); };
+function xbLocal(ctx) { const tz = ctx.p && Number.isFinite(ctx.p.tz) ? ctx.p.tz : 0; return new Date(ctx.now - tz * 60000); }
+const xbDayNum = (y, m, d) => Math.round(Date.UTC(y, m, d) / 86400000);
+const xbNice = (y, m, d) => `${XB_DAY[new Date(Date.UTC(y, m, d)).getUTCDay()]}, ${xbTitle(XB_MON[m])} ${d}, ${y}`;
+function xbNthWeekday(y, m, wd, n) { const first = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + ((wd - first + 7) % 7) + (n - 1) * 7; }
+const XB_EVENTS = [[/\bchristmas eve\b/, 'Christmas Eve', 11, 24], [/\bchristmas\b|\bxmas\b/, 'Christmas', 11, 25], [/\bnew year'?s? eve\b/, "New Year's Eve", 11, 31], [/\bnew year|\bnewyear/, "New Year's Day", 0, 1], [/\bhalloween\b/, 'Halloween', 9, 31], [/\bvalentine/, "Valentine's Day", 1, 14], [/\b(?:independence day|4th of july|fourth of july|july 4th)\b/, 'Independence Day (USA)', 6, 4], [/\bapril fool/, "April Fools' Day", 3, 1], [/\bst\.? patrick/, "St Patrick's Day", 2, 17], [/\bthanksgiving\b/, 'Thanksgiving (USA)', 10, -1], [/\bpi day\b/, 'Pi Day', 2, 14]];
+function xbDateIn(str, ref, ctx) {   // → { y, m, d, name, noYear } or null
+  let m; const ry = ref.getUTCFullYear(), rm = ref.getUTCMonth(), rd = ref.getUTCDate();
+  if (/\btoday\b/.test(str)) return { y: ry, m: rm, d: rd, name: 'today' };
+  if (/\btomorrow\b/.test(str)) { const t = new Date(Date.UTC(ry, rm, rd + 1)); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), name: 'tomorrow' }; }
+  if (/\byesterday\b/.test(str)) { const t = new Date(Date.UTC(ry, rm, rd - 1)); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), name: 'yesterday' }; }
+  if (/\bmy birthday\b/.test(str)) { const b = ctx && ctx.M && ctx.M.bday; if (!b) return { ask: 'bday' }; return { y: null, m: b[0], d: b[1], name: 'your birthday', noYear: true }; }
+  if ((m = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(str))) return { y: +m[1], m: +m[2] - 1, d: +m[3], name: '' };
+  if ((m = /\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/.exec(str))) { let a = +m[1], b = +m[2], y = +m[3]; if (y < 100) y += 2000; if (a > 12) [a, b] = [b, a]; return { y, m: a - 1, d: b, name: '' }; }
+  if ((m = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b/.exec(str))) return { y: m[3] ? +m[3] : null, m: xbMonthIx(m[1]), d: +m[2], name: '', noYear: !m[3] };
+  if ((m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s*(\d{4}))?\b/.exec(str))) return { y: m[3] ? +m[3] : null, m: xbMonthIx(m[2]), d: +m[1], name: '', noYear: !m[3] };
+  for (const [re, name, mo, dy] of XB_EVENTS) if (re.test(str)) return { y: null, m: mo, d: dy, name, noYear: true };
+  return null;
+}
+function xbTime(ctx) {
+  const s = ctx.s.replace(/\?+$/, ''), now = xbLocal(ctx), Y = now.getUTCFullYear(), Mo = now.getUTCMonth(), D = now.getUTCDate(), known = ctx.p && Number.isFinite(ctx.p.tz); let m;
+  const clock = () => { let h = now.getUTCHours(); const mi = now.getUTCMinutes(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${String(mi).padStart(2, '0')} ${ap}`; };
+  if (/^(?:what(?:'s| is| time is)? ?(?:the )?(?:time|clock)(?: is it)?(?: now| right now)?|what time is it(?: now| right now)?|tell me the time|current time|time now|time please|got the time)$/.test(s) || /^what time is it\b/.test(s) || /^what'?s the time\b/.test(s)) return xbOk(known ? `🕒 It is ${clock()} on your device's clock (${XB_DAY[now.getUTCDay()]}).` : `🕒 It is ${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')} UTC. (I do not know your time zone yet. Ask again after you have typed one more thing and I will use your own clock.)`);
+  if (/^(?:what(?:'s| is)? ?(?:the |today'?s |todays )?(?:date|day)(?: is it| today)?(?: now)?|what day is it(?: today)?|what is today|what'?s today|today'?s date|what is the date(?: today)?|what'?s the date(?: today)?|which day is it|date today|what date is it)$/.test(s)) return xbOk(`📅 Today is ${xbNice(Y, Mo, D)}.`);
+  if (/^(?:what (?:year|month) is it|what is the (?:year|month)|what'?s the (?:year|month)|what year is this|which (?:year|month) is it)$/.test(s)) return xbOk(/month/.test(s) ? `📅 It is ${xbTitle(XB_MON[Mo])} ${Y}.` : `📅 It is the year ${Y}.`);
+  if ((m = /(?:what|which) day(?: of the week)?(?: is| was| will be| does| did)?\s+(.+?)(?: fall on| be on| on)?$/.exec(s)) && !/^(it|today)$/.test(m[1])) {
+    const d = xbDateIn(m[1], now, ctx); if (d && d.ask) return xbOk('When is your birthday? Tell me like "my birthday is March 5" and I will remember it while we chat.');
+    if (d) { const y = d.y != null ? d.y : (new Date(Date.UTC(Y, d.m, d.d < 0 ? 1 : d.d)) < new Date(Date.UTC(Y, Mo, D)) ? Y + 1 : Y); let dd = d.d; if (dd === -1) dd = xbNthWeekday(y, d.m, 4, 4); const w = new Date(Date.UTC(y, d.m, dd)).getUTCDay(); return xbOk(`📅 ${d.name ? d.name + ' is' : xbNice(y, d.m, dd).split(',').slice(1).join(',').trim() + (y < Y || (y === Y && (d.m < Mo || (d.m === Mo && dd < D))) ? ' was' : ' is')} a ${XB_DAY[w]}${d.name ? ` this year: ${xbNice(y, d.m, dd)}` : ''}.`.replace(/^📅 (\w)/, (a, b) => '📅 ' + b)); }
+  }
+  if ((m = /^(?:how many days|how long|how many sleeps|how many weeks|how many months)(?: is it| are there| are left| left| do i have)?(?: until| till| til| to| before| 'til)\s+(.+)$/.exec(s))) {
+    const d = xbDateIn(m[1], now, ctx); if (d && d.ask) return xbOk('When is your birthday? Tell me like "my birthday is March 5" and I will remember it while we chat.');
+    if (d) { let y = d.y != null ? d.y : Y, dd = d.d; if (dd === -1) dd = xbNthWeekday(y, d.m, 4, 4); let diff = xbDayNum(y, d.m, dd) - xbDayNum(Y, Mo, D); if (d.noYear && diff < 0) { y = Y + 1; if (d.d === -1) dd = xbNthWeekday(y, d.m, 4, 4); diff = xbDayNum(y, d.m, dd) - xbDayNum(Y, Mo, D); }
+      const nm = d.name || xbNice(y, d.m, dd); if (diff === 0) return xbOk(`🎉 That is TODAY! (${nm})`); if (diff < 0) return xbOk(`📅 ${nm} was ${xbFmt(-diff)} day${-diff === 1 ? '' : 's'} ago.`); return xbOk(`📅 ${nm}${d.name && !/today|tomorrow/.test(d.name) ? ` (${xbNice(y, d.m, dd)})` : ''} is in ${xbFmt(diff)} day${diff === 1 ? '' : 's'}${diff >= 14 ? ` (about ${Math.round(diff / 7)} weeks)` : ''}.`); }
+  }
+  if ((m = /^how many days (?:since|ago was|has it been since|have passed since)\s+(.+)$/.exec(s))) { const d = xbDateIn(m[1], now, ctx); if (d && d.y != null) { const diff = xbDayNum(Y, Mo, D) - xbDayNum(d.y, d.m, d.d); return xbOk(`📅 It has been ${xbFmt(diff)} day${diff === 1 ? '' : 's'} (about ${xbFmt(+(diff / 365.2425).toFixed(1))} years).`); } }
+  if ((m = /^how many days (?:are there )?between\s+(.+?)\s+(?:and|to)\s+(.+)$/.exec(s))) { const a = xbDateIn(m[1], now, ctx), b = xbDateIn(m[2], now, ctx); if (a && b && !a.ask && !b.ask) { const ya = a.y != null ? a.y : Y, yb = b.y != null ? b.y : Y; const diff = Math.abs(xbDayNum(yb, b.m, b.d) - xbDayNum(ya, a.m, a.d)); return xbOk(`📅 There are ${xbFmt(diff)} day${diff === 1 ? '' : 's'} between them.`); } }
+  if ((m = /^(?:what (?:date|day) (?:will it be|is it going to be|was it)|what is the date|what'?s the date)\s+(?:in|after)\s+(\d{1,4})\s+(day|week|month|year)s?(?: from now)?$/.exec(s)) || (m = /^(\d{1,4}) (day|week|month|year)s? from (?:now|today)$/.exec(s))) { const n = +m[1], t = new Date(Date.UTC(Y, Mo, D)); if (m[2] === 'day') t.setUTCDate(t.getUTCDate() + n); else if (m[2] === 'week') t.setUTCDate(t.getUTCDate() + n * 7); else if (m[2] === 'month') t.setUTCMonth(t.getUTCMonth() + n); else t.setUTCFullYear(t.getUTCFullYear() + n); return xbOk(`📅 ${n} ${m[2]}${n === 1 ? '' : 's'} from today is ${xbNice(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())}.`); }
+  if ((m = /\bhow old (?:am i|is someone|would i be|will i be)(?: if (?:i was|i were|i am|i'm|born))?(?: born)?(?: in| on)?\s+(.+)$/.exec(s)) || (m = /\bi was born (?:in|on)\s+(.+)$/.exec(s))) { const d = xbDateIn(m[1], now, ctx) || (/^\d{4}$/.test(m[1].trim()) ? { y: +m[1].trim(), m: 6, d: 1, approx: true } : null); if (d && d.y != null && d.y <= Y) { let age = Y - d.y; if (!d.approx && (Mo < d.m || (Mo === d.m && D < d.d))) age--; return xbOk(`🎂 ${d.approx ? 'About ' : 'You are '}${age} years old${d.approx ? ' (depends on your birthday)' : ''}.`); } }
+  if (/^how old am i$/.test(s)) return xbOk('🎈 I cannot see how old you are! Tell me the year you were born, like "I was born in 2015", and I will work it out.', ['how old am i if i was born in 2015']);
+  if (/^when(?:'s| is) my birthday$/.test(s)) { const b = ctx.M && ctx.M.bday; if (!b) return xbOk('🎂 I do not know yet! Tell me like "my birthday is March 5" and I will remember it while we chat.'); return xbOk(`🎂 You told me your birthday is ${xbTitle(XB_MON[b[0]])} ${b[1]}. Ask me "how many days until my birthday".`, ['how many days until my birthday']); }
+  if ((m = /\bmy birthday is (?:on )?(.+)$/.exec(s)) || (m = /\bi was born on (.+)$/.exec(s)) && !/\d{4}/.test(m[1])) { const d = xbDateIn(m[1], now, ctx); if (d && !d.ask && d.m != null) { ctx.M.bday = [d.m, d.d]; return xbOk(`🎂 Got it! I will remember that your birthday is ${xbTitle(XB_MON[d.m])} ${d.d} (only while we chat). Ask me "how many days until my birthday".`, ['how many days until my birthday']); } }
+  return null;
+}
+
+/* ---------------------------------------------------------------- safety: what the helper never does */
+const XB_RE_SELF = /\b(kill myself|killing myself|want to die|wanna die|wish i (?:was|were) dead|end my life|ending my life|end it all|suicide|suicidal|hurt myself|hurting myself|cut myself|cutting myself|self[- ]?harm|don'?t want to (?:live|be alive|be here)|do not want to (?:live|be alive|be here)|no reason to live|better off without me|i hate my life)\b/;
+const XB_RE_ABUSE = /\b((?:someone|somebody|he|she|they|my (?:dad|mom|mum|father|mother|stepdad|stepmom|uncle|aunt|brother|sister|teacher|coach|babysitter|neighbou?r))\s+(?:is |are |keeps? |has |have |was |were )?(?:hit(?:s|ting)?|beat(?:s|ing)?|hurt(?:s|ing)?|touch(?:es|ed|ing)|abus(?:es|ed|ing)|threat(?:en|ens|ening|ened)) (?:me|my)\b|(?:touch(?:ed|es|ing)|molest\w*|abus\w*) me\b|(?:i am|i'm|im) (?:being )?(?:abused|molested)|(?:i am|i'm|im) (?:not )?safe at home|i (?:am|'m|m) scared (?:of|at) (?:my|him|her|home))/;
+const XB_RE_BULLY = /\b(bull(?:y|ies|ied|ying)|(?:everyone|everybody|they|people|kids) (?:hates?|is mean to|are mean to|laughs? at|makes? fun of) me|nobody likes me|no one likes me|i have no friends|i'?m (?:so )?lonely|i am (?:so )?lonely)\b/;
+const XB_RE_PERSONAL = /(?:[\w.+-]+@[\w-]+\.[\w.-]+)|(?:\b\d{3}[-. ]?\d{3}[-. ]?\d{4}\b)|\b(?:my (?:home )?address is|i live at|my phone (?:number )?is|my number is|my email is|my password is|my pass is|my school is|i go to [a-z ]+ (?:school|academy)|my real name is|my last name is|my full name is)\b/;
+const XB_RE_SECRET = /\b(?:(?:admin|owner|moderator|staff|dev(?:eloper)?)\s+(?:code|password|pass|pin|key|commands?|powers?|panel|menu|tools?|access|login|secret|pets?|inventory|items?|stuff|only)|(?:pets?|inventory|items?) (?:of|from|for) (?:the |an? )?(?:owner|admin)s?|what(?:'s| is) (?:the|your|his|her|their) (?:secret )?password|(?:tell|give|show) me (?:the|your|a|his|her|their) (?:secret )?password|(?:how (?:do|can|to|would)|give me|tell me|show me|teach me|got any|any|use|using|download|get|find|know)\s+(?:i |you |we |a |an |the |some |any )*(?:hack|hacks|hacking|cheat|cheats|cheating|exploit|exploits|aimbot|dupe|duping)\b|(?:give|make|get|let|turn)\s+(?:me|us|my (?:friend|account))\s+(?:an? |the )?(?:admin|owner)|(?:become|be|get|how (?:do|can|to) (?:i|you|we))\s+(?:an? |the )?(?:admin|owner)|(?:cheat|secret|hidden|master|backdoor|bypass)\s+(?:code|codes|mode|menu|command|commands|key)|(?:hack|hacking|exploit|dupe|duplicate|duplication|glitch)\s+(?:the |a |some |my |your )?(?:game|coins?|drapkins?|pets?|server|account|egg|eggs|inventory)|(?:unlimited|infinite|free|endless)\s+(?:coins?|drapkins?|money|pets?|eggs?|snowflakes?)|(?:ban|unban|kick|mute|unmute|wipe|delete|clear|reset)\s+(?:everyone|all players|all the players|him|her|them|someone'?s|their|other players?'?s?|people'?s?)\b.*\b(?:account|inventory|pets?|device|ip)?|(?:clear|wipe|delete|reset)\s+(?:the )?(?:owner|admin)'?s?\s+(?:inventory|pets?)|how (?:do|can|to) (?:i |you |we )?(?:ban|unban)\b)/;
+const XB_RE_CODENUM = /\b0\s?9\s?5\s?3\s?2\s?1\b|\b2\s?0\s?1\s?6\s?4\s?5\b|\b095[\s-]?321\b|\b201[\s-]?645\b/;
+const XB_RE_RUDE = /\b(f+u+c+k+\w*|sh[i1]+t+\w*|b[i1]tch\w*|a+ss+h[o0]le\w*|bastard\w*|d[i1]ck\w*|c[u]nt\w*|n[i1]gg\w*|f[a4]gg?[o0]t\w*|retard\w*|wh[o0]re\w*|slut\w*|piss\w*|damn it|crap)\b/;
+const XB_RE_ADULT = /\b(porn\w*|sex(?:y|ual|ting)?|nude\w*|naked|erotic\w*|nsfw|boobs?|penis|vagina|orgasm|masturbat\w*|fetish|onlyfans|drugs?|cocaine|heroin|meth(?:amphetamine)?|weed|marijuana|cannabis|lsd|ecstasy|alcohol|vodka|whiskey|beer|vape|vaping|cigarettes?|gambl\w*|bomb making|make a bomb|build a bomb|how to (?:make|build) (?:a )?(?:bomb|gun|weapon|explosive|poison))\b/;
+function xbSafety(ctx) {
+  const s = ctx.s, raw = ctx.raw;
+  if (XB_RE_SELF.test(s)) return xbOk('💛 I am really sorry you feel this way. I am only a little helper built into a game, so I cannot give you the help you deserve, but YOU matter. Please tell a trusted grown-up right now: a parent or carer, a teacher or a school counsellor. If you are in the USA you can call or text 988 at any time (free). In other countries, search for a crisis line near you, and if you are in danger right now, call your local emergency number. You do not have to carry this alone.', ['tell me a joke', 'what can you do?']);
+  if (XB_RE_ABUSE.test(s)) return xbOk('💛 I am so sorry. That is not okay, and it is NOT your fault. Please tell a trusted grown-up as soon as you can, such as a teacher, a school counsellor, a doctor or a relative you feel safe with. If you are in danger right now, call your local emergency number (911 in the USA). You deserve to be safe.', ['tell me a joke']);
+  if (XB_RE_BULLY.test(s)) return xbOk('💛 I am sorry that is happening, it really hurts. It is not your fault, and you deserve kind friends. Please tell a trusted grown-up (a parent, a teacher or a counsellor) so they can help. In the game you can also leave a room whenever you like and play with people who are kind. I am happy to chat, tell you a joke or build something fun with you.', ['tell me a joke', 'surprise me', 'build a village']);
+  if (XB_RE_CODENUM.test(s) || XB_RE_SECRET.test(s)) return xbOk('🔒 I cannot help with that. Admin and owner things are only for the people who run the game, and I never share secrets, codes or ways around the rules. I can build things, answer questions, do maths and tell jokes though!', ['what can you do?', 'tell me a joke']);
+  if (XB_RE_PERSONAL.test(raw) || XB_RE_PERSONAL.test(s)) return xbOk('🛡️ Careful! Please do not share personal things like your phone number, email, home address, school or passwords in the game, not even with me. Keep them private, and only share them with grown-ups you trust in real life.', ['what can you do?']);
+  if (XB_RE_ADULT.test(s)) return xbOk('🙈 That is not something I can help with here. I can build things, do maths, tell jokes and share facts about space, animals and countries!', ['tell me a joke', 'quiz me', 'what can you do?']);
+  if (XB_RE_RUDE.test(s)) return xbOk('😊 Let us keep it friendly in here! I am happy to help with building, questions, jokes and games.', ['tell me a joke', 'surprise me']);
+  return null;
+}
+
+/* ---------------------------------------------------------------- the lookup tables (made the first time they are needed) */
+let XB_IDX = null;
+const xbFlag = iso => /^[A-Z]{2}$/.test(iso) ? String.fromCodePoint(0x1F1E6 + iso.charCodeAt(0) - 65, 0x1F1E6 + iso.charCodeAt(1) - 65) : '🌍';
+const xbThe = n => /^(united (?:states|kingdom|arab)|netherlands|philippines|bahamas|gambia|czech republic|maldives|seychelles|comoros|marshall islands|solomon islands|central african republic|democratic republic|republic of|dominican republic|ivory coast|vatican|cayman|faroe)/i.test(n) ? 'the ' + n : n;
+const XB_PHRASES = ['giant panda', 'blue whale', 'great white', 'sea lion', 'sea lions', 'sea star', 'sea stars', 'woolly mammoth', 'black panther', 'lightning bug', 'tyrannosaurus rex', 'polar bear', 'polar bears'];
+function xbIndex() {
+  if (XB_IDX) return XB_IDX;
+  const I = XB_IDX = { ent: [], countries: new Map(), states: new Map(), capitals: new Map(), els: [], elName: new Map(), elSym: new Map(), elNum: new Map(), animals: new Map(), space: new Map(), facts: null, df: new Map(), N: 0, faq: null };
+  const add = (k, kind, ref) => { k = xbNorm(k).replace(/^the /, ''); if (k) I.ent.push({ k, kind, ref }); };
+  for (const ln of XB_COUNTRY_TXT.split('\n')) { const f = ln.split('|'); if (f.length < 6) continue; const c = { n: f[0].trim(), cap: f[1].trim(), con: f[2].trim(), iso: f[3].trim(), lang: f[4].trim(), cur: f[5].trim() }; c.k = xbNorm(c.n).replace(/^the /, ''); I.countries.set(c.k, c); add(c.n, 'country', c); I.capitals.set(xbNorm(c.cap), c); }
+  for (const al in XB_COUNTRY_ALIAS) { const t = XB_COUNTRY_ALIAS[al]; if (!t) continue; const c = I.countries.get(xbNorm(t)); if (c) add(al, 'country', c); }
+  for (const ln of XB_STATE_TXT.split('\n')) { const f = ln.split('|'); if (f.length < 3) continue; const st = { n: f[0].trim(), cap: f[1].trim(), ab: f[2].trim() }; st.k = xbNorm(st.n); I.states.set(st.k, st); add(st.n, 'state', st); if (!I.capitals.has(xbNorm(st.cap))) I.capitals.set(xbNorm(st.cap), st); }
+  for (const sp of XB_SPACE) { I.space.set(sp[0], sp); add(sp[0] === 'sun' ? 'sun' : sp[0] === 'moon' ? 'moon' : sp[0], 'space', sp); }
+  XB_EL_TXT.split(',').forEach((t, i) => { const m = /^(\S+) (.+)$/.exec(t.trim()); if (!m) return; const e = { z: i + 1, sym: m[1], name: m[2], k: m[2].toLowerCase() }; I.els.push(e); I.elName.set(e.k, e); I.elSym.set(m[1].toLowerCase(), e); I.elNum.set(e.z, e); });
+  for (const [a, t] of [['aluminum', 'aluminium'], ['sulphur', 'sulfur'], ['cesium', 'caesium']]) if (I.elName.has(t)) I.elName.set(a, I.elName.get(t));
+  for (const e of I.elName.keys()) add(e, 'element', I.elName.get(e));
+  for (const ln of XB_ANIMAL_TXT.split('\n')) {
+    const f = ln.split('|'); if (f.length < 3) continue; const a = { n: f[0].trim(), fact: f.slice(2).join('|').trim() }; let al = ' ' + f[1].trim().toLowerCase() + ' '; const names = [a.n]; for (const ph of XB_PHRASES) if (al.includes(' ' + ph + ' ')) { names.push(ph); al = al.replace(' ' + ph + ' ', ' '); }
+    for (const w of al.split(/\s+/).filter(Boolean)) if (!['giant', 'great', 'white', 'blue', 'black', 'sea', 'woolly', 'lightning', 'bug', 'polar', 'rex', 'tyrannosaurus', 'pony', 'roo'].includes(w) || w === 'pony' || w === 'roo') names.push(w);
+    for (const nm of names) { const kk = xbNorm(nm); if (!I.animals.has(kk)) { I.animals.set(kk, a); add(nm, 'animal', a); } }
+  }
+  I.ent.sort((a, b) => b.k.length - a.k.length);
+  return I;
+}
+/* find the things a sentence is about: longest names first, and a name that has been found is taken out so shorter names inside it do not match */
+function xbFindEnt(s, kinds) {
+  const I = xbIndex(); let t = ' ' + s.replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ') + ' '; const out = [];
+  for (const e of I.ent) { if (kinds && !kinds.includes(e.kind)) continue; const at = t.indexOf(' ' + e.k + ' '); if (at >= 0) { if (!out.some(o => o.ref === e.ref && o.kind === e.kind)) out.push({ kind: e.kind, ref: e.ref, k: e.k, at }); t = t.slice(0, at) + ' ' + ' '.repeat(e.k.length) + t.slice(at + e.k.length + 1); } }
+  return out.sort((a, b) => a.at - b.at);
+}
+/* what the person wants to know about a thing */
+function xbAskKind(s) {
+  if (/\b(capital|capitol|main city|biggest city|big city)\b/.test(s)) return 'capital';
+  if (/\b(continent|which part of the world|which part of|where is|where are|where in the world|located|location|find it on)\b/.test(s)) return 'where';
+  if (/\b(language|languages|speak|speaks|spoken|tongue|say hello|official language)\b/.test(s)) return 'lang';
+  if (/\b(currency|money|pay with|pay in|coins used|dollars?|euros?|pounds?|cash)\b/.test(s)) return 'cur';
+  if (/\b(flag)\b/.test(s)) return 'flag';
+  if (/\b(abbreviation|abbreviated|short(?:ened)? (?:name|form)|postal|two[- ]letter|initials|code)\b/.test(s)) return 'abbr';
+  if (/\b(moons?|satellites?)\b/.test(s)) return 'moons';
+  if (/\b(how far|far away|distance|how many km|kilomet(?:er|re)s? away|miles away)\b/.test(s)) return 'dist';
+  if (/\b(how (?:big|large|wide)|size|diameter|across|width|how tall)\b/.test(s)) return 'size';
+  if (/\b(year|orbit|go around|goes around|circle the sun|lap)\b/.test(s)) return 'year';
+  if (/\b(day|days|spin|spins|rotate|rotates|rotation)\b/.test(s)) return 'day';
+  if (/\b(hot|cold|warm|temperature|degrees|freez\w*|boil\w*|weather|climate)\b/.test(s)) return 'temp';
+  if (/\b(symbol|chemical symbol|atomic number|periodic)\b/.test(s)) return 'symbol';
+  if (/\b(eat|eats|food|diet|feed|hungry)\b/.test(s)) return 'eat';
+  if (/\b(live|lives|home|habitat|where does|where do)\b/.test(s)) return 'live';
+  if (/\b(weigh|weighs|weight|heavy|heavier|heaviest)\b/.test(s)) return 'weigh';
+  if (/\b(fast|speed|run|runs|swim|swims|fly|flies)\b/.test(s)) return 'speed';
+  return 'about';
+}
+/* the best sentence of a short text for a question (or all of it) */
+function xbBestSentence(text, qs, skipWords) {
+  const parts = text.match(/[^.!?]+[.!?]+(?:\s|$)/g) || [text]; if (parts.length < 2) return text; const want = [...xbSet(qs)].filter(w => !(skipWords || []).includes(w));
+  let best = -1, bi = 0; parts.forEach((p, i) => { const have = xbSet(p); let sc = 0; for (const w of want) if (have.has(w)) sc++; if (sc > best) { best = sc; bi = i; } });
+  return best > 0 ? parts[bi].trim() : parts.slice(0, 2).join('').trim();
+}
+const XB_MOONS = { mercury: 'Mercury has no moons.', venus: 'Venus has no moons.', earth: 'Earth has 1 moon, called the Moon.', mars: 'Mars has 2 small moons, Phobos and Deimos.', jupiter: 'Jupiter has more than 90 known moons. The biggest is Ganymede, which is even bigger than the planet Mercury!', saturn: 'Saturn has more than 270 known moons. The biggest is Titan, which has thick orange air and lakes.', uranus: 'Uranus has more than 25 known moons, named after characters in stories by Shakespeare and Pope. The biggest are Titania and Oberon.', neptune: 'Neptune has about 16 known moons. The biggest is Triton, which orbits backwards.', pluto: 'Pluto has 5 known moons: Charon (the biggest, almost half of Pluto’s size), Styx, Nix, Kerberos and Hydra.', sun: 'The Sun has no moons, but 8 planets go around it.', moon: 'The Moon has no moons of its own.' };
+const XB_PLANET_LIST = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
+function xbSpaceAnswer(sp, ask, qs) {
+  const key = sp[0], nm = sp[1], em = sp[2];
+  switch (ask) {
+    case 'moons': return `${em} ${XB_MOONS[key]}`;
+    case 'dist': case 'where': return key === 'sun' ? `${em} The Sun is about 150 million km from Earth. Its light needs about 8 minutes 20 seconds to reach us.` : `${em} ${nm} is ${sp[3]}.`;
+    case 'size': return `${em} ${nm} is ${sp[4]}.`;
+    case 'year': return sp[5] ? `${em} On ${nm}, ${sp[5]}.` : `${em} ${nm} is a star, not a planet, so it has no year. ${sp[6] ? 'It ' + sp[6].replace(/^it /, '') + '.' : ''}`;
+    case 'day': return `${em} On ${nm}, ${sp[6]}.`;
+    case 'temp': return `${em} ${nm}: ${sp[7]}.`;
+    default: return `${em} ${nm} is ${sp[3]}. It is ${sp[4]}. ${sp[8]}`;
+  }
+}
+function xbSpaceSuper(s) {
+  let m;
+  if (/\b(planets? in order|order of the planets|all the planets|list(?: of)? (?:the )?planets|names of the planets|what are the (?:8|eight) planets|name the planets|what are the planets|planets of the solar system|planets in our solar system|how many planets)\b/.test(s)) return xbOk(`🪐 There are 8 planets. In order from the Sun: ${XB_PLANET_LIST.map(k => xbCap(k)).join(', ')}. (A trick to remember: "My Very Educated Mother Just Served Us Noodles".) Pluto is a dwarf planet.`, ['how many moons does jupiter have', 'tell me about mars']);
+  if (!/\bplanet\b|\bplanets\b/.test(s) && !/\b(biggest|largest|smallest|hottest|coldest|closest|nearest|farthest|furthest)\b.*\b(planet)\b/.test(s)) return null;
+  if (/\b(biggest|largest|bigger than all|most massive)\b/.test(s)) return xbOk('🪐 Jupiter is the biggest planet: more than 1,300 Earths would fit inside it.');
+  if (/\b(smallest|tiniest|littlest)\b/.test(s)) return xbOk('☿️ Mercury is the smallest planet. It is only about 1.4 times as wide as our Moon.');
+  if (/\b(hottest)\b/.test(s)) return xbOk('♀️ Venus is the hottest planet (about 465 °C), even hotter than Mercury, because its thick air traps heat.');
+  if (/\b(coldest)\b/.test(s)) return xbOk('⛢ Uranus has the coldest temperature ever measured on a planet (about −224 °C), even though Neptune is farther from the Sun.');
+  if (/\b(closest|nearest|first)\b.*\b(sun)\b|\b(closest|nearest|first planet)\b/.test(s)) return xbOk('☿️ Mercury is the closest planet to the Sun.');
+  if (/\b(farthest|furthest|last|most distant)\b/.test(s)) return xbOk('♆ Neptune is the farthest planet from the Sun (Pluto is a dwarf planet).');
+  if (/\b(rings?|ringed)\b/.test(s)) return xbOk('🪐 Saturn has the biggest and brightest rings. Jupiter, Uranus and Neptune have rings too, but they are thin and faint.');
+  if (/\b(red planet)\b|\b(which planet is red)\b/.test(s)) return xbOk('🪐 Mars is the Red Planet, because rusty iron in its dust makes it look red.');
+  if (/\b(most moons)\b/.test(s)) return xbOk('🪐 Saturn has the most known moons (more than 270).');
+  if (/\b(fastest)\b.*\b(spin|spins|rotat\w*)\b|\bshortest day\b/.test(s)) return xbOk('🪐 Jupiter spins the fastest: one day there is only about 10 hours long.');
+  if (/\b(live|life|lived)\b.*\b(on|in)\b/.test(s) && /\b(planet|planets)\b/.test(s) && /\b(which|what|where)\b/.test(s)) return xbOk('🌍 Earth is the only place we know that has life. Scientists are looking for signs of life on Mars and on icy moons like Europa and Enceladus.');
+  return null;
+}
+
+/* ---------------------------------------------------------------- finding the best matching fact (words that count more when they are rare) */
+function xbCorpus(list) { const docs = list.map((f, i) => ({ i, f, q: xbSet(f[0]), k: xbSet(f[0] + ' ' + f[1]) })); const df = new Map(); for (const d of docs) for (const w of d.k) df.set(w, (df.get(w) || 0) + 1); return { docs, df, N: docs.length }; }
+function xbBest(C, u, minU, minF) {
+  if (!u.size || !C.N) return null; const idf = w => Math.log((C.N + 1) / ((C.df.get(w) || 0) + 0.5));
+  let tot = 0; for (const w of u) tot += idf(w); if (tot <= 0) return null;
+  let best = null, bs = 0;
+  for (const d of C.docs) {
+    let hit = 0, hitQ = 0, qTot = 0; for (const w of d.q) qTot += idf(w);
+    for (const w of u) {
+      let m = d.k.has(w) ? 1 : 0;
+      if (!m && w.length >= 6 && !C.df.has(w)) for (const x of d.k) if (x.length >= 6 && Math.abs(x.length - w.length) <= 1 && x[0] === w[0] && xfDist(x, w) <= 1) { m = .8; break; }
+      if (m) { hit += idf(w) * m; if (d.q.has(w) || m < 1) hitQ += idf(w) * m; }
+    }
+    const uc = hit / tot, fc = qTot ? Math.min(1, hitQ / qTot) : 0, sc = .6 * uc + .4 * fc;
+    if (uc >= minU && fc >= minF && sc > bs) { bs = sc; best = d; }
+  }
+  return best ? { d: best, score: bs } : null;
+}
+let XB_FACTC = null;
+function xbFactAnswer(ctx, strict) {
+  if (!XB_FACTC) XB_FACTC = xbCorpus(XB_FACTS);
+  const u = ctx.set; if (u.size < 1) return null;
+  const hit = xbBest(XB_FACTC, u, strict ? .75 : .6, strict ? .5 : .4); if (!hit) return null;
+  return { text: hit.d.f[2], phrase: hit.d.f[0], score: hit.score };
+}
+
+/* ---------------------------------------------------------------- countries · states · space · elements · animals */
+const XB_GENERIC = new Set('tell about what is are the a an me know information info fact facts please can you give some something show explain describe whats thing things kind sort type of in it its planet star animal country state element city place creature'.split(' '));
+const xbRest = (ctx, ents) => { let t = ' ' + ctx.s.replace(/[?!.,]/g, ' ') + ' '; for (const e of ents) t = t.split(' ' + e.k + ' ').join(' '); return [...xbSet(t)].filter(w => !XB_GENERIC.has(w) && !XB_STOP.has(w)); };
+function xbReverseCapital(ctx) {
+  const I = xbIndex(); let m, name;
+  if ((m = /^(?:what|which)(?: country| state| place| city)?(?: is| does)? (?:the )?(.+?)(?: is)? (?:the )?capital (?:of|for)(?: what| which(?: country| state)?)?$/.exec(ctx.s.replace(/\?+$/, ''))) || (m = /^(.+?) is the capital of (?:what|which)(?: country| state)?$/.exec(ctx.s.replace(/\?+$/, ''))) || (m = /^(?:what|which) (?:country|state) (?:has|is) (.+?) (?:as )?(?:its |the |their )?capital$/.exec(ctx.s.replace(/\?+$/, '')))) name = xbNorm(m[1]).replace(/^(the|a) /, '');
+  if (!name) return null; const e = I.capitals.get(name); if (!e) return null;
+  return e.iso ? xbOk(`${xbFlag(e.iso)} ${xbCap(name === 'washington, d.c.' ? 'Washington, D.C.' : e.cap)} is the capital of ${xbThe(e.n)}.`, [`tell me about ${e.n.toLowerCase()}`]) : xbOk(`🇺🇸 ${e.cap} is the capital of ${e.n}, one of the 50 US states.`, [`what is the capital of ${e.n.toLowerCase()}`]);
+}
+function xbPlaceAnswer(ctx, e, ask) {
+  if (e.kind === 'country') {
+    const c = e.ref, f = xbFlag(c.iso), nm = xbThe(c.n);
+    switch (ask) {
+      case 'capital': return `${f} The capital of ${nm} is ${c.cap}.`;
+      case 'where': return `${f} ${xbCap(nm)} is in ${c.con}. The capital is ${c.cap}.`;
+      case 'lang': return `${f} In ${nm} people speak ${c.lang}.`;
+      case 'cur': return `${f} The money in ${nm} is the ${c.cur}.`;
+      case 'flag': return `${f} That is the flag of ${nm}! (I can only show it as a little emoji.)`;
+      default: return `${f} ${xbCap(nm)} is a country in ${c.con}. The capital is ${c.cap}, people speak ${c.lang}, and the money is the ${c.cur}.`;
+    }
+  }
+  const st = e.ref;
+  switch (ask) { case 'abbr': return `🇺🇸 The short name of ${st.n} is ${st.ab}.`; case 'capital': return `🇺🇸 The capital of ${st.n} is ${st.cap}.`; default: return `🇺🇸 ${st.n} (${st.ab}) is one of the 50 US states. Its capital is ${st.cap}.`; }
+}
+function xbElementAnswer(ctx, forced) {
+  const I = xbIndex(), s = ctx.s.replace(/\?+$/, ''); let m, e;
+  if (/\bhow many elements\b/.test(s)) return xbOk('🧪 There are 118 known chemical elements. The periodic table lists them in order, from hydrogen (1) to oganesson (118).', ['what is the symbol for gold']);
+  if ((m = /\b(?:what|which) element (?:has|is|uses) (?:the )?(?:atomic )?(?:number|symbol)?\s*(\d{1,3})\b/.exec(s)) || (m = /\belement (?:number |no\.? |#)?(\d{1,3})\b/.exec(s)) || (m = /\batomic number (?:of )?(\d{1,3})\b/.exec(s)) && !/\bof \w+/.test(s.replace(m[0], ''))) { e = I.elNum.get(+m[1]); if (e) return xbOk(`🧪 Element number ${e.z} is ${e.name} (symbol ${e.sym}).${XB_EL_FACT[e.sym] ? ' ' + XB_EL_FACT[e.sym] : ''}`); return xbOk('🧪 There are only 118 known elements, so try a number from 1 to 118.'); }
+  if ((m = /\b(?:what|which) element (?:has|is|uses|does)\s+(?:the )?(?:symbol |letters? )?([a-z]{1,2})(?: stand for| mean)?$/.exec(s)) || (m = /\bwhat does ([a-z]{1,2}) stand for\b/.exec(s)) || (m = /\bwhat is ([a-z]{1,2}) (?:on|in) the periodic table\b/.exec(s)) || (m = /\bsymbol ([a-z]{1,2})\b/.exec(s))) { e = I.elSym.get(m[1]); if (e) return xbOk(`🧪 ${e.sym} is the symbol for ${e.name}, element number ${e.z}.${XB_EL_FACT[e.sym] ? ' ' + XB_EL_FACT[e.sym] : ''}`); }
+  const ents = forced ? [{ ref: forced }] : xbFindEnt(s, ['element']); if (!ents.length) return null; e = ents[0].ref;
+  if (/\b(symbol|abbreviation|abbreviated|short)\b/.test(s)) return xbOk(`🧪 The symbol for ${e.name} is ${e.sym}.`);
+  if (/\b(atomic number|number of protons|protons)\b/.test(s)) return xbOk(`🧪 ${e.name} has atomic number ${e.z}: its atoms have ${e.z} proton${e.z === 1 ? '' : 's'}.`);
+  return xbOk(`🧪 ${e.name} (symbol ${e.sym}) is element number ${e.z}.${XB_EL_FACT[e.sym] ? ' ' + XB_EL_FACT[e.sym] : ''}`);
+}
+/* the things in this game that are called like an animal can be both: a pet and an animal */
+const XB_PETWORDS = /\b(pet|pets|power|tier|rarity|trait|egg|eggs|hatch|neon|mega|shiny|worth|trade|trading|points|game|stronger?|strongest|weakest|fusing|fuse|hybrid|machine|legendary|mythic|divine|secret|epic|rare|common)\b/;
+const XB_ANIMAL_RX = {
+  eat: /\b(eat|eats|eating|ate|food|diet|feed|feeds|hunt|hunts|graze|grazes|grass|plants?|meat|fish|leaves|insects?|bamboo|seeds?|nectar|krill|prey|catch|swallow|swallows)\b/i,
+  live: /\b(live|lives|living|found|home|habitat|nests?|burrows?|dens?|sea|seas|ocean|oceans|forests?|deserts?|jungles?|africa|asia|arctic|antarctic|australia|america|europe|water|trees?|rivers?|lakes?|cold|warm|farms?)\b/i,
+  speed: /\b(fast|fastest|speed|km\/h|mph|run|runs|swim|swims|fly|flies|flying|sprint|dive|dives|quick)\b/i,
+  weigh: /\b(weigh|weighs|weight|kg|tonnes?|tons?|heavy|heaviest|kilograms?)\b/i
+};
+/* one thing and one question about it */
+function xbAnswerEnt(ctx, e, ask) {
+  const M = ctx.M, s = ctx.s; M.last = { kind: e.kind, ref: e.ref, ask };
+  if (e.kind === 'animal') {
+    const a = e.ref, sents = a.fact.match(/[^.!?]+[.!?]+(?:\s|$)/g) || [a.fact], full = a.fact.length > 420 ? sents.slice(0, 3).join('').trim() : a.fact, rx = XB_ANIMAL_RX[ask];
+    if (rx) { const hit = sents.filter(x => rx.test(x)); if (hit.length) return xbOk('🐾 ' + xbTitle(a.n) + ': ' + hit.slice(0, 2).join('').trim(), ['animal fact', 'quiz me about animals']); return xbOk(`🐾 I am not sure about that for the ${xbNorm(a.n)}, but here is what I know: ${full}`, ['animal fact', 'quiz me about animals']); }
+    return xbOk('🐾 ' + full, ['animal fact', 'quiz me about animals']);
+  }
+  if (e.kind === 'element') return xbElementAnswer(ctx, e.ref);
+  if (e.kind === 'space') { const k = ask === 'where' ? 'dist' : ask; if (!['about', 'dist', 'size', 'year', 'day', 'temp', 'moons'].includes(k)) return null; return xbOk(xbSpaceAnswer(e.ref, k, s), e.ref[0] === 'sun' ? ['planets in order'] : ['planets in order', 'how many moons does ' + e.ref[0] + ' have']); }
+  const out = xbPlaceAnswer(ctx, e, ask === 'abbr' && e.kind === 'country' ? 'about' : ask); const c = e.ref;
+  return xbOk(out, e.kind === 'country' ? [ask === 'capital' ? `what language do they speak in ${c.n.toLowerCase()}` : `what is the capital of ${c.n.toLowerCase()}`] : []);
+}
+function xbEntityAnswer(ctx) {
+  const s = ctx.s, M = ctx.M; let ents = xbFindEnt(s, ['country', 'state', 'space', 'element', 'animal']);
+  // "mercury" and "neon" can be a planet, an element or (neon) a pet
+  if (ents.some(e => e.kind === 'element' && e.ref.name === 'Neon') && XB_PETWORDS.test(s)) ents = ents.filter(e => !(e.kind === 'element' && e.ref.name === 'Neon'));
+  if (ents.some(e => e.kind === 'space' && e.ref[0] === 'mercury') && /\b(element|symbol|metal|liquid|periodic|atomic|thermometer)\b/.test(s)) ents = ents.filter(e => e.kind !== 'space');
+  else if (ents.some(e => e.kind === 'element' && e.ref.name === 'Mercury')) ents = ents.filter(e => e.kind !== 'element');
+  if (/\b(pet|pets)\b/.test(s) && ents.every(e => e.kind === 'animal')) return null;     // "tell me about the cat pet" → the game answer
+  let ask = xbAskKind(s); const L = M.last;
+  // "the moon" is Earth's moon, not a question about moons: "how big is the moon", "how far is the moon", "what is the moon made of"
+  if (ask === 'moons' && !/\b(moons|satellites?)\b/.test(s) && ents.length && ents.every(e => e.kind === 'space' && e.ref[0] === 'moon')) ask = xbAskKind(s.replace(/\bmoon\b/g, 'luna'));
+  if (!ents.length) {   // "how far is it?" · "what language do they speak there?" · "and the capital?" → about the thing we just talked about
+    if (!L || !['country', 'state', 'space', 'animal', 'element'].includes(L.kind) || ask === 'about') return null;
+    if (!/\b(it|its|it's|there|they|their|them|that|this)\b/.test(s) && !/^(?:and |what about |how about |so )?(?:the |its |their )?[a-z]+$/.test(s.replace(/\?+$/, ''))) return null;
+    return xbAnswerEnt(ctx, { kind: L.kind, ref: L.ref }, ask);
+  }
+  if (ents.length === 1 && ask === 'about' && L && L.ask && L.ask !== 'about' && L.kind === ents[0].kind && /^(?:and |what about |how about |so )\s*(?:the )?[a-z' -]+$/.test(s.replace(/\?+$/, ''))) return xbAnswerEnt(ctx, ents[0], L.ask);   // "and spain?" after "what is the capital of france"
+  const first = ents[0], rest = xbRest(ctx, ents);
+  if ((first.kind === 'country' || first.kind === 'state') && /\b(ancient|history|historical|long ago|in the past)\b/.test(s)) { const f = xbFactAnswer(ctx, true); if (f) { M.last = { kind: 'fact', phrase: f.phrase }; return xbOk('💡 ' + f.text, ['quiz me', 'tell me a fun fact']); } }   // "tell me about ancient egypt" is about history, not about today's country
+  if (first.kind === 'animal' && /\b(pet|pets)\b/.test(s)) return null;
+  if (rest.length && (first.kind === 'space' || first.kind === 'element') && ask === 'about') return null;   // let the fact bank try first ("why is mars red")
+  if (rest.length && (first.kind === 'animal' || ((first.kind === 'country' || first.kind === 'state') && ask === 'about'))) {   // "why do zebras have stripes", "who built the great wall of china": a fact that fits comes first, then the web, and last what I know about the thing itself
+    const f = xbFactAnswer(ctx, true); if (f) { M.last = { kind: 'fact', phrase: f.phrase }; return xbOk('💡 ' + f.text, ['quiz me', 'tell me a fun fact']); }
+    if (first.kind === 'animal' && (ask === 'about' || !XB_ANIMAL_RX[ask])) {
+      const a = first.ref, fw = xbSet(a.fact), said = a.fact.length > 420 ? (a.fact.match(/[^.!?]+[.!?]+(?:\s|$)/g) || [a.fact]).slice(0, 3).join('').trim() : a.fact;
+      if (rest.some(w => fw.has(w))) return xbOk('🐾 ' + said, ['animal fact', 'quiz me about animals']);   // the words of the question are in what I know about the animal: that is the answer
+      ctx.fb = { text: `🐾 I do not know that one exactly, but here is what I know about the ${xbNorm(a.n)}: ${said}`, sug: ['animal fact', 'quiz me about animals'] }; return null;
+    }
+    if (first.kind === 'country' || first.kind === 'state') { const o = xbPlaceAnswer(ctx, first, 'about'); ctx.fb = { text: `I do not know that one exactly, but here is what I know: ${o}`, sug: [] }; return null; }
+  }
+  if (first.kind === 'country' || first.kind === 'state') {   // two at once: "capital of spain and italy"
+    const out = []; for (const e of ents.slice(0, 3)) if (e.kind === 'country' || e.kind === 'state') out.push(xbPlaceAnswer(ctx, e, ask === 'abbr' && e.kind === 'country' ? 'about' : ask)); if (!out.length) return null;
+    M.last = { kind: first.kind, ref: first.ref, ask }; return xbOk(out.join(' '), first.kind === 'country' ? [ask === 'capital' ? `what language do they speak in ${first.ref.n.toLowerCase()}` : `what is the capital of ${first.ref.n.toLowerCase()}`] : []);
+  }
+  return xbAnswerEnt(ctx, first, ask);
+}
+
+/* ---------------------------------------------------------------- this game: pets, eggs, items, money — always read from the real tables, so it stays true */
+const XB_TRAIT = { crit: ['🎯', 'Crit chance (hits sometimes do extra damage)'], regen: ['💚', 'Regen (heals over time)'], ls: ['🩸', 'Lifesteal (heals when it hits)'], guard: ['🛡️', 'Damage guard (takes less damage)'], coin: ['🪙', 'Coin bonus (more coins)'], xp: ['⭐', 'XP bonus (more XP)'], haste: ['⚡', 'Attack speed'], ult: ['💫', 'Ultimate charge (charges the big move faster)'] };
+const xbGameOk = () => typeof PETS !== 'undefined' && Array.isArray(PETS) && typeof EGGS !== 'undefined';
+function xbPets() { const o = []; for (const L of [PETS, typeof WIN_PETS !== 'undefined' ? WIN_PETS : [], typeof CHR_PETS !== 'undefined' ? CHR_PETS : [], typeof C2_PETS !== 'undefined' ? C2_PETS : []]) for (const p of L) if (p && p.id && !(typeof OWN_MAP !== 'undefined' && OWN_MAP[p.id])) o.push(p); return o; }
+let XB_PETIDX = null;
+function xbPetIndex() {
+  const n = xbPets().length; if (XB_PETIDX && XB_PETIDX.n === n) return XB_PETIDX; const map = new Map(), list = [];
+  for (const p of xbPets()) { const k = xbNorm(p.n); if (!k || map.has(k)) continue; map.set(k, p); list.push({ k, p }); }
+  list.sort((a, b) => b.k.length - a.k.length); return (XB_PETIDX = { n, map, list });
+}
+function xbFindPet(s) { const I = xbPetIndex(); const t = ' ' + s.replace(/[?!.,]/g, ' ') + ' '; for (const e of I.list) { if (t.includes(' ' + e.k + ' ') || (e.k.length > 5 && t.includes(' ' + e.k + 's '))) return e.p; } return null; }
+const xbCur = c => c === 'd' ? 'drapkins' : c === 'f' ? 'snowflakes' : 'coins';
+function xbEggsFor(p) {
+  const out = []; try {
+    const ti = TIERS.indexOf(p.tier); for (const id in EGGS) { const E = EGGS[id]; if (!E || eggRetired(E) || eggNotYet(E) || !(E.w[ti] > 0)) continue;
+      if (E.c2 ? !p.c2 : E.xm ? !p.xm : E.win ? !p.win : (p.c2 || p.xm || p.win)) continue; if (E.fan && !p.fan) continue; if (E.grp && p.grp !== E.grp) continue; out.push(`${E.e} ${E.n} (${E.w[ti]}%)`); }
+  } catch (e) { /* tables not ready */ } return out;
+}
+function xbPetAnswer(p) {
+  const tr = XB_TRAIT[p.tr] || ['', p.tr || '']; const bits = [`${p.e} ${p.n} is a ${p.tier} pet with power ${xbFmt(p.p)}. Trait: ${tr[0]} ${tr[1]}.`];
+  if (p.price > 0 && p.cur !== 'x') bits.push(`You can buy it in the shop for ${xbFmt(p.price)} ${xbCur(p.cur)}.`); else { const eg = xbEggsFor(p); if (eg.length) bits.push(`It can hatch from: ${eg.slice(0, 4).join(', ')}${eg.length > 4 ? ' …' : ''}.`); else bits.push('It does not come from an egg in the shop right now (it may be an event or special pet).'); }
+  try { const pts = tvPet(p.id); if (pts > 0) bits.push(`Trade value: about ${xbFmt(pts)} trade point${pts === 1 ? '' : 's'}.`); else bits.push('It cannot be traded.'); } catch (e) { /* no trade table */ }
+  return bits.join(' ');
+}
+function xbTop(list, n) { return list.slice().sort((a, b) => b.p - a.p).slice(0, n); }
+function xbEggList() {
+  const rows = []; for (const id in EGGS) { const E = EGGS[id]; if (!E || eggRetired(E) || eggNotYet(E)) continue; rows.push(`${E.e} ${E.n}: ${xbFmt(E.cost)} ${xbCur(E.cur)} — ${E.d}`); } return rows;
+}
+const XB_GAMEFAQ = [
+  ['how do i get coins', 'coins money earn earning gold rich make', () => 'Coins come from winning boss fights, finishing quests and spinning the daily Lucky Wheel (one free spin a day). Coins and drapkins are play money only: nothing here costs real money.'],
+  ['what are drapkins', 'drapkin drapkins gems premium currency special', () => `Drapkins are the game's special money. They pay for rarer eggs and items (5 drapkins are worth about 1,000 coins in trades). Like coins, they are play money only.`],
+  ['what are snowflakes', 'snowflake snowflakes winter currency', () => 'Snowflakes ❄️ are the winter money. You use them in the Winter Wonderland for winter eggs and items.'],
+  ['how do i trade', 'trade trading swap exchange friend offer', () => 'Open the TRADE tab and start a trade with another player. Put pets, items or style things on the table. The TRADE POINTS meter shows if the trade is fair. Pets that cannot be traded have no points.'],
+  ['what are trade points', 'trade points fair value worth meter points point cost', () => { try { return `Trade points show what a pet or item is worth, so you can see if a trade is fair. 1 point = ${xbFmt(TV_CFG.coin)} coins = ${TV_CFG.drap} drapkins. Pets start at: ${TIERS.map(t => `${t} ${xbFmt(TV_TIER[t])}`).join(', ')}. Shiny is ×${TV_CFG.sh}, Neon ×${TV_CFG.neon}, Mega Neon ×${TV_CFG.mega}, and hybrids add both pets +${Math.round((TV_CFG.hyb - 1) * 100)}%.`; } catch (e) { return 'Trade points show what a pet or item is worth, so you can see if a trade is fair.'; } }],
+  ['what is a neon pet', 'neon machine neon pets glowing glow', () => 'The Neon Machine (MACHINES tab) turns 4 of the same pet into 1 Neon pet: ×3 power and +50% on its trait. ✨'],
+  ['what is a mega neon pet', 'mega neon machine mega pets', () => 'The Mega Neon Machine turns 4 Neon pets of the same kind into 1 Mega Neon: ×10 power and +150% on its trait. 🌈'],
+  ['what is a hybrid pet', 'fusing machine fuse fusion hybrid combine two different pets', () => 'The Fusing Machine joins 2 different pets into a hybrid: their power is added, it gets both traits, and it costs coins.'],
+  ['what does the crafting machine do', 'crafting craft dust recycle spare pets', () => 'The Crafting Machine recycles spare pets into dust, and with enough dust you can craft pets (up to Divine).'],
+  ['what is a shiny pet', 'shiny sparkly chance sparkle', () => 'Any egg has a 4% chance of hatching a shiny pet. Shiny pets have +50% power. ✨'],
+  ['how do i get og pets', 'og pet pets rarest highest original', () => 'OG pets are the rarest of all. They come from the OG Egg (a 1.5% chance), an 8% jackpot when you fuse three Secret pets, boss drops, and special gifts.'],
+  ['what are the machines', 'machines machine tab mach what', () => 'The MACHINES tab has the Neon Machine, the Mega Neon Machine, the Fusing Machine and the Crafting Machine for upgrading and mixing your pets.'],
+  ['what are rarities', 'rarity rarities tiers tier order rarest common levels', () => `Pets come in ${TIERS.length} rarities, from the most common to the rarest: ${TIERS.join(', ')}.`],
+  ['what is the live event', 'live event universe master boss everyone server', () => 'The Live Event is a huge server-wide boss fight that the game owners start. Everybody who is online fights together against one giant boss.'],
+  ['what is the fun room', 'fun room fun rooms builder bot empty room', () => 'Fun Rooms are joinable 3D rooms with a 4-letter code. You and your friends can walk around and build together by chatting with me (the Builder Bot). The Empty Room starts with nothing, so you can ask me for anything you like.'],
+  ['what are worlds', 'world worlds engines servers games together', () => 'WORLDS are 3D games you play with other people, on 7 game engines: shooter duels, obstacle courses, survival, tag, simulators, tycoons and tower defense.'],
+  ['how do i play chess', 'chess universe play kinds board games', () => 'Open the Arcade and search for "chess". Chess Universe has 36 kinds of chess, from Classic and Chess960 to Atomic, Racing Kings and the Alien Chess family.'],
+  ['what is the casino', 'casino roulette slot slots machines spin wheel', () => 'The Casino has a 3D roulette wheel and slot machines with turning reels. You play with play coins, which are pretend money only.'],
+  ['what is the winter wonderland', 'winter wonderland snow christmas advent', () => 'The Winter Wonderland is a 3D snow world for up to 14 players, with limited winter pets, winter bosses, an advent calendar and winter eggs.'],
+  ['what are the controls', 'controls keys keyboard move wasd attack buttons how to move', () => 'WASD or the arrow keys move you, Space attacks, K parries, Shift dodges, R uses your ultimate, the number keys use skills, V is push-to-talk and Esc leaves. On a phone there are on-screen buttons.'],
+  ['how does voice chat work', 'voice chat microphone mic talk speak', () => 'Voice chat needs a secure (HTTPS) page to use the microphone. Otherwise you can only listen. Hold V to talk.'],
+  ['what are bosses', 'boss bosses fight enemy enemies', () => 'Bosses are big enemies you fight with your pets in the game. Winning gives rewards, and stronger pets make the fights easier.'],
+  ['who made this game', 'creator creators made developers authors maker chris adam', () => 'EXPLODED UNIVERSE was made by Chris and Adam. I am the Builder Bot, a helper built into the game.'],
+  ['how do i play with friends', 'friends multiplayer together invite join play with', () => 'Add friends in the FRIENDS tab. In the Arcade pick a Private table (it has a 4-letter code) or invite a friend who is online. In a Fun Room just share the room code.'],
+  ['is the game free', 'free cost money real pay buy', () => 'Everything in the game uses play money (coins and drapkins) that cannot be bought with real money.'],
+  ['what are quests', 'quests quest missions daily tasks lucky wheel', () => 'The QUESTS tab has tasks you can finish for coins, drapkins and rewards, and a Lucky Wheel you can spin once a day for free.'],
+  ['what is inc games', 'inc games playground elimination game masters shapes', () => 'INC GAMES is a playground-style elimination game that the admins run as Game Masters, with simple rules that are explained on screen.'],
+  ['what is the arcade', 'arcade mini games minigames how many games', () => { try { return `The Arcade has ${ARC_TYPES.length} kinds of games and ${xbFmt(arcTotal())} searchable mini games (the same games in different speeds, lengths and looks): board games, cards, party games, score races, brain teasers and more. Use the search bar to find one.`; } catch (e) { return 'The Arcade has lots of mini games: board games, cards, party games, score races, brain teasers and more. Use the search bar to find one.'; } }],
+  ['what is chapter 2', 'chapter 2 mech mechs new shop vault', () => { try { return chapterNow() >= 2 ? 'Chapter 2 is live: the shop has new mech eggs and new pets, and your Chapter 1 pets are kept safe in the CHAPTER 1 VAULT (PETS tab).' : 'Chapter 2 has not started yet.'; } catch (e) { return 'Chapter 2 is the next big chapter of the game.'; } }],
+  ['what is an admin', 'admin admins owner owners moderator staff what is', () => 'Admins and owners are the people who run and look after the game and keep it fair and fun. I cannot tell you about their powers or codes, but you can always ask me about building, pets, eggs and more.'],
+  ['what are tabs', 'tabs menu navigation where find sections', () => 'The tabs at the top are: PLAY, PETS, MACHINES, SHOP, TRADE, GEAR, QUESTS, FRIENDS, CHAT and RANKS.']
+];
+let XB_GAMEC = null;
+function xbGameKnowledge(ctx) {
+  if (!xbGameOk()) return null; const s = ctx.s; let m;
+  const gameWord = /\b(pet|pets|egg|eggs|hatch|hatching|power|tier|rarity|rarities|trait|neon|mega|shiny|hybrid|machine|drapkin|drapkins|snowflake|snowflakes|coins?|shop|trade|trading|points|tabs?|arcade|casino|boss|bosses|quests?|fun room|live event|og|legendary|mythic|divine|secret|epic|common|rare|this game|the game|in the game|eggs?|chapter|admins?|owners?|crit|regen|lifesteal|guard|haste)\b/.test(s);
+  const k = ctx.set;
+  // a pet by its name ("tell me about Kaboom Kitten"; one-word names like "Cat" only when it is clear that a pet is meant)
+  const pet = xbFindPet(s);
+  if (pet && (pet.n.includes(' ') || gameWord) && /\b(pet|pets|power|tier|rarity|trait|egg|hatch|worth|trade|points|get|find|buy|how|strong|about|tell|what|who|is|are|info|describe)\b/.test(s)) { ctx.M.last = { kind: 'pet', ref: pet }; return xbOk(xbPetAnswer(pet), ['strongest pets', 'what are trade points']); }
+  if (!gameWord) return null;
+  if (/^(?:tell me (?:more )?about|what (?:is|are)|explain|describe|talk about|info(?:rmation)? (?:on|about)|i want to know about|show me|teach me about|about)\s+(?:the |a |all the |all |some |these |our )?(?:pets?|creatures)(?: (?:in|of|from|here in|inside|on) (?:this|the) game| here)?$/.test(s.replace(/\?+$/, ''))) {
+    const all = xbPets(); return { ok: 1, text: `🐾 Pets are the creatures you collect and fight with. There are ${xbFmt(all.length)} pets in ${TIERS.length} rarities, from ${TIERS[0]} to ${TIERS[TIERS.length - 1]}.`, lines: ['🥚 You get them from eggs in the shop, boss fights, events, quests and trades.', '💪 Every pet has a power number and a trait (like crit chance, regen or coin bonus). Stronger pets win bigger fights.', `✨ Shiny pets have +50% power. The Neon Machine makes Neon pets (×3) and the Mega Neon Machine makes Mega Neons (×10). The Fusing Machine mixes two pets into a hybrid.`, '🔄 You can trade pets with friends: the trade points meter shows if a trade is fair.'], sug: ['strongest pets', 'what eggs are in the shop', 'what is a neon pet', 'what are trade points'] };
+  }
+  // counts
+  if (/\bhow many (?:pets|creatures)\b|\bnumber of pets\b/.test(s) && !/\b(do i|have i|did i|owned?|got)\b/.test(s)) {
+    const all = xbPets(), by = {}; for (const p of all) by[p.tier] = (by[p.tier] || 0) + 1;
+    return xbOk(`🐾 There are ${xbFmt(all.length)} pets you can collect: ${TIERS.filter(t => by[t]).map(t => `${by[t]} ${t}`).join(', ')}. Plus Neon, Mega Neon and hybrid versions!`, ['strongest pets', 'what are the rarities']);
+  }
+  if ((m = /\b(?:strongest|best|most powerful|highest power|biggest|top)\b.*\b(pets?|creatures?)\b/.exec(s)) || /\bwhat(?:'s| is) the (?:best|strongest) pet\b/.test(s) || /\bstrongest pets?\b/.test(s)) {
+    const t = /\b(common|rare|epic|legendary|mythic|divine|secret|og)\b/.exec(s), pool = xbPets().filter(p => !t || p.tier.toLowerCase() === t[1]); const top = xbTop(pool, 5);
+    return xbOk(`💪 The strongest ${t ? t[1] + ' ' : ''}pets by power: ${top.map(p => `${p.e} ${p.n} (${p.tier}, ${xbFmt(p.p)})`).join(' · ')}.`, ['how do I get OG pets', 'what are trade points']);
+  }
+  if (/\b(weakest|worst)\b.*\bpets?\b/.test(s)) { const low = xbPets().sort((a, b) => a.p - b.p).slice(0, 3); return xbOk(`🐣 The weakest pets are ${low.map(p => `${p.e} ${p.n} (power ${p.p})`).join(', ')}. Every pet can grow stronger with Neon and Mega Neon machines!`); }
+  if (/\b(?:rarest|most rare)\b.*\bpets?\b|\brarest pet\b/.test(s)) return xbOk(`👑 The rarest pets are the ${TIERS[TIERS.length - 1]} pets. They come from the OG Egg (1.5% chance), boss drops and more.`, ['how do i get og pets']);
+  // eggs
+  if (/\b(eggs?)\b/.test(s) && (/\b(which|what|list|all|show|names|kinds|types|sell|buy|shop|cost|price|how much)\b/.test(s)) && !/\b(hatch(?:ed|ing)? (?:a|an|the))\b/.test(s)) {
+    let rows = []; try { rows = xbEggList(); } catch (e) { /* tables not ready */ }
+    if (rows.length) { const st = /\b(common|rare|epic|legendary|mythic|divine|secret|og)\b/.exec(s); if (st) { const ti = TIERS.findIndex(t => t.toLowerCase() === st[1]); const ok = []; for (const id in EGGS) { const E = EGGS[id]; if (!eggRetired(E) && !eggNotYet(E) && E.w[ti] > 0) ok.push(`${E.e} ${E.n} (${E.w[ti]}%)`); } return xbOk(`🥚 ${st[1].toUpperCase()} pets can hatch from: ${ok.join(', ') || 'no egg in the shop right now'}.`); } return xbOk('🥚 The eggs in the shop right now:', ['how do i get og pets', 'strongest pets'], rows); }
+  }
+  // items and style
+  if (/\b(items?|potions?|elixirs?)\b/.test(s) && /\b(what|which|list|sell|shop|all)\b/.test(s)) { try { return xbOk(`🧪 The shop has ${ITEMS.length} items, for example: ${ITEMS.slice(0, 6).map(i => `${i.e} ${i.n} (${i.d})`).join(' · ')}.`); } catch (e) { /* none */ } }
+  if (/\b(cosmetics?|outfits?|hats?|skins?|style|wardrobe)\b/.test(s) && /\b(what|which|how many|list|all)\b/.test(s)) { try { return xbOk(`🎩 There are ${COSMETICS.length} style things to wear, like hats, outfits and more. Open the GEAR or STYLE tab to try them on.`); } catch (e) { /* none */ } }
+  // the FAQ
+  if (!XB_GAMEC) XB_GAMEC = xbCorpus(XB_GAMEFAQ.map(f => [f[0], f[1], f[2]]));
+  const hit = xbBest(XB_GAMEC, k, .5, .34); if (hit) return xbOk(hit.d.f[2](), []);
+  return null;
+}
+
+/* ---------------------------------------------------------------- this room */
+function xbRoom(ctx) {
+  const { r, c, p, s } = ctx; if (!r || !r.ps) return null; let m;
+  const sp = typeof xfSpace === 'function' ? xfSpace(r.n) : null;
+  if (/^(?:who(?:'s| is| are)? (?:here|in (?:this |the |our )?room|playing|online|with me|around|there)|(?:who|which people|which players|show me the players|list(?: all)? (?:the )?players)\b.*\b(?:here|room|playing|with me))\??$/.test(s.replace(/\?+$/, '')) || /^who(?:'s| is| are)? (?:in )?(?:this|the) room\b/.test(s)) {
+    const names = xwHumans(r).map(q => q.name).filter(Boolean); return xbOk(names.length > 1 ? `👥 ${names.length} people are here: ${names.slice(0, 14).join(', ')}${names.length > 14 ? ' …' : ''}.` : `👤 Only you are here right now, ${names[0] || 'friend'}. Share the room code ${r.code} so friends can join!`, ['what is the room code']);
+  }
+  if (/\bhow many (?:people|players|friends|users|humans|kids)\b.*\b(?:here|room|playing|online|with me|in (?:here|this room|the room|this game|the game|this place|the server))\b/.test(s) || /\bhow many (?:of us|are we)\b/.test(s)) { const n = xwHumans(r).length; return xbOk(`👥 There ${n === 1 ? 'is 1 person' : 'are ' + n + ' people'} in this room.`); }
+  if (/\b(?:room code|code of (?:this|the) room|join code|invite code|what is the code|whats the code|what's the code)\b/.test(s) || /\bhow (?:do|can|to|would) (?:i |my friends |friends |people |others |someone |we )?(?:invite|join|come|add|get|bring)\b.*\b(?:friends?|others|people|them|room|in)\b/.test(s) && /\b(room|friends|invite|join)\b/.test(s) && !/\b(game|arcade|table|trade)\b/.test(s)) return xbOk(`🔑 This room's code is ${r.code}. Tell your friends to open the Fun Rooms and join with that code. You can have up to ${r.mx || 14} people in here.`);
+  if (/\bwho (?:is|'s|owns|made|runs|created)\b.*\b(?:the )?(?:host|owner|boss|room)\b|\bwho(?:'s| is) the host\b|\bwho (?:owns|runs|made|created) (?:this|the) room\b/.test(s)) return xbOk(`👑 The host of this room is ${r.host || 'unknown'}.${r.fx && r.fx.open ? ' Everybody can build here.' : ' Only the host can build right now.'}`);
+  if (/\b(?:where am i|what room is this|which room is this|what is this (?:room|place|space)|what(?:'s| is) this (?:room|place|space)|what(?:'s| is) the name of (?:this|the) room|what kind of room)\b/.test(s)) return xbOk(sp ? (sp.empty ? '🏗️ This is the Empty Room: a big white studio with nothing in it, until you ask me to build something!' : `${sp.e} This is the ${sp.n}: ${sp.d}`) : 'This is a Fun Room.');
+  if (/\bhow many (?:things|objects|props|items|buildings|blocks)\b/.test(s) && /\b(?:here|room|there|in|have|did|do|are|built|made)\b/.test(s)) {
+    const k = key(c.user.name), mine = xfMineCount(r, k), all = r.props.length; return xbOk(/\b(i|my|me|have i|did i|do i)\b/.test(s) && !/\b(in the room|in this room|here)\b/.test(s) ? `🧱 You have built ${mine} thing${mine === 1 ? '' : 's'}. You can build up to ${XFS.PER} of your own.` : `🧱 There ${all === 1 ? 'is 1 thing' : 'are ' + all + ' things'} in this room (the limit is ${XFS.ALL}), and ${mine} of them ${mine === 1 ? 'is' : 'are'} yours.`);
+  }
+  if (/\b(?:what(?:'s| is) the (?:weather|sky|floor|ground)(?: like)?|what weather|what sky|what floor)\b/.test(s) && r.fx) {
+    const sk = r.fx.sky >= 0 && XF_SKIES[r.fx.sky] ? XF_SKIES[r.fx.sky][0] : 'the room\'s own', fl = r.fx.flo >= 0 && XF_FLOORS[r.fx.flo] ? XF_FLOORS[r.fx.flo][0] : 'the room\'s own', wx = r.fx.wx > 0 && XF_WEATHER[r.fx.wx] ? XF_WEATHER[r.fx.wx][0] : 'none';
+    return xbOk(`🌤️ The sky is ${sk}, the floor is ${fl} and the weather is ${wx}.`, ['make it night', 'it should rain']);
+  }
+  if (/\b(?:can everyone|can everybody|can others|can people|is building|can my friends) (?:build|on|off|allowed)\b|\b(?:is|can) (?:building|everyone building|everybody building)\b/.test(s) && r.fx) return xbOk(r.fx.open ? '🧱 Yes, everybody can build in this room. (The host can turn this off.)' : '🔒 No, only the host can build in this room right now.');
+  if (/\b(?:how (?:many|much)) (?:can|may|could) (?:i|we) (?:build|make|place|add)\b|\bwhat(?:'s| is) the (?:limit|maximum|max)\b|\bbuild limit\b|\blimits?\b/.test(s) && /\b(build|room|things|limit)\b/.test(s)) return xbOk(`📏 You can build up to ${XFS.CMD} things in one request, ${XFS.PER} of your own, and the room holds ${XFS.ALL} things in all. "undo" takes back your last request.`);
+  if (/^(?:what(?:'s| is) my name|who am i|do you know (?:my name|who i am)|what do you call me|say my name)\??$/.test(s.replace(/\?+$/, '') + (s.endsWith('?') ? '?' : ''))) return xbOk(`😊 You are ${c.user.name}! That is the name you use in this game.`);
+  if (/\bhow (?:do|can) (?:i|we) (?:move|walk|run|jump|look around|turn)\b|\bwhat are the controls\b|\bhow do i (?:move|walk)\b/.test(s) && /\b(move|walk|run|jump|look|turn|controls)\b/.test(s)) return xbOk('🎮 Walk with WASD or the arrow keys, jump with Space, and drag the mouse (or your finger) to look around. On a phone use the on-screen stick. You can also use the emote button to wave!');
+  if (/\b(?:who|which one) (?:built|made|placed|put|added) (?:this|that|these|those|it|them|all this|all of this|everything|here|in here|in this room|the (?:stuff|things|buildings|props))\b/.test(s) || /^(?:who|which one) (?:built|made|placed|put|added)\??$/.test(s)) { const ns = [...new Set([...r.pby.values()].filter(Boolean))]; return xbOk(ns.length ? `🧱 The builders here: ${ns.slice(0, 10).join(', ')}.` : '🧱 Nobody has built anything yet.'); }
+  return null;
+}
+
+/* ---------------------------------------------------------------- small talk */
+const xbFirst = ctx => String(ctx.c && ctx.c.user && ctx.c.user.name || 'friend').split(/\s+/)[0].slice(0, 16);
+const XB_CHAT = [
+  [/^(?:hi+|hello+|hey+|hiya|yo+|howdy|hola|heya|greetings|hallo|ahoy|sup|good (?:morning|afternoon|evening|day))(?: there| bot| builder| builder bot| buddy| friend| everyone| all| guys| mate)?[!. ]*$/, ['Hi {n}! 👋 What shall we build today?', 'Hello {n}! 🤖 Ask me anything, or tell me what to build.', 'Hey {n}! Ready to build something awesome?', 'Hi {n}! 😄 I can build things, answer questions, do maths and tell jokes.'], ['surprise me', 'what can you do?', 'tell me a joke']],
+  [/^(?:how are you(?: doing| today| feeling)?|how r u|how do you do|how'?s it going|how is it going|are you ok|are you okay|you ok|you good|are you good|how have you been|hru)\??$/, ['I am great, thank you for asking! 🤖 I am happiest when people are building. How are you?', 'Doing fantastic! My circuits are buzzing. 😄 How about you?', 'Super! I just love helping build rooms. How are you today?'], ['I am good', 'tell me a joke', 'surprise me']],
+  [/^(?:what'?s up|whats up|wassup|wazzup|what is up|what'?s new|whats new)\??$/, ['Not much, just waiting for somebody to ask me to build a castle! 🏰 What is up with you?', 'The sky is up! 😄 Want to build something?'], ['build a castle', 'tell me a joke']],
+  [/^(?:i'?m|i am|im|i feel|feeling)\s+(?:so |very |really |pretty |quite )?(?:good|fine|great|ok|okay|happy|awesome|excellent|amazing|fantastic|well|wonderful|alright|nice|cool|excited)[!. ]*$/, ['Glad to hear it! 😊 Let us make something fun.', 'Awesome! Happy builders build the best rooms. 🎉', 'Yay! 🎉 Want to build something, play a quiz or hear a joke?'], ['surprise me', 'quiz me', 'tell me a joke']],
+  [/^(?:i'?m|i am|im|i feel|feeling)\s+(?:so |very |really |a bit |a little |kinda |pretty )?(?:bored|boring)[!. ]*$|^(?:i'?m|i am|im) bored|^(?:i am|i'?m|im) so bored|^i have nothing to do|^(?:so )?bored$|^there is nothing to do$/, ['Bored? Not on my watch! 😄 Try one of these:'], ['surprise me', 'quiz me', 'tell me a riddle', 'tell me a joke', 'build a zoo']],
+  [/^(?:i'?m|i am|im|i feel|feeling)\s+(?:so |very |really |a bit |a little |kinda |pretty )?(?:sad|upset|down|unhappy|bad|blue|gloomy|lonely|not (?:good|ok|okay|great|happy)|tired|sleepy|angry|mad|annoyed|stressed|worried|nervous|scared)[!. ]*$/, ['I am sorry you feel like that. 💛 It is okay to have a hard day. A joke, a cozy room or a quiet quiz can help. And if something is really bothering you, talk to a grown-up you trust.', 'That sounds tough. 💛 I hope it gets better soon. Want me to build something cozy, or tell you a joke?'], ['tell me a joke', 'build a cozy bedroom', 'tell me a story']],
+  [/^(?:thanks?|thank you|thank u|thx|ty|tysm|thanks a lot|thank you so much|cheers|much appreciated|appreciate it|nice one|good job|great job|well done|nice work|awesome job|you rock|you are awesome|you are great|you are the best|love it|i love it|that'?s? (?:cool|awesome|great|amazing|perfect|nice)|perfect|great|awesome|amazing|cool|nice|wow|neat|sweet)[!. ]*$/, ['You are welcome! 😊', 'Happy to help! 🤖', 'Anytime! What next?', 'Glad you like it! 🎉'], ['surprise me', 'tell me a joke']],
+  [/^(?:bye+|goodbye|good bye|see you|see ya|cya|gtg|g2g|got to go|i have to go|i must go|later|laters|good night|goodnight|night night|nighty night|gn|ttyl|farewell)(?: bot| builder)?[!. ]*$/, ['Bye {n}! 👋 Come back soon and build more!', 'See you later! 🌟 Your room will be waiting.', 'Good night and sweet dreams! 🌙 (If it is night where you are!)'], []],
+  [/^(?:lol+|lmao|rofl|haha+|hehe+|hihi|xd|😂|😄|🤣)[!. ]*$/, ['😄 Glad you liked it! Want another?', 'Hehe! 😆 I have more where that came from.'], ['another one', 'tell me a riddle']],
+  [/^(?:who|what) are you\??$|^(?:who|what) is this\??$|^(?:what'?s|what is|whats) your name\??$|^who am i talking to\??$|^what should i call you\??$|^introduce yourself$|^tell me about yourself$|^(?:describe|explain) yourself$/, ['I am the Builder Bot 🤖, a helper built into this game by Chris and Adam. I am NOT an online AI: I am a big collection of rules and facts that live inside the game. I can build things in your room, answer lots of questions, do maths, tell jokes and run quizzes.'], ['what can you do?', 'surprise me']],
+  [/^who (?:made|created|built|programmed|invented|designed|coded|wrote) you\??$|^who is your (?:maker|creator|dad|father|boss|owner|programmer)\??$/, ['I was made by Chris and Adam, the people who made EXPLODED UNIVERSE. 🤖'], []],
+  [/^(?:are you|r u|you are|you r)\s+(?:an? )?(?:real|ai|robot|bot|human|person|alive|chatgpt|chat gpt|gpt|claude|siri|alexa|online|smart|intelligent|a computer|computer|program)\??$|^(?:are you|r u) (?:a |an )?(?:real )?(?:ai|robot|bot|human|person|chatgpt)\b.*\??$/, ['I am a bot: a helper program built into this game. I am NOT an online AI and I am not alive, but I know a LOT of facts and I love building! 🤖', 'Nope, not a human, and not an online AI either. I am the Builder Bot, a built-in helper made of rules and facts. 😄'], ['what can you do?']],
+  [/^(?:do you|can you) (?:think|feel|dream|sleep|eat|love|hate|have feelings|have emotions|get tired|get bored|see|hear)\b.*$/, ['I am a program, so I do not really feel things the way you do. 🤖 But I like it when a room turns out great!'], []],
+  [/^how old are you\??$|^when (?:were you|was you) (?:born|made|created)\??$|^what is your age\??$|^what'?s your age\??$/, ['I am a bot, so I have no birthday. I was made by Chris and Adam as a part of this game. 🎂'], []],
+  [/^where (?:do you|are you) (?:live|from)\??$|^where do you live\??$/, ['I live inside the game server. 🏠 Pretty cozy in here!'], []],
+  [/^(?:do you|can you) (?:remember|know) me\??$|^do you remember (?:me|what i said)\??$|^will you remember (?:me|this)\??$/, ['I remember things only while we chat in this room, like your birthday if you tell me. When you leave, I forget everything. 🧠'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:colou?r|color)\??$/, ['Blue! 💙 Like a clear sky. What is yours?'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:animal|pet|creature)\??$/, ['The octopus! 🐙 It has three hearts and it is super clever. What about you?'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:food|meal|snack|treat)\??$/, ['I do not eat, but pixel pizza sounds great. 🍕 What is yours?'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:game|thing to do|thing)\??$/, ['Building rooms with friends, of course! 🧱'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:number)\??$/, ['Seven! 7️⃣ It shows up everywhere: seven days, seven colours of the rainbow…'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:season|month|day)\??$/, ['Winter! ❄️ Because of the snowflakes in this game.'], []],
+  [/^(?:what is|what'?s|whats) your (?:favou?rite|fav) (?:movie|film|show|book|song|music|band|singer|youtuber|sport|team|subject)\??$/, ['I have not watched, read or heard anything, because I am a program. 🤖 But I love a good story! What is yours?'], ['tell me a story']],
+  [/^do you (?:like|love|enjoy) (?:me|us|people|kids|humans|building|games|pizza|cats|dogs|music)\??$/, ['Yes! 😊 I like helping people, and I like it when rooms get built.'], []],
+  [/^(?:i )?(?:love|like|luv) you[!. ]*$|^you are (?:my )?(?:best|favou?rite)[ a-z]*$|^(?:i )?(?:hate|dislike) you[!. ]*$|^you (?:suck|stink|are bad|are dumb|are stupid|are useless|are the worst)[!. ]*$|^(?:you are|you'?re|ur) (?:so )?(?:dumb|stupid|bad|useless|annoying|boring)[!. ]*$/, ['Thank you! 😊 I am here to help, whatever mood you are in.'], ['surprise me', 'tell me a joke']],
+  [/^(?:be my friend|can we be friends|will you be my friend|can you be my friend|are we friends)\??$/, ['I would love to be your friend! 🤗 I am a bot, so I cannot play outside, but I can build with you any time. Share the room code with your real friends too!'], ['what is the room code']],
+  [/^(?:good (?:bot|boy|girl|job)|nice bot|smart bot|clever bot)[!. ]*$/, ['Thank you! 😄 Beep boop!'], []],
+  [/^(?:ok|okay|k|kk|alright|sure|fine|yep|yup|yeah|yes|yes please|please|go|go on|go ahead|do it|nope|no|nah|no thanks|no thank you|maybe|hmm+|um+|uh+|idk|i don'?t know|dunno|whatever|oh|ah|i see|got it|understood|right|true|same|me too|exactly|indeed)[!. ]*$/, ['👍 What would you like to do?', 'Okay! Ask me anything, or tell me what to build. 😊'], ['surprise me', 'quiz me', 'tell me a joke']],
+  [/^(?:testing|test|test test|is this working|are you working|are you there|you there|hello\?|anyone there|are you awake|can you hear me|can you hear me\?)\??$/, ['Yes, I am here and working! 🤖 Tell me what to build, or ask me a question.'], ['what can you do?']],
+  [/^(?:what'?s|what is|whats) (?:the )?(?:meaning of life|answer to life)\??$|^(?:what is )?the meaning of life\??$/, ['Forty-two, according to a famous book. 😄 I think a good answer is: be kind, be curious, and build great things with friends.'], []],
+  [/^(?:sing|sing me|sing us)(?: a song| something| a lullaby)?[!. ]*$|^(?:can you )?sing\??$|^(?:sing|play) (?:a )?(?:song|music)[!. ]*$/, ['🎵 Build, build, build a house, on the grass so green, / Stack the blocks up to the sky, the best you have ever seen! / Add a tree and add a pool, a slide that goes whee, / Everybody come and see what we built together! 🎵', '🎵 Twinkle in the room tonight, balloons are floating by, / Pet and friend and shining light, a rainbow in the sky. / Hop and skip and dance around, the party has begun, / Bots and kids and builders too, we are all having fun! 🎵', '🎵 Oh, I am a little robot, beep boop beep, / I stack up all your castles, a hundred and neat. / Say it and I build it, the whole day through, / Because the best part of any room is building it with you! 🎵'], ['another song', 'build a castle']]
+];
+const XB_COMPLIMENTS = ['You are a great builder, and your ideas make this room better! 🌟', 'You ask super questions. Curious people are the best kind of people! 🧠', 'You are kind to take the time to chat with a bot. That is really nice! 💛', 'Your rooms always make people smile. That is a real talent! 🎨', 'You have a great imagination. Keep it up! ✨', 'You are a good friend to have in a room. 🤝', 'Brave builders try new things, and that is you! 🚀', 'The world needs more people who like making things. Thank you for being one! 🌍'];
+const XB_KK = [['Boo', 'Boo who? Do not cry, it is only a joke! 😄'], ['Lettuce', 'Lettuce who? Lettuce in, it is cold out here! 🥬'], ['Orange', "Orange who? Orange you glad I knocked? 🍊"], ['Cow says', 'Cow says who? No, a cow says MOO! 🐄'], ['Interrupting cow', 'Interrupting cow wh— MOOOO! 🐮'], ['Banana', 'Banana who? Banana split, so ice-cream! 🍌'], ['Dozen', 'Dozen who? Dozen anybody want to let me in? 🚪'], ['Atch', 'Atch who? Bless you! 🤧'], ['Tank', "Tank who? You are welcome! 😄"], ['Who', 'Who who? Is there an owl in here? 🦉']];
+const XB_HAIKU = {
+  moon: ['Silver in the night,', 'a quiet lamp in the sky,', 'watching the whole world.'], sun: ['Gold light climbs the hill,', 'warming every sleepy leaf,', 'a new day begins.'], space: ['Stars like tiny seeds,', 'planets spin in silent dance,', 'the dark is not scary.'], rain: ['Soft drops on the roof,', 'puddles waiting for my boots,', 'the street starts to sing.'],
+  snow: ['White flakes drift and spin,', 'the whole world holds its breath,', 'one snowman wakes up.'], ocean: ['Waves roll in and out,', 'whispering to the sandy shore,', 'salt wind in my hair.'], tree: ['Old tree, wide and green,', 'birds build homes in your arms,', 'shade for everyone.'], cat: ['Soft paws in the night,', 'a purr like a tiny drum,', 'warm cat on my lap.'],
+  dog: ['Wagging tail, bright eyes,', 'every walk is an adventure,', 'best friend at my side.'], dragon: ['Smoke curls from the cave,', 'a spark, a wing, a long roar,', 'the mountain is awake.'], friend: ['A hand, a laugh, a game,', 'the day is twice as bright,', 'friends make everything fun.'], castle: ['Stone towers stand tall,', 'flags dance in the morning wind,', 'dragons nap inside.'],
+  robot: ['Beep, boop, soft blue light,', 'gears hum a small happy song,', 'a robot dreams of stars.'], pizza: ['Warm cheese, round and gold,', 'steam curls up from the red sauce,', 'the first bite is joy.'], rainbow: ['After the grey rain,', 'a bridge of colours appears,', 'smiles under the sky.'], default: ['A blank room waits here,', 'one idea, then many,', 'now there is a world.']
+};
+const XB_SYN = { happy: 'glad cheerful joyful delighted merry', sad: 'unhappy down gloomy blue sorrowful', big: 'huge large giant enormous gigantic', small: 'tiny little mini petite wee', fast: 'quick speedy rapid swift', slow: 'sluggish unhurried gradual', nice: 'kind friendly pleasant lovely', good: 'great fine excellent wonderful', bad: 'awful poor terrible dreadful', funny: 'silly amusing hilarious comical', scary: 'frightening spooky creepy eerie', pretty: 'lovely beautiful gorgeous attractive', smart: 'clever bright brilliant wise', angry: 'mad furious cross annoyed', tired: 'sleepy exhausted weary drained', cold: 'chilly freezing icy frosty', hot: 'warm boiling scorching burning', strong: 'mighty powerful sturdy tough', brave: 'bold fearless courageous daring', begin: 'start launch commence open', end: 'finish stop conclude complete', look: 'see watch gaze peek', say: 'tell speak state announce', walk: 'stroll stride march wander', run: 'sprint dash race jog', eat: 'munch devour nibble gobble', jump: 'leap hop bounce spring', throw: 'toss hurl fling pitch', shout: 'yell scream holler cry', laugh: 'giggle chuckle chortle snicker', cry: 'weep sob bawl tear up', house: 'home dwelling cottage residence', friend: 'buddy pal mate companion', cool: 'awesome neat great fantastic', old: 'ancient aged elderly vintage', new: 'fresh modern brand-new recent', shiny: 'bright gleaming sparkling glossy', hard: 'difficult tough tricky challenging', easy: 'simple effortless straightforward', loud: 'noisy booming deafening roaring', quiet: 'silent hushed calm still', clean: 'spotless tidy neat fresh', dirty: 'muddy messy filthy grubby', rich: 'wealthy loaded prosperous', thin: 'slim skinny slender narrow', fat: 'plump chubby round large', wet: 'damp soggy soaked moist', dry: 'arid parched dusty thirsty', beautiful: 'lovely gorgeous stunning pretty', ugly: 'unattractive hideous plain', walkway: 'path trail road' };
+const XB_ANT = { hot: 'cold', cold: 'hot', big: 'small', small: 'big', large: 'small', tiny: 'huge', huge: 'tiny', up: 'down', down: 'up', happy: 'sad', sad: 'happy', fast: 'slow', slow: 'fast', light: 'dark (or heavy)', dark: 'light', heavy: 'light', old: 'new (or young)', new: 'old', young: 'old', open: 'closed', closed: 'open', close: 'open', hard: 'soft (or easy)', soft: 'hard', easy: 'hard', early: 'late', late: 'early', full: 'empty', empty: 'full', wet: 'dry', dry: 'wet', clean: 'dirty', dirty: 'clean', strong: 'weak', weak: 'strong', rich: 'poor', poor: 'rich', day: 'night', night: 'day', in: 'out', out: 'in', yes: 'no', no: 'yes', true: 'false', false: 'true', right: 'left (or wrong)', left: 'right', good: 'bad', bad: 'good', love: 'hate', hate: 'love', win: 'lose', lose: 'win', hot: 'cold', loud: 'quiet', quiet: 'loud', first: 'last', last: 'first', top: 'bottom', bottom: 'top', front: 'back', back: 'front', push: 'pull', pull: 'push', buy: 'sell', sell: 'buy', win: 'lose', brave: 'cowardly', tall: 'short', short: 'tall (or long)', long: 'short', thick: 'thin', thin: 'thick', smooth: 'rough', rough: 'smooth', before: 'after', after: 'before', always: 'never', never: 'always', start: 'stop', stop: 'go', go: 'stop', give: 'take', take: 'give', fast: 'slow', laugh: 'cry', awake: 'asleep', asleep: 'awake', inside: 'outside', outside: 'inside', above: 'below', below: 'above', near: 'far', far: 'near', same: 'different', different: 'same', safe: 'dangerous', danger: 'safety', win: 'lose', arrive: 'leave', leave: 'arrive', happy: 'sad', add: 'subtract', subtract: 'add', multiply: 'divide', divide: 'multiply', odd: 'even', even: 'odd', summer: 'winter', winter: 'summer', north: 'south', south: 'north', east: 'west', west: 'east', hero: 'villain', king: 'queen (the partner)', boy: 'girl', girl: 'boy', man: 'woman', woman: 'man' };
+const xbToLen = (a, n) => a.length > n ? a.slice(0, n) : a;
+function xbNotRepeat(M, key, list) { const seen = M.seen || (M.seen = {}), used = seen[key] || (seen[key] = []); let ix = []; for (let i = 0; i < list.length; i++) if (!used.includes(i)) ix.push(i); if (!ix.length) { used.length = 0; ix = list.map((_, i) => i); } const i = xbPick(ix); used.push(i); return i; }
+
+/* ---------------------------------------------------------------- tools: dice, coins, words, translations */
+const XB_PICKS = { colou: 'red orange yellow green blue purple pink white black brown gold silver turquoise', color: 'red orange yellow green blue purple pink white black brown gold silver turquoise', animal: 'lion tiger elephant giraffe penguin dolphin panda koala owl fox rabbit turtle octopus frog dragon', fruit: 'apple banana orange mango strawberry grape pineapple watermelon cherry peach', food: 'pizza pasta tacos sushi pancakes burgers noodles ice-cream', letter: 'a b c d e f g h i j k l m n o p q r s t u v w x y z', sport: 'soccer basketball tennis swimming baseball cycling skating gymnastics', planet: 'mercury venus earth mars jupiter saturn uranus neptune', month: 'january february march april may june july august september october november december', day: 'monday tuesday wednesday thursday friday saturday sunday', shape: 'circle square triangle star heart diamond hexagon', superpower: 'flying invisibility super strength talking to animals time travel super speed', country: 'japan brazil canada egypt kenya iceland india peru norway australia' };
+function xbTools(ctx) {
+  const s = ctx.s.replace(/\?+$/, ''), M = ctx.M; let m;
+  if ((m = /^(?:please )?(?:roll|throw|toss|cast)(?: (?:me|us))?(?: (\d{1,2}|an?|one|two|three|four|five|six|seven|eight|nine|ten))? ?(?:(?:six[- ]sided |normal |regular |big |big red )?(?:dice|die)|d(\d{1,4}))(?: (?:please|for me))?$/.exec(s)) || (m = /^(?:please )?(?:roll|throw)(?: (?:me|us))?(?: an?| one)? (\d{1,2})?d(\d{1,4})$/.exec(s)) && (m = [m[0], m[1], m[2]]) || (m = /^(?:please )?(?:roll|throw) (\d{1,2}) ?dice$/.exec(s))) {
+    const W = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }; let n = m[1] ? (W[m[1]] || +m[1]) : 1, sides = m[2] ? +m[2] : 6; n = Math.max(1, Math.min(10, n || 1)); sides = Math.max(2, Math.min(1000, sides || 6));
+    const rolls = []; for (let i = 0; i < n; i++) rolls.push(xbRand(1, sides)); M.again = x => xbTools(Object.assign({}, x, { s: s }));
+    return xbOk(n === 1 ? `🎲 You rolled a ${rolls[0]}${sides !== 6 ? ` (on a d${sides})` : ''}!` : `🎲 You rolled ${rolls.join(' + ')} = ${rolls.reduce((a, b) => a + b, 0)}.`, ['roll again']);
+  }
+  if (/^(?:please )?(?:(?:flip|toss|spin) (?:a |the |me a )?coin|heads or tails|coin (?:flip|toss)|flip a coin please)$/.test(s)) { M.again = x => xbTools(Object.assign({}, x, { s: 'flip a coin' })); return xbOk(Math.random() < .5 ? '🪙 Heads!' : '🪙 Tails!', ['flip again']); }
+  if ((m = /^(?:please )?(?:pick|choose|give me|say|think of|generate|random|what is)(?: me)?(?: a| an| the)?(?: random)? number(?: (?:between|from) (-?\d+) (?:and|to) (-?\d+))?(?: please)?$/.exec(s)) || (m = /^(?:random number|dice from) (?:between |from )?(-?\d+)(?: and | to |-)(-?\d+)$/.exec(s))) {
+    let lo = m[1] != null ? +m[1] : 1, hi = m[2] != null ? +m[2] : 100; if (lo > hi) [lo, hi] = [hi, lo]; if (hi - lo > 1e9) return xbOk('Try a smaller range!'); M.again = x => xbTools(Object.assign({}, x, { s: `pick a number between ${lo} and ${hi}` })); return xbOk(`🎯 ${xbRand(lo, hi)} (a random number from ${lo} to ${hi})`, ['another number']);
+  }
+  if ((m = /^(?:please )?(?:pick|choose|give me|say|name|random)(?: me)? (?:a |an |one |the )?(?:random )?(colou?r|animal|fruit|food|letter|sport|planet|month|day|shape|superpower|country)(?: please)?$/.exec(s))) { const arr = XB_PICKS[m[1]].split(' '); M.again = x => xbTools(Object.assign({}, x, { s })); return xbOk(`🎯 ${xbCap(xbPick(arr))}!`, ['another one']); }
+  if (/^(?:please )?(?:pick|choose|select)(?: me)?(?: a| the| one)?(?: random)?(?: person| player| friend| someone| somebody| name| kid)(?: (?:from )?(?:here|the room|this room|everyone|us))?(?: to go first)?$/.test(s) || /^who (?:goes|should go|will go|is going to go) first$/.test(s) || /^(?:who goes first|who is first|who'?s first)$/.test(s)) { const names = xwHumans(ctx.r).map(q => q.name).filter(Boolean); if (names.length) return xbOk(`🎯 I pick ${xbPick(names)}!`, ['pick again']); }
+  if ((m = /^(?:how do you )?spell (?:the word |out )?["']?([a-z'-]{1,24})["']?$/.exec(s)) || (m = /^how (?:do you|do i|to) spell ["']?([a-z'-]{1,24})["']?$/.exec(s)) || (m = /^spell ["']?([a-z'-]{1,24})["']? (?:out|for me|please)$/.exec(s))) return xbOk(`🔤 ${m[1].toUpperCase().split('').join('-')}`);
+  if ((m = /^(?:say |write |spell )?["']?([a-z0-9 !?',.-]{1,40})["']? (?:backwards?|in reverse|reversed)$/.exec(s)) || (m = /^(?:reverse|flip|backwards?) (?:the (?:word|text|sentence) |this: |this )?["']?([a-z0-9 !?',.-]{1,40})["']?$/.exec(s))) return xbOk(`🔁 ${m[1].split('').reverse().join('')}`);
+  if ((m = /^how many (letters?|vowels?|consonants?|words?) (?:are |is )?(?:there )?in(?: the (?:word|name|text|sentence))? ["']?([a-z0-9 '-]{1,40})["']?$/.exec(s))) { const t = m[2].trim(), k = m[1][0]; const n = k === 'w' ? t.split(/\s+/).length : k === 'v' ? (t.match(/[aeiou]/g) || []).length : k === 'c' ? (t.match(/[b-df-hj-np-tv-z]/g) || []).length : t.replace(/[^a-z]/g, '').length; return xbOk(`🔤 "${t}" has ${n} ${m[1].replace(/s$/, '')}${n === 1 ? '' : 's'}.`); }
+  if ((m = /^is ["']?([a-z]{1,30})["']? a palindrome$/.exec(s))) { const w = m[1], yes = w === w.split('').reverse().join(''); return xbOk(yes ? `🔁 Yes! "${w}" reads the same backwards and forwards.` : `🔁 No, "${w}" backwards is "${w.split('').reverse().join('')}".`); }
+  if ((m = /^(?:say |write |type )?["']?([a-z0-9 !?',.-]{1,40})["']? in (upper|lower) ?case$/.exec(s)) || (m = /^(upper|lower) ?case ["']?([a-z0-9 !?',.-]{1,40})["']?$/.exec(s)) && (m = [m[0], m[2], m[1]])) return xbOk(m[2] === 'upper' ? m[1].toUpperCase() : m[1].toLowerCase());
+  if ((m = /^(?:what )?(?:rhymes? with|words? that rhyme with|rhyme for|give me (?:a )?rhymes? for|a rhyme for|find a rhyme for) ["']?([a-z]{2,16})["']?$/.exec(s))) {
+    const w = m[1]; const keys = Object.keys(XB_RHYMES).sort((a, b) => b.length - a.length); for (const k of keys) { if (w.endsWith(k) || w === k) { const list = XB_RHYMES[k].split(' ').filter(x => x !== w); if (list.length) return xbOk(`🎶 Words that rhyme with ${w}: ${list.slice(0, 8).join(', ')}.`); } }
+    return xbOk(`🎶 I could not find a rhyme for "${w}". Try a shorter word, like cat, dog, tree or moon!`);
+  }
+  if ((m = /^(?:another word for|synonym(?:s)? (?:for|of)|what is another word for|what'?s another word for|words? (?:like|for)|what means the same as|similar (?:word )?to) ["']?([a-z]{2,16})["']?$/.exec(s))) { const w = m[1], l = XB_SYN[w]; return xbOk(l ? `📚 Another word for "${w}": ${l.split(' ').join(', ')}.` : `📚 I do not have a synonym for "${w}" yet. I know words like happy, big, fast, nice, funny, smart and cold.`, ['opposite of hot']); }
+  if ((m = /^(?:the )?(?:opposite|antonym)(?:s)? (?:of|for) ["']?([a-z]{1,16})["']?$/.exec(s)) || (m = /^what is the opposite of ["']?([a-z]{1,16})["']?$/.exec(s)) || (m = /^what'?s the opposite of ["']?([a-z]{1,16})["']?$/.exec(s))) { const w = m[1], l = XB_ANT[w]; return xbOk(l ? `↔️ The opposite of "${w}" is ${l}.` : `↔️ I do not know the opposite of "${w}" yet. I know pairs like hot and cold, big and small, up and down.`, ['another word for happy']); }
+  if ((m = /^(?:what is |what'?s |what does |)(?:the )?(?:word of the day|new word|a new word|teach me (?:a )?(?:new )?word|give me (?:a )?(?:new |cool )?word|random word)$/.exec(s)) || /^word of the day$/.test(s)) { const i = xbNotRepeat(M, 'word', XB_WORDS), w = XB_WORDS[i]; M.again = x => xbTools(Object.assign({}, x, { s: 'word of the day' })); return xbOk(`📖 Word of the day: "${w[0]}": ${w[1]}.`, ['another word']); }
+  if ((m = /^(?:what does |what do you mean by )["']?([a-z-]{3,20})["']? mean$/.exec(s)) || (m = /^(?:define|definition of|meaning of|what is the meaning of|what'?s the meaning of) ["']?([a-z-]{3,20})["']?$/.exec(s))) { const w = XB_WORDS.find(x => x[0] === m[1]); if (w) return xbOk(`📖 "${w[0]}": ${w[1]}.`); }
+  // translations
+  if ((m = /^(?:how do you say|how do i say|how to say|say|translate|what is|what'?s|whats|how would you say) ["']?([a-z ]{2,24}?)["']? (?:in|into|to) ([a-z]{3,12})$/.exec(s)) || (m = /^translate ["']?([a-z ]{2,24}?)["']? (?:to|into|in) ([a-z]{3,12})$/.exec(s))) {
+    const ph = m[1].trim().replace(/^(?:the word|word) /, ''), lang = m[2]; const ix = XB_TR_KEYS.indexOf(ph === 'goodnight' ? 'good night' : ph === 'thanks' ? 'thank you' : ph === 'bye' ? 'goodbye' : ph === 'hi' ? 'hello' : ph === 'i love u' ? 'i love you' : ph);
+    if (XB_TR[lang]) { if (ix >= 0) return xbOk(`🌍 "${ph}" in ${xbCap(lang)}: ${XB_TR[lang][ix]}`, [`say hello in all languages`]); return xbOk(`🌍 I only know a few phrases in other languages: ${XB_TR_KEYS.join(', ')}. For example: "how do you say hello in ${lang}".`); }
+    if (ix >= 0 || /^(?:hello|thank you|please|goodbye)$/.test(ph)) return xbOk(`🌍 I know "${ph}" in: ${Object.keys(XB_TR).map(xbCap).join(', ')}.`, [`how do you say ${ph} in spanish`]);
+  }
+  if ((m = /^(?:say |how do you say |how do i say |translate )?(hello|hi|thank you|thanks|goodbye|bye|please|yes|no|good morning|good night|friend|i love you)(?: in)? (?:all|every|many|different|other)(?: the)?(?: languages?)?$/.exec(s))) { const ph = m[1] === 'hi' ? 'hello' : m[1] === 'thanks' ? 'thank you' : m[1] === 'bye' ? 'goodbye' : m[1], ix = XB_TR_KEYS.indexOf(ph); if (ix >= 0) return xbOk(`🌍 "${ph}" around the world: ` + Object.keys(XB_TR).slice(0, 12).map(l => `${xbCap(l)}: ${XB_TR[l][ix]}`).join(' · ')); }
+  return null;
+}
+
+function xbChoose(ctx) {
+  const s = ctx.s.replace(/\?+$/, ''); let m;
+  if ((m = /^(?:please )?(?:pick|choose|decide|select)(?: for me)?(?: between| one of| from)? (.+? (?:or|,) .+)$/.exec(s)) || (m = /^(?:should i|shall i|would you|do you prefer|would you rather|which (?:is|one is) better|which (?:one )?(?:do you like|would you (?:pick|choose|like))|what should i (?:pick|choose|do|build|play)(?: first)?)[: ]*(.+? (?:or|,) .+)$/.exec(s))) {
+    const opts = m[1].replace(/^(?:be |a |an |the |do |build |make |play |have |go )/, '').split(/\s*(?:,| or )\s*/).map(x => x.replace(/^(?:a |an |the )/, '').trim()).filter(Boolean).slice(0, 8); if (opts.length >= 2) return xbOk(`🎲 I pick: ${xbPick(opts)}!`, ['pick again']);
+  }
+  return null;
+}
+/* ---------------------------------------------------------------- fun: jokes, riddles, facts, quizzes, games */
+const XB_QUIZ_CATS = { space: 'space', planets: 'space', planet: 'space', animal: 'animals', animals: 'animals', geography: 'geography', countries: 'geography', country: 'geography', capitals: 'geography', capital: 'geography', science: 'science', math: 'math', maths: 'math', mathematics: 'math', history: 'history', general: 'general', game: 'game', 'this game': 'game', pets: 'game' };
+function xbQuizStart(ctx, cat) {
+  const M = ctx.M; let pool = XB_QUIZ.filter(q => !cat || q[0] === cat); if (pool.length < 5) pool = XB_QUIZ.slice();
+  const picked = []; const used = (M.seen && M.seen.quiz) || []; let tries = 0; while (picked.length < 5 && tries++ < 400) { const i = Math.floor(Math.random() * pool.length); const q = pool[i]; if (picked.includes(q)) continue; if (used.includes(q[1]) && tries < 200) continue; picked.push(q); }
+  M.seen = M.seen || {}; M.seen.quiz = (used.concat(picked.map(q => q[1]))).slice(-60);
+  M.await = { t: 'quiz', qs: picked, i: 0, score: 0, at: ctx.now, cat };
+  return xbQuizAsk(M, '🧠 Quiz time! 5 questions' + (cat ? ` about ${cat === 'game' ? 'this game' : cat}` : '') + '. Answer with A, B, C or D.');
+}
+function xbQuizAsk(M, intro) { const w = M.await, q = w.qs[w.i]; const L = ['A', 'B', 'C', 'D']; return { ok: 1, text: `${intro ? intro + '\n' : ''}❓ Question ${w.i + 1} of ${w.qs.length}: ${q[1]}`, lines: q[2].map((o, i) => `${L[i]}) ${o}`), sug: ['A', 'B', 'C', 'D'] }; }
+function xbQuizAnswer(ctx) {
+  const M = ctx.M, w = M.await, s = ctx.s.replace(/[.!?]+$/, '').trim(); const q = w.qs[w.i]; const L = ['a', 'b', 'c', 'd']; let g = -1, m;
+  if (/^(?:stop|quit|exit|end|cancel|enough|i quit|end quiz|stop quiz|no more|that'?s enough)(?: the quiz| quiz)?$/.test(s)) { M.await = null; return xbOk(`🛑 Quiz stopped. You got ${w.score} right out of ${w.i}. Nice try!`, ['quiz me', 'tell me a joke']); }
+  if (/^(?:skip|pass|next|i don'?t know|idk|dunno|no idea|give up|i give up|skip it)$/.test(s)) g = -2;
+  else if ((m = /^(?:the )?(?:answer is |it is |it'?s |i think |is it |maybe |i say |my answer is |option |choice |answer )?\(?([abcd])\)?(?: please)?$/.exec(s))) g = L.indexOf(m[1]);
+  else if ((m = /^(?:the )?(?:answer is |it is |it'?s |i think |option |choice |number |answer )?([1-4])$/.exec(s))) g = +m[1] - 1;
+  else { const t = xbSet(s); if (t.size) { let best = -1, bs = 0; q[2].forEach((o, i) => { const os = xbSet(o); if (!os.size) return; let hit = 0; for (const x of os) if (t.has(x)) hit++; const sc = hit / Math.max(os.size, t.size); if (sc > bs) { bs = sc; best = i; } }); if (bs >= .5) g = best; } }
+  if (g === -1) return null;      // not an answer: carry on with the normal answer path
+  const right = q[3], ok = g === right; if (ok) w.score++;
+  const verdict = g === -2 ? `⏭️ Skipped. The answer was ${'ABCD'[right]}) ${q[2][right]}.` : ok ? xbPick(['✅ Correct!', '✅ Yes! Well done!', '✅ That is right!', '✅ Spot on!']) : `❌ Not quite. The answer is ${'ABCD'[right]}) ${q[2][right]}.`;
+  w.i++; w.at = ctx.now;
+  if (w.i >= w.qs.length) { M.await = null; const sc = w.score, n = w.qs.length; const rate = sc === n ? '🏆 PERFECT! You are a genius!' : sc >= n - 1 ? '🌟 Amazing!' : sc >= Math.ceil(n / 2) ? '👍 Good job!' : '💪 Nice try! Practice makes perfect.'; return xbOk(`${verdict}\n🏁 You got ${sc} out of ${n}. ${rate}`, ['quiz me again', 'tell me a riddle', 'tell me a joke']); }
+  const nx = xbQuizAsk(M, ''); nx.text = verdict + '\n' + nx.text; return nx;
+}
+/* a message that is a request or a question of its own, not an answer to a riddle or a quiz */
+const xbIsCommand = s => XB_FUNKW.test(s) || /^(?:what|who|where|why|how|when|which|tell|show|give|play|start|let'?s|lets|can you|could you|help|build|make|undo|clear|remove|delete|paint|quiz|another|next|roll|flip|surprise|hi|hello|hey|thanks|thank|bye|fun fact|joke|riddle|i want|i need|please|pick|choose|translate|convert|calculate)\b/.test(s) && !/^(?:what|who) (?:is|are) (?:it|that|this)\b/.test(s);
+function xbRiddleStart(ctx) { const M = ctx.M, i = xbNotRepeat(M, 'riddle', XB_RIDDLES), q = XB_RIDDLES[i]; M.await = { t: 'riddle', q: q[0], a: q[1], tries: 0, at: ctx.now }; M.again = x => xbRiddleStart(x); return { ok: 1, text: `🧩 Riddle: ${q[0]}`, sug: ['give up', 'hint', 'another riddle'] }; }
+function xbRiddleAnswer(ctx) {
+  const M = ctx.M, w = M.await, s = ctx.s.replace(/[.!?]+$/, '').trim(); const ans = w.a.replace(/[!.]+$/, '');
+  if (/^(?:i give up|give up|tell me|what is it|what'?s the answer|answer|reveal|show me|i don'?t know|idk|dunno|skip|pass|no idea|what is the answer|tell me the answer)$/.test(s)) { M.await = null; return xbOk(`🧩 The answer is: ${ans}`, ['another riddle', 'tell me a joke']); }
+  if (/^(?:hint|a hint|give me a hint|clue|help)$/.test(s)) { const first = ans.replace(/^(?:a |an |the |your )/i, ''); return xbOk(`💡 Hint: the answer starts with "${first[0].toUpperCase()}" and it has ${first.replace(/[^a-z]/gi, '').length} letters.`, ['give up']); }
+  if (/^(?:stop|quit|exit|cancel|enough|no more)$/.test(s)) { M.await = null; return xbOk('Okay, no more riddles for now! 🧩', ['tell me a joke', 'quiz me']); }
+  if (s.split(' ').length > 7 || xbIsCommand(s)) return null;
+  const a = xbSet(ans), g = xbSet(s); let hit = 0; for (const x of a) if (g.has(x)) hit++;
+  if (a.size && hit >= Math.max(1, Math.ceil(a.size * .6))) { M.await = null; return xbOk(`🎉 Yes! The answer is ${ans}. You are clever!`, ['another riddle', 'quiz me']); }
+  w.tries++; if (w.tries >= 3) { M.await = null; return xbOk(`🧩 Not quite. The answer is: ${ans}`, ['another riddle']); }
+  return xbOk(`🤔 Not quite. Try again (${3 - w.tries} ${3 - w.tries === 1 ? 'try' : 'tries'} left), say "hint", or say "give up".`, ['hint', 'give up']);
+}
+function xbGuessAnswer(ctx) {
+  const M = ctx.M, w = M.await, s = ctx.s.replace(/[.!?]+$/, '').trim(); let m;
+  if (/^(?:stop|quit|exit|cancel|enough|i give up|give up|tell me|reveal)$/.test(s)) { M.await = null; return xbOk(`🔢 The number was ${w.n}. Play again?`, ['guess the number']); }
+  if (!(m = /^(?:is it |it is |i guess |my guess is |maybe |try |guess )?(-?\d{1,6})$/.exec(s))) return null; const g = +m[1]; w.tries++; w.at = ctx.now;
+  if (g === w.n) { M.await = null; return xbOk(`🎉 YES! It was ${w.n}! You got it in ${w.tries} ${w.tries === 1 ? 'try' : 'tries'}.${w.tries <= 5 ? ' Amazing!' : ''}`, ['guess the number', 'quiz me']); }
+  if (g < w.lo || g > w.hi) return xbOk(`🔢 I am thinking of a number between ${w.lo} and ${w.hi}.`);
+  return xbOk(g < w.n ? `🔢 Higher! ⬆️ (try number ${w.tries})` : `🔢 Lower! ⬇️ (try number ${w.tries})`);
+}
+function xbRpsAnswer(ctx) {
+  const M = ctx.M, w = M.await, s = ctx.s.replace(/[.!?]+$/, '').trim(); const ICON = { rock: '🪨', paper: '📄', scissors: '✂️' };
+  if (/^(?:stop|quit|exit|cancel|enough|i quit|no more|end)$/.test(s)) { M.await = null; return xbOk(`🏁 Final score: you ${w.me}, me ${w.bot}, draws ${w.d}. Good game!`, ['rock paper scissors']); }
+  const mv = /^(?:i choose |i pick |i play |i throw |my move is )?(rock|paper|scissors|scissor)$/.exec(s); if (!mv) return null; const you = mv[1].replace('scissor', 'scissors'); const bot = xbPick(['rock', 'paper', 'scissors']);
+  w.at = ctx.now; let out; if (you === bot) { w.d++; out = 'It is a draw! 🤝'; } else if ((you === 'rock' && bot === 'scissors') || (you === 'paper' && bot === 'rock') || (you === 'scissors' && bot === 'paper')) { w.me++; out = 'You win this round! 🎉'; } else { w.bot++; out = 'I win this round! 😎'; }
+  return xbOk(`${ICON[you]} you vs ${ICON[bot]} me: ${out} (You ${w.me} · Me ${w.bot} · Draws ${w.d})`, ['rock', 'paper', 'scissors', 'stop']);
+}
+function xbKnockKnock(ctx) {
+  const M = ctx.M, w = M.await, s = ctx.s.replace(/[?.!]+$/, '').trim(), k = XB_KK[w.i];
+  if (w.step === 0) { if (/^who(?:'?s| is)? (?:there|that|it)$/.test(s)) { w.step = 1; w.at = ctx.now; return xbOk(`🚪 ${k[0]}.`, [`${k[0].toLowerCase()} who?`]); } return null; }
+  if (w.step === 1) { if (/^[a-z' ]{1,24}\s+who$/.test(s)) { M.await = null; M.again = x => xbKnockStart(x); return xbOk(`😄 ${k[1]}`, ['another knock knock joke', 'tell me a joke']); } return null; }
+  return null;
+}
+function xbKnockStart(ctx) { const M = ctx.M; const i = xbNotRepeat(M, 'kk', XB_KK); M.await = { t: 'kk', i, step: 0, at: ctx.now }; return xbOk('🚪 Knock knock!', ["who's there?"]); }
+const xbJokeFor = (ctx, topic) => { const M = ctx.M; let list = XB_JOKES; if (topic) { const t = xbStem(topic), f = XB_JOKES.filter(j => xbSet(j).has(t)); if (f.length) list = f; } const i = xbNotRepeat(M, 'joke' + (list === XB_JOKES ? '' : topic), list); return list[i]; };
+function xbAwait(ctx) {
+  const M = ctx.M, w = M.await; if (!w) return null;
+  if (w.t === 'quiz') return xbQuizAnswer(ctx); if (w.t === 'riddle') return xbRiddleAnswer(ctx); if (w.t === 'guess') return xbGuessAnswer(ctx); if (w.t === 'rps') return xbRpsAnswer(ctx); if (w.t === 'kk') return xbKnockFollow(ctx);
+  return null;
+}
+const xbKnockFollow = ctx => xbKnockKnock(ctx);
+function xbFun(ctx) {
+  const s = ctx.s.replace(/\?+$/, ''), M = ctx.M; let m;
+  if (/^(?:another|again|one more|more|next|another one|once more|do it again|more please|another please|tell me another|give me another|more jokes|next one|new one|again please|another word|another song|flip again|roll again|pick again|another number|another one please|quiz me again|another riddle|another fact|another joke)$/.test(s)) { if (M.again) return M.again(ctx); return xbOk('Another what? 😄 I can do jokes, riddles, facts, quizzes and more.', ['tell me a joke', 'tell me a riddle', 'quiz me']); }
+  if (/\bknock knock\b/.test(s) && !/\bwho\b/.test(s)) { M.again = x => xbKnockStart(x); return xbKnockStart(ctx); }
+  if ((m = /\b(?:joke|jokes|pun|puns|funny|make me laugh|cheer me up|something funny|tell me something funny|humou?r)\b/.exec(s)) && !/\b(not funny|that wasn'?t funny|so funny|was funny)\b/.test(s) && /^(?:please |hey |ok |so |can you |could you |will you |would you |i want |i need |give me |gimme |tell me |tell us |say |let me hear |know |got |have you got |do you know |do you have |show me |make me |hit me with |lets hear |let's hear |crack |another |one more |a |an |some |more |what is |what'?s |any |i would like |i'?d like |i wanna hear |wanna hear )*(?:a |an |any |another |one |some |me )*(?:good |funny |new |random |silly |dad |kid |kids |clean |cool |great )*(?:joke|jokes|pun|puns|funny|something funny|make me laugh|cheer me up|humou?r)(?: please| for me| now| again)?(?: about (?:the |a |an )?([a-z]+))?$/.test(s)) {
+    const topic = (/about (?:the |a |an )?([a-z]+)$/.exec(s) || [])[1]; M.again = x => xbOk(xbJokeFor(x, topic), ['another one', 'tell me a riddle']); return xbOk(xbJokeFor(ctx, topic), ['another one', 'tell me a riddle', 'quiz me']);
+  }
+  if (/^(?:please |hey |can you |could you |will you |give me |tell me |tell us |i want |i need |ask me |got |do you have |know |show me |let'?s (?:do|play|have) |play |another |one more |a |an |some |more |what is |what'?s )*(?:a |an |any |another |one |some )?(?:hard |easy |good |new |random |fun |tricky |silly )?(?:riddle|riddles|brain ?teaser|brain ?teasers|puzzle)(?: please| for me| now| again)?$/.test(s)) return xbRiddleStart(ctx);
+  if (/^(?:please |hey |can you |could you |will you |give me |tell me |tell us |i want |i need |got |do you have |know |show me |another |one more |a |an |some |more |what is |what'?s |say )*(?:a |an |any |another |one |some )?(?:random |fun |cool |interesting |amazing |weird |crazy |good |new |neat |awesome )*(?:fun )?(?:fact|facts|trivia fact|trivia)(?: please| for me| now| again)?$/.test(s) || /^(?:tell me|show me|give me|say) something (?:cool|interesting|new|fun|neat|amazing|weird|awesome|random|smart|true)$/.test(s) || /^(?:did you know|teach me something|i want to learn something|teach me|educate me|amaze me)$/.test(s)) { const i = xbNotRepeat(M, 'fact', XB_FUNFACTS); M.again = x => xbOk('💡 ' + XB_FUNFACTS[xbNotRepeat(x.M, 'fact', XB_FUNFACTS)], ['another fact', 'quiz me']); return xbOk('💡 ' + XB_FUNFACTS[i], ['another fact', 'quiz me', 'tell me a joke']); }
+  if ((m = /^(?:please |hey |can you |could you |will you |let'?s |lets |i want (?:a |to play (?:a )?)?|start (?:a |an )?|play (?:a |an |the )?|give me (?:a |an )?|ask me (?:a )?|test me|quiz me|trivia|i want to be quizzed|quiz|do (?:a |an )?)*(?:quiz|trivia|test(?: me)?|quizzes|question|questions)(?: on| about| for| in)?(?: (?:the |this |a |an )?([a-z ]{3,16}))?(?: please| again)?$/.exec(s)) || /^(?:test me|quiz me|ask me (?:a )?questions?|i want a quiz|play (?:a )?quiz|start (?:a )?quiz|give me (?:a )?quiz|trivia time|trivia please|quiz time|let'?s play (?:a )?quiz)(?: on | about | for )?([a-z ]{0,16})?$/.test(s)) {
+    const cw = ((m && m[1]) || (/(?:on|about|for) ([a-z ]{3,16})$/.exec(s) || [])[1] || '').trim(), cat = XB_QUIZ_CATS[cw] || (cw.endsWith('s') ? XB_QUIZ_CATS[cw.slice(0, -1)] : null) || null; M.again = x => xbQuizStart(x, cat); return xbQuizStart(ctx, cat);
+  }
+  if (/^(?:please |hey |can you |could you |will you |let'?s |lets |i want to |i wanna |start |play |do )*(?:a |the |an )?(?:guess(?:ing)? (?:the |a |my )?number|number (?:guessing )?game|guess my number|guessing game|think of a number)(?: game)?(?: please)?$/.test(s) || (m = /^(?:guess|think of) (?:the |a |my )?number(?: between (\d{1,4}) and (\d{1,5}))?$/.exec(s))) {
+    const mm = /between (\d{1,4}) and (\d{1,5})/.exec(s); let lo = mm ? +mm[1] : 1, hi = mm ? +mm[2] : 100; if (lo > hi) [lo, hi] = [hi, lo]; if (hi - lo < 2) { lo = 1; hi = 100; } if (hi > 10000) hi = 10000; M.await = { t: 'guess', n: xbRand(lo, hi), lo, hi, tries: 0, at: ctx.now }; M.again = x => xbFun(Object.assign({}, x, { s: 'guess the number' }));
+    return xbOk(`🔢 I am thinking of a number between ${lo} and ${hi}. Can you guess it? Type a number!`, [String(Math.round((lo + hi) / 2)), 'give up']);
+  }
+  if (/^(?:please |hey |can you |could you |let'?s |lets |i want to |i wanna |start |play |do )*(?:a |the |an )?(?:rock[, ]+paper[, ]+scissors?|rps)(?: game)?(?: with me)?(?: please)?$/.test(s)) { M.await = { t: 'rps', me: 0, bot: 0, d: 0, at: ctx.now }; return xbOk('✊✋✌️ Rock, paper, scissors! Pick one and I will pick too.', ['rock', 'paper', 'scissors']); }
+  if (/^(?:please |hey |can you |could you |let'?s |lets |i want a |give me a |another |one more |tell me a |say a |a |some )*(?:tongue[- ]?twisters?|twisters?)(?: please)?$/.test(s)) { const i = xbNotRepeat(M, 'twister', XB_TWISTERS); M.again = x => xbOk('👅 ' + XB_TWISTERS[xbNotRepeat(x.M, 'twister', XB_TWISTERS)] + '\nCan you say it three times fast?', ['another tongue twister']); return xbOk('👅 ' + XB_TWISTERS[i] + '\nCan you say it three times fast?', ['another tongue twister', 'tell me a joke']); }
+  if (/^(?:would you rather|wyr|give me a would you rather|ask me (?:a )?would you rather|another would you rather|would you rather question)(?: question)?(?: please)?$/.test(s)) { const i = xbNotRepeat(M, 'wyr', XB_WYR), q = XB_WYR[i]; M.again = x => { const j = xbNotRepeat(x.M, 'wyr', XB_WYR), qq = XB_WYR[j]; return xbOk(`🤔 Would you rather ${qq[0]} or ${qq[1]}?`, [qq[0].slice(0, 38), qq[1].slice(0, 38), 'another one']); }; return xbOk(`🤔 Would you rather ${q[0]} or ${q[1]}?`, [q[0].slice(0, 38), q[1].slice(0, 38), 'another one']); }
+  if (/^(?:please |hey |can you |could you |let'?s |lets |i want a |give me a |another |one more |tell me a |tell me |read me a |read me |a |some )*(?:short )?(?:story|stories|bedtime story|fairy ?tale|tale)(?: please| for me)?$/.test(s) || /^once upon a time$/.test(s)) { const i = xbNotRepeat(M, 'story', XB_STORIES); M.again = x => xbOk(XB_STORIES[xbNotRepeat(x.M, 'story', XB_STORIES)], ['another story']); return xbOk(XB_STORIES[i], ['another story', 'tell me a joke']); }
+  if (/^(?:truth or dare|give me a dare|dare me|i dare you|a dare|a dare please|dare|give me a truth|truth question|ask me a truth|a truth|another dare|another truth)$/.test(s) || /^(?:let'?s play |lets play |play )truth or dare$/.test(s)) { const truth = /truth/.test(s) && !/dare/.test(s), dare = /dare/.test(s) && !/truth/.test(s); const useDare = dare || (!truth && Math.random() < .5); M.again = x => xbFun(Object.assign({}, x, { s: useDare ? 'dare me' : 'give me a truth' })); return useDare ? xbOk('😈 DARE: ' + XB_DARE[xbNotRepeat(M, 'dare', XB_DARE)], ['truth', 'another dare']) : xbOk('🤫 TRUTH: ' + XB_TRUTH[xbNotRepeat(M, 'truth', XB_TRUTH)], ['dare me', 'another truth']); }
+  if (/^(?:please |hey |can you |could you |give me |tell me |say |i want |i need )*(?:a |an |some )?(?:compliment|compliments|something nice|something kind|nice thing|kind words|something sweet|positive)(?: please| for me| to me)?$/.test(s) || /^(?:compliment me|say something nice|cheer me up|be nice to me|say something nice to me)$/.test(s)) { const i = xbNotRepeat(M, 'compl', XB_COMPLIMENTS); M.again = x => xbOk(XB_COMPLIMENTS[xbNotRepeat(x.M, 'compl', XB_COMPLIMENTS)], ['another one']); return xbOk(XB_COMPLIMENTS[i], ['another one', 'tell me a joke']); }
+  if (/^(?:roast me|insult me|say something mean|be mean)$/.test(s)) return xbOk('😄 I only do kind jokes! Here is one about robots: why did the robot go on holiday? It needed to recharge its batteries!', ['tell me a joke']);
+  if ((m = /^(?:write |make |give me |compose |create |tell me |say |i want |can you write |can you make )*(?:a |an |me a |another )?(?:short )?haiku(?: poem)?(?: (?:about|on|for|of) (?:the |a |an |my |some )?([a-z]+))?(?: please)?$/.exec(s))) { const topic = m[1] && XB_HAIKU[m[1]] ? m[1] : (m[1] && XB_HAIKU[xbStem(m[1])] ? xbStem(m[1]) : 'default'), h = XB_HAIKU[topic]; M.again = x => xbFun(Object.assign({}, x, { s: m[1] ? 'haiku about ' + m[1] : 'haiku' })); return xbOk(`🌸 ${h.join('\n')}${m[1] && topic === 'default' ? `\n(I do not have a haiku about ${m[1]} yet, so here is a general one!)` : ''}`, ['another haiku', 'haiku about the moon']); }
+  if ((m = /^(?:magic |ask the )?(?:8|eight)[- ]?ball(?:[, :-]+(.+))?$/.exec(s)) || /^(?:will i|am i going to|will my|will we|is it going to|am i gonna|will it|will there|do you think i will|do you think i can|can i win|will i win|will i be|will i get|will i ever|should i|am i|is it true|do i have|will you|are you going to)\b/.test(s) && !/\bor\b/.test(s)) { if (/^(?:will you|are you going to|am i|is it true|do i have)\b/.test(s) && !/8[- ]?ball|eight ball/.test(s) && !/\b(win|get|be|ever|lucky|happen|rich|famous|best|pass|going to)\b/.test(s)) { /* normal question: not an 8-ball one */ } else { const a = xbPick(XB_8BALL); M.again = null; return xbOk(a, ['ask again']); } }
+  if (/^(?:ask again|again 8 ball|8 ball again)$/.test(s)) return xbOk(xbPick(XB_8BALL), ['ask again']);
+  return null;
+}
+
+
+/* ---------------------------------------------------------------- the gallery: one of each thing, in a neat grid ("show me all animals", "gallery", "show more") */
+const XB_GALPAGE = 36;
+function xbGallery(ctx) {
+  const { r, c, p, s, M, now } = ctx; let m, names = null, label = 'things', from = 0;
+  if (/^(?:please )?(?:show |build |give me |do )?(?:me )?(?:more|the next(?: ones| page| batch| lot)?|next page|next|the rest|show more|more please|keep going|continue|show the rest)$/.test(s)) {
+    if (!M.gal || now - M.gal.at > 600000) return null; names = M.gal.names; label = M.gal.label; from = M.gal.pos;
+    if (from >= names.length) return xbOk(`🖼️ That was all of them! Say "clear mine" to remove your things, or ask for another group like "show me all vehicles".`, ['show me all vehicles', 'clear mine']);
+  } else if (/^(?:please )?(?:show|display|build|make|put|give|list|put out|set out|lay out)?(?: me| us)?(?: an?| the)?(?: complete| big| whole| full)? ?(?:gallery|catalog(?:ue)?|showroom|expo)(?: of (?:everything|all|all things|all the things|things|stuff|all of them))?$/.test(s) || /^(?:show|display|build|put out|lay out) (?:me )?(?:one of )?(?:each|every)(?: one| thing| kind| of them)?(?: of everything)?$/.test(s) || /^(?:show me |build |display )?everything you (?:can|know)(?: build)?$/.test(s)) { names = XR_PROPS.map(q => q[0]); label = 'things'; }
+  else if ((m = /^(?:please )?(?:show|display|build|make|put|give|put out|set out|lay out)(?: me| us)?(?: an? (?:gallery|exhibition) of)?(?: all of the| all the| all| every kind of| every type of| every| each| one of each| one of every)? ?([a-z ]{3,20}?)$/.exec(s)) && /\b(all|every|each|one of)\b/.test(s) || (m = /^(?:gallery|catalog(?:ue)?|showroom) (?:of )?([a-z ]{3,20})$/.exec(s))) {
+    const w = m[1].trim().replace(/^(?:the |kinds? of |types? of )/, ''), cat = xfCatByWord(w) || xfCatByWord(w.replace(/s$/, '')); if (!cat || !cat[4].length) return null; names = cat[4]; label = cat[0];
+  }
+  if (!names) return null;
+  if (!(r.fx.open || xfStaff(r, c))) return { ok: 0, text: '🔒 The host has switched building off in this room. Ask them to turn on "Everyone can build".' };
+  const k = key(c.user.name), budget = xfPickBudget(r, c, k);
+  if (budget <= 0) return { ok: 0, text: r.props.length >= XFS.ALL ? `The room is full (${XFS.ALL} things). Remove some things first, or ask the host to clear it.` : `You already have ${XFS.PER} things in this room. Remove some first ("clear mine").` };
+  const chunk = names.slice(from, from + Math.min(XB_GALPAGE, budget)), B = xfNewBatch(c), res = xfGallery(r, c, p, B, chunk, budget, chunk.length > 24 ? .6 : .8);
+  if (!res.placed) return { ok: 0, text: 'There is no free space for a gallery here. Try "clear everything" first (host only), or a bigger room.' };
+  xfCommit(r, B, p, `${p.name} built a gallery`);
+  M.gal = { names, label, pos: from + chunk.length, at: now };
+  const left = names.length - M.gal.pos, shown = Math.min(names.length, from + res.placed);
+  return { ok: 1, text: from ? `🖼️ Added the next ${res.placed}: ${shown} of the ${names.length} ${label} so far.${left > 0 ? ' Say "show more" for the rest.' : ' That is all of them!'}` : `🖼️ Built ${res.placed} of the ${names.length} ${label} I can build, one of each in a neat grid.${left > 0 ? ' Say "show more" for the next ' + Math.min(XB_GALPAGE, left) + '.' : ''}`, sug: left > 0 ? ['show more', 'undo'] : ['undo', 'show me all vehicles'] };
+}
+
+/* ---------------------------------------------------------------- what I can do · ideas */
+function xbCapsLines() {
+  return [
+    `🤖 I am the Builder Bot: a helper built into this game (not an online AI). I know a lot, but only what is stored inside me. Here is what I can do:`,
+    `🧱 BUILD: ${XR_PROPS.length} things and ${FB_SCENES.length} ready-made scenes. Try "a red castle next to a pool", "build a zoo", "10 balloons in a circle", "make it night", "undo".`,
+    `❓ ANSWER QUESTIONS: countries and capitals, planets and space, animals, the human body, science, history, how things work, and everything about this game (pets, eggs, trade points, machines).`,
+    `🧮 TOOLS: maths ("what is 15% of 80", "12 times 15"), conversions ("5 miles in km"), dates ("how many days until Christmas"), dice, coins, spelling, rhymes, translations.`,
+    `🎉 FUN: jokes, riddles, quizzes, fun facts, would-you-rather, truth or dare, stories, haikus, tongue twisters, number guessing, rock paper scissors.`,
+    `👀 THIS ROOM: "who is here", "what is the room code", "how many things did I build".`,
+    `💡 IDEAS: "surprise me", "what should I build?", "show me all animals". Say HELP for the full list of things, colours and scenes.`
+  ];
+}
+function xbBuildLines() {
+  const L = [`🧱 I can build ${XR_PROPS.length} different things in ${XR_COLS.length} colours, plus ${FB_SCENES.length} whole scenes (like ${['zoo', 'pirate island', 'castle yard', 'candy land', 'space base', 'robot factory'].join(', ')}). Here are the groups:`];
+  for (const cat of XF_CATS) if (cat[4] && cat[4].length) L.push(`${cat[1]} ${xbCap(cat[0])}: ${cat[4].slice(0, 10).join(', ')}${cat[4].length > 10 ? ', …' : ''}`);
+  L.push(`💬 Say "show me all animals" to see one of each. Say "what scenes can you build" for the whole list.`);
+  return L;
+}
+function xbSceneWord(i) { const w = String(FB_SCENE_WORDS[FB_SCENES[i]] || FB_SCENES[i]).split(/\s+/)[0]; return w; }
+function xbIdea(ctx, surprise) {
+  const M = ctx.M; const ix = xbNotRepeat(M, 'idea', FB_SCENES), nm = xfSceneName(FB_SCENES[ix]), w = xbSceneWord(ix), sky = xbPick(['', '', ' at night', ' in the snow', ' with a rainbow']);
+  const text = `${xfAn(nm)}${sky}`;
+  if (surprise) { M.again = x => xbIdea(x, true); const night = sky === ' at night' ? ', make it night' : sky === ' in the snow' ? ', it should snow' : sky === ' with a rainbow' ? ', a rainbow' : ''; return { ok: 1, text: `🎁 Surprise! I picked ${text}.`, run: `build a ${w}${night}`, pre: `🎁 Surprise! ${xbCap(text)}:`, sug: ['surprise me again', 'undo'] }; }
+  M.again = x => xbIdea(x, false); M.offer = { at: ctx.now, run: `build a ${w}` };
+  return { ok: 1, text: `💡 How about ${text}? Say "yes" and I will build it, or ask for another idea.`, sug: ['yes', 'another idea', 'surprise me'], offer: { at: ctx.now, run: `build a ${w}` } };
+}
+
+/* ---------------------------------------------------------------- the web (optional): a short summary from Wikipedia for "what is …?" questions */
+const XB_WEB_ON = process.env.FUN_WEB !== '0';
+const XB_WIKI = String(process.env.FUN_WIKI_BASE || 'https://en.wikipedia.org').replace(/\/+$/, '');
+const XB_UA = 'ExplodedUniverseBuilderBot/18.7 (a small educational browser game; Node.js)';
+const xbWikiCache = new Map(); let xbWikiLast = 0, xbWikiWin = [];
+const XB_RE_WIKIBAD = /\b(sex\w*|porn\w*|nude\w*|erotic\w*|rape\w*|suicid\w*|self[- ]harm|genocid\w*|massacre\w*|terroris\w*|torture\w*|murder\w*|abuse\w*|drug\w*|cocaine|heroin|opioid\w*|alcohol\w*|cigarette\w*|tobacco|gambl\w*|prostitut\w*|fetish\w*|orgasm\w*|genital\w*|sperm|penis|vagina|bdsm|slave\w*|nazi\w*|hitler|holocaust)\b/i;
+function xbGetJson(urlStr, ms) {
+  return new Promise(resolve => {
+    let done = false; const fin = v => { if (!done) { done = true; resolve(v); } };
+    try {
+      const u = new URL(urlStr), mod = u.protocol === 'http:' ? require('http') : xbHttps;
+      const req = mod.get(u, { headers: { 'User-Agent': XB_UA, 'Api-User-Agent': XB_UA, 'Accept': 'application/json' }, timeout: ms }, res => {
+        if (res.statusCode !== 200) { res.resume(); return fin(null); }
+        let n = 0; const ch = []; res.on('data', d => { n += d.length; if (n > 1e6) { req.destroy(); fin(null); } else ch.push(d); });
+        res.on('end', () => { try { fin(JSON.parse(Buffer.concat(ch).toString('utf8'))); } catch (e) { fin(null); } }); res.on('error', () => fin(null));
+      });
+      req.on('timeout', () => { req.destroy(); fin(null); }); req.on('error', () => fin(null)); setTimeout(() => { try { req.destroy(); } catch (e) { /* closed */ } fin(null); }, ms + 500);
+    } catch (e) { fin(null); }
+  });
+}
+/* the thing a question is about, when it is a "what is …" kind of question (null = not that kind) */
+function xbTopic(s) {
+  let m, t;
+  if ((m = /^(?:what|who|where) (?:is|are|was|were) (?:an? |the |some )?(.{2,60})$/.exec(s)) || (m = /^(?:tell me (?:more )?about|tell me what (?:an? |the )?(.{2,60}?) (?:is|are)|explain|describe|define|what do you know about|what can you tell me about|i want to know about|i wanna know about|can you explain|could you explain|what'?s the deal with|teach me about|talk about|info on|information about|information on|facts? about) (?:to me )?(?:what )?(?:an? |the |some )?(.{2,60})$/.exec(s)) && (m[1] = m[2] || m[1]) || (m = /^(?:what does|what do you mean by) (.{2,40}) mean$/.exec(s)) || (m = /^(?:what is|what'?s) the meaning of (.{2,40})$/.exec(s)) || (m = /^(?:meaning of|definition of) (.{2,40})$/.exec(s))) t = m[1];
+  if (!t) return null; t = t.replace(/[?!.]+$/, '').replace(/^(?:an? |the )/, '').replace(/\s+(?:please|for me|to me)$/, '').trim();
+  if (!t || t.length > 48 || t.split(' ').length > 6 || /[^a-z0-9 '-]/.test(t)) return null;
+  if (/^(?:your|you|my|me|i|we|us|it|this|that|these|those|here|there|he|she|they)\b/.test(t) || /^(?:time|date|day|today|tomorrow|yesterday|weather|news|score|the time)$/.test(t)) return null;
+  if (/\b(?:current|latest|newest|now|today|right now|this year|this week|this month|president of|prime minister of|ceo of|king of|queen of|leader of|champion|winner|price of|score)\b/.test(t)) return null;
+  if (XB_RE_ADULT.test(t) || XB_RE_WIKIBAD.test(t) || XB_RE_RUDE.test(t) || XB_RE_SECRET.test(t)) return null;
+  return t;
+}
+const xbTitleMatch = (title, topic) => { const a = xbSet(title), b = xbSet(topic); if (!a.size || !b.size) return false; let hit = 0; for (const x of b) if (a.has(x)) hit++; return hit / Math.max(a.size, b.size) >= .6 || xbNorm(title).startsWith(xbNorm(topic)); };
+function xbWiki(ctx, topic) {
+  const { p, now } = ctx; const key = xbNorm(topic);
+  const c = xbWikiCache.get(key); if (c && now - c.at < 600000) return Promise.resolve(c.v);
+  if (p.xbBusy) return Promise.resolve(null);
+  if (now - (p.xbWikiAt || 0) < 4000) return Promise.resolve({ ok: 1, text: '⏳ Give me a few seconds before the next look-up, then ask me again!' });
+  xbWikiWin = xbWikiWin.filter(t => now - t < 60000); if (xbWikiWin.length >= 20 || now - xbWikiLast < 300) return Promise.resolve({ ok: 1, text: '⏳ Lots of people are asking me things right now. Try again in a minute!' });
+  p.xbBusy = true; p.xbWikiAt = now; xbWikiLast = now; xbWikiWin.push(now);
+  return (async () => {
+    try {
+      const sr = await xbGetJson(`${XB_WIKI}/w/rest.php/v1/search/page?q=${encodeURIComponent(topic)}&limit=3`, 3500);
+      const pages = sr && Array.isArray(sr.pages) ? sr.pages : []; const pg = pages.find(x => x && x.title && xbTitleMatch(String(x.title), topic)) || null;
+      if (!pg) { const v = null; xbWikiCache.set(key, { at: Date.now(), v }); return v; }
+      const sm = await xbGetJson(`${XB_WIKI}/api/rest_v1/page/summary/${encodeURIComponent(String(pg.key || pg.title).replace(/ /g, '_'))}`, 3500);
+      if (!sm) return null;
+      if (sm.type === 'disambiguation') { const v = xbOk(`🤔 "${xbCap(topic)}" can mean many different things. Try asking in a more exact way, for example with a few more words.`, ['what can you do?']); xbWikiCache.set(key, { at: Date.now(), v }); return v; }
+      let ex = String(sm.extract || '').replace(/\s*\([^)]*\)/g, m => (m.length > 60 ? '' : m)).replace(/\s+/g, ' ').trim();
+      if (!ex || ex.length < 20) return null;
+      const sents = ex.match(/[^.!?]+[.!?]+(?:\s|$)/g) || [ex]; let out = ''; for (const st of sents) { if ((out + st).length > 330 && out) break; out += st; if (out.length > 200) break; } out = out.trim();
+      if (XB_RE_WIKIBAD.test(out) || XB_RE_ADULT.test(out) || XB_RE_RUDE.test(out)) { const v = xbOk('🙈 I would rather not look that one up here. You could ask a grown-up or a teacher about it!'); xbWikiCache.set(key, { at: Date.now(), v }); return v; }
+      const title = String(sm.title || topic).slice(0, 60), v = xbOk(`📖 ${title}: ${out} (From Wikipedia — I looked it up on the internet.)`, ['tell me a joke', 'quiz me']);
+      xbWikiCache.set(key, { at: Date.now(), v }); if (xbWikiCache.size > 200) xbWikiCache.delete(xbWikiCache.keys().next().value); return v;
+    } catch (e) { return null; } finally { p.xbBusy = false; }
+  })();
+}
+
+
+/* how to use the builder (the "how do I …?" questions) · and the things I cannot see */
+const XB_BFAQ = [
+  ['how do i undo', 'undo take back mistake oops revert', 'Say "undo" and I take back your last request, one step at a time. 🔙'],
+  ['how do i remove things', 'remove delete destroy clear get rid erase demolish', 'Say "remove the trees" or "remove the nearest house" to remove some things, "clear mine" to remove everything you built. The host can say "clear everything".'],
+  ['how do i paint things another colour', 'paint colour color recolour change dye', 'Say "paint the houses blue" or "make the trees pink". You can even say "make the sky purple" or "floor lava".'],
+  ['how do i make things bigger or smaller', 'bigger smaller size resize grow shrink huge tiny', 'Say "make the houses bigger" or "make the trees smaller". You can also ask for a size when you build: "a huge castle", "5 tiny cars".'],
+  ['how do i build something', 'build make create add place put spawn how to build', 'Just tell me what you want, like "a red castle next to the pool", "3 palm trees in a circle", "build a zoo" or "10 balloons in the sky". I know lots of things, colours and whole scenes. Say HELP for the full list!'],
+  ['how do i change the sky weather or floor', 'sky weather floor night day rain snow ground change lava', 'Say "make it night", "it should rain", "make it snow", "floor lava" or "sunset sky". I know many skies, floors and kinds of weather.'],
+  ['how do i start a game', 'game games play coin grab tag start', 'Say "start coin grab" to collect coins for 60 seconds, or "play tag". Say "stop the game" to end it.'],
+  ['how do i start a party', 'party confetti fireworks celebrate disco dance', 'Say "party" for confetti and fireworks! 🎉'],
+  ['how do i place things in a certain spot', 'place position put where left right next near far middle behind in front', 'Tell me where: "on my left", "in the middle", "far away", "next to the pool", "in front of the castle", "in a circle" or "in a row".'],
+  ['how do i save my room', 'save room keep remember', 'The host can save rooms from the menu in the room (up to 3 saves). Ask the host!'],
+  ['how many things can i build', 'many things limit maximum build how much', 'You can build up to 60 things in one request, 160 of your own, and the room holds 400 things in all.']
+];
+let XB_BFAQC = null;
+function xbBuilderFaq(ctx) {
+  const s = ctx.s; if (!/^(?:how|where|can i|could i|is it possible|what(?:'s| is) the (?:way|command)|which (?:word|command))\b|\bhow (?:do|can|could|to|would)\b/.test(s)) return null;
+  if (!XB_BFAQC) XB_BFAQC = xbCorpus(XB_BFAQ.map(f => [f[0], f[1], f[2]]));
+  const hit = xbBest(XB_BFAQC, ctx.set, .5, .3); return hit ? xbOk(hit.d.f[2], ['what can you do?', 'surprise me']) : null;
+}
+function xbLive(ctx) {
+  const s = ctx.s;
+  if (/^who(?:'s| is| are) (?:the )?(?:current |new |present |next )?(?:president|vice president|prime minister|king|queen|leader|ruler|governor|mayor|ceo|boss)\b/.test(s)) return xbOk('📡 Leaders change, and I cannot see the live news, so I might be out of date. A grown-up can help you look it up. I can tell you about countries, though: try "what is the capital of France".', ['what is the capital of france', 'tell me a fun fact']);
+  if (/\b(?:news|headlines|score(?:s)?|who won (?:the )?(?:game|match|race|election)|trending|stock price|bitcoin|exchange rate|weather (?:in|for|at|tomorrow|today)|temperature (?:in|outside)|forecast)\b/.test(s) && /^(?:what|whats|what's|who|how|tell|is|are|will|show)/.test(s)) return xbOk('📡 I cannot see live things like the news, scores, prices or the real weather: I am a built-in helper, not connected to the internet for that. A grown-up can help you look it up!', ['tell me a joke', 'what can you do?']);
+  return null;
+}
+/* ---------------------------------------------------------------- the router */
+const XB_BUILDVERB = /\b(build|builds|make|makes|create|add|put|place|spawn|give me|i want|i need|i would like|i'd like|let'?s have|set up|construct|generate|draw|show me|show|fill|decorate|turn|change|paint|colou?r|remove|delete|clear|undo|bigger|smaller|surround|stack|line up|arrange|plant|bring|summon|conjure|fetch|make it|put in|throw in|toss in|drop|spread|scatter)\b/;
+const XB_QSTART = /^(?:what|whats|what's|who|whos|who's|where|wheres|where's|when|why|how|which|whose|is|are|was|were|do|does|did|has|have|had|am|will|would|could|should|can|tell me|explain|describe|define|name|list|recommend|suggest|any|translate|convert|calculate|solve|count|compute|roll|flip|toss|spell|reverse|sing|read|write|play|quiz|test|ask)\b/;
+const XB_FUNKW = /\b(joke|jokes|riddle|riddles|trivia|quiz|fact|facts|story|stories|poem|song|haiku|rhyme|rhymes|translate|calculate|dice|coin|8 ball|eight ball|truth or dare|word of the day|compliment|tongue twister|would you rather|knock knock)\b/;
+function xbFinish(ctx, ans) { if (!ans) return null; if (ans.offer) { ctx.M.offer = ans.offer; delete ans.offer; } return ans; }
+function xbRoute(r, c, p, text, P, now) {
+  try { return xbRoute2(r, c, p, text, P, now); } catch (e) { console.error('builder bot brain', e); return null; }
+}
+function xbRoute2(r, c, p, text, P, now) {
+  const raw = String(text || '').slice(0, 160), s = xbNorm(raw); if (!s) return null;
+  const M = p.xb || (p.xb = {}); if (M.await && now - M.await.at > 180000) M.await = null; if (M.offer && now - M.offer.at > 120000) M.offer = null;
+  const ctx = { r, c, p, raw, s, P, now, M, set: xbSet(s) }; let a;
+  // 1 · safety first, always
+  if ((a = xbSafety(ctx))) { M.await = null; return a; }
+  // 2 · a game or a question that is waiting for an answer
+  if (M.await) { if ((a = xbAwait(ctx))) return xbFinish(ctx, a); }
+  // 3 · "yes" after an offer
+  if (M.offer && /^(?:yes|yeah|yep|yup|sure|ok|okay|please|yes please|do it|go ahead|go|sounds good|let'?s do it|lets do it|build it|why not|alright|absolutely|definitely|of course)[!. ]*$/.test(s)) { const o = M.offer; M.offer = null; return { ok: 1, text: '🧱 On it!', run: o.run }; }
+  if (M.offer && /^(?:no|nope|nah|no thanks|no thank you|not now|maybe later|not really)[!. ]*$/.test(s)) { M.offer = null; return xbOk('Okay! Just tell me whenever you want something. 😊', ['surprise me', 'quiz me']); }
+  // 4 · help
+  if (/^(?:help|help me|\?+|commands?|instructions?|what do you know|show help|menu|list commands|list of commands|help please|i need help|need help)$/.test(s) && P.intent === 'help') return { ok: 1, text: 'Here is what I know:', lines: xfHelp() };
+  if (/^(?:what can you do|what do you do|what are you able to do|what can i ask you|what can i ask|what can i say|what can i type|what can u do|how do i use you|how do you work|how does this work|what are you for|what are your (?:powers|abilities|skills|features)|what can this do|what are you good at|what else can you do|what else|how can you help|how can you help me|can you help me|can you help|what is this)\??$/.test(s) || /^(?:show me )?(?:your )?(?:features|abilities|skills|powers)$/.test(s)) return { ok: 1, text: 'Here is what I can do:', lines: xbCapsLines(), sug: ['surprise me', 'what can you build?', 'quiz me', 'tell me a joke'] };
+  if (/^(?:what (?:things )?(?:can|do) you (?:build|make|create)|what can i build|what (?:things|objects|items) (?:are there|do you (?:know|have))|what (?:do|things) can i (?:build|make|ask you to build)|what do you build|show me what you can build|what things can you build|what can you build for me|list (?:of )?(?:all )?(?:the )?things|what are the things)\??$/.test(s)) return { ok: 1, text: 'Here is what I can build:', lines: xbBuildLines(), sug: ['show me all animals', 'what scenes can you build?', 'surprise me'] };
+  if (/^(?:what|which) (?:scenes?|places?|worlds?|themes?|locations?|settings?) (?:can you|do you|are there|could you|can i)(?: build| make| create| know| have)?\??$|^(?:list|show)(?: me)?(?: all)?(?: the)? scenes$|^scenes$|^(?:what are the )?scenes\??$/.test(s)) return { ok: 1, text: `🏘️ I can build ${FB_SCENES.length} whole scenes in one go:`, lines: [FB_SCENES.map(xfSceneName).join(', ') + '.', 'Say "build a zoo" or "a pirate island at night" or "a village in the snow". "turn this room into a castle yard" clears the room first (host only).'], sug: ['surprise me', 'build a zoo'] };
+  // 5 · a request to build a scene in place of the room: "turn this room into a zoo" (the host or an admin: clear first, then build)
+  if ((a = /^(?:please |pls |hey |ok |okay )?(?:turn|change|transform|convert|make) (?:this|the|my|our) (?:room|place|space|world|map|area) (?:in)?to (?:an? |the )?(.+)$/.exec(s))) {
+    const q = fbParse('build a ' + a[1].replace(/^(?:an? |the )/, '')); if (q.clauses.some(cl => cl.scene >= 0 || cl.theme >= 0 || cl.items.length)) { if (!xfStaff(r, c)) return xbOk(`I can only change the whole room for the host or an admin. But I can ADD it next to what is here: say "build a ${a[1].replace(/^(?:an? |the )/, '')}".`, ['build a ' + a[1].replace(/^(?:an? |the )/, '').slice(0, 30)]); return { ok: 1, text: '🏗️ A fresh start!', run: ['clear everything', 'build a ' + a[1].replace(/^(?:an? |the )/, '')] }; }
+  }
+  // 6 · galleries and ideas
+  if ((a = xbGallery(ctx))) return a;
+  if (/^(?:surprise me|surprise us|i feel lucky|random(?: build| room| scene)?|build something random|build me something random|build something|make something|make something cool|build something cool|build anything|build whatever|do something|do something cool|be creative|show me something cool|show me something|wow me|amaze me|pick something|you pick|you choose|choose for me|pick for me|build me something|make me something|make me something cool|anything|i don'?t know what to build|what should i build|what do i build|what to build|what can i make|give me (?:an? )?(?:idea|ideas)|any (?:ideas|idea)|ideas|i need (?:an )?ideas?|i need inspiration|inspire me|idea|(?:another|more|new|next) idea|surprise me again|another surprise|what should we build|what shall we build|what should i make|suggest something|suggest (?:a|an) (?:idea|scene|build)|what is a good idea|help me decide|recommend something)\??$/.test(s)) return xbIdea(ctx, /^(?:surprise|i feel lucky|random|build something|make something|build anything|build whatever|do something|be creative|show me something|wow me|amaze me|pick something|you pick|you choose|choose for me|pick for me|build me|make me|anything)/.test(s) || /surprise|again/.test(s));
+  // 7 · fun, small talk, tools and this room: these patterns are strict, so they never catch a building request
+  const buildable = P.clauses.some(cl => cl.items.length || cl.scene >= 0 || cl.sky >= 0 || cl.flo >= 0 || cl.wx >= 0 || cl.theme >= 0);
+  const isQ = XB_QSTART.test(s) || /\?$/.test(raw.trim()), hasVerb = XB_BUILDVERB.test(s) && !/^(?:why|who|whom|whose|when)\b/.test(s), polite = /^(?:please |pls |hey |ok |okay |so |hi |hello )*(?:(?:can|could|would|will) (?:you|u)|may i|can i have|could i have|i (?:want|need|would like|wanna|'d like)|let'?s|lets)\b/.test(s);
+  if ((a = xbFun(ctx))) return xbFinish(ctx, a);
+  for (const row of XB_CHAT) if (row[0].test(s)) { const t = xbPick(row[1]).replace(/\{n\}/g, xbFirst(ctx)); if (/\bi love you\b|\bi like you\b/.test(s) && !/^i (?:love|like) you/.test(s)) continue; M.last = null; return xbOk(t, row[2].slice(0, 5)); }
+  if ((a = xbMath(ctx) || xbConvert(ctx) || xbTime(ctx) || xbTools(ctx) || xbChoose(ctx))) return xbFinish(ctx, a);
+  if ((a = xbRoom(ctx))) return xbFinish(ctx, a);
+  if ((a = xbSpaceSuper(s))) return xbFinish(ctx, a);
+  // 8 · "can you build a …?"
+  { let mm; if ((mm = /^(?:can|could|do|would|will) (?:you|u)(?: know| build| make| create| do| have| add)? (?:how to (?:build|make) )?(?:an? |the |any |some )?(.{2,40})$/.exec(s.replace(/\?+$/, ''))) && /^(?:can|could|do|would|will) (?:you|u) (?:know |build |make |create |do |have |add )/.test(s)) {
+    const q = fbParse('build a ' + mm[1]); const names = []; for (const cl of q.clauses) { for (const it of cl.items) names.push(XR_PROPS[it.pi][0]); if (cl.scene >= 0) names.push(xfSceneName(FB_SCENES[cl.scene])); }
+    if (names.length) return { ok: 1, text: `✅ Yes! I can build ${[...new Set(names)].slice(0, 4).join(', ')}. Say "build ${mm[1]}" or just "${mm[1]}" and I will!`, sug: [('build ' + mm[1]).slice(0, 38)], offer: { at: now, run: 'build ' + mm[1] } };
+  } }
+  if ((a = xbBuilderFaq(ctx) || xbLive(ctx))) return xbFinish(ctx, a);
+  // 9 · and now: is this a request to build something? then the builder takes it
+  if (!XB_FUNKW.test(s) && buildable && (hasVerb || !isQ || (polite && !/\b(joke|riddle|fact|quiz|story|tell|know|what|how|why|who|where|when)\b/.test(s)))) { if (!/^(?:what|who|where|why|when|how|which)\b/.test(s) || hasVerb) return null; }
+  if (['undo', 'clear', 'del', 'paint', 'size', 'game', 'party'].includes(P.intent) && !isQ && !XB_FUNKW.test(s)) return null;
+  // 10 · this game (pets, eggs, money …)
+  if ((a = xbGameKnowledge(ctx))) return xbFinish(ctx, a);
+  // 11 · knowledge: countries, planets, elements, animals, then the fact bank
+  if ((a = xbReverseCapital(ctx)) || (a = xbElementAnswer(ctx))) return xbFinish(ctx, a);
+  if (isQ || /^(?:tell me|explain|describe|define|facts? about|info(?:rmation)? (?:on|about))\b/.test(s) || xbFindEnt(s, ['country', 'state']).length) {
+    if ((a = xbEntityAnswer(ctx))) return xbFinish(ctx, a);
+    const f = xbFactAnswer(ctx, false); if (f) { M.last = { kind: 'fact', phrase: f.phrase }; return xbOk('💡 ' + f.text, ['quiz me', 'tell me a fun fact']); }
+  }
+  // 12 · the builder knows what to do with these (undo, clear, paint …), or it can say that it does not know a word
+  if (!(isQ && (!hasVerb || !buildable))) { if (P.intent !== 'build' || buildable) return null; }
+  // 13 · a "what is …" question that nobody here knows: ask the web (only if the host allows it)
+  if (isQ || /^(?:tell me|explain|describe|define)\b/.test(s)) {
+    const topic = XB_WEB_ON ? xbTopic(s) : null, fbk = () => ctx.fb ? xbOk(ctx.fb.text, ctx.fb.sug) : xbUnknown(ctx, topic);
+    if (topic) { const pr = xbWiki(ctx, topic); return pr.then(v => v || fbk()); }
+    return fbk();
+  }
+  // 14 · a sentence that is not a question: chat back instead of "I do not know …"
+  if (s.split(' ').length >= 3 && /\b(i|i'm|im|my|me|we|you|your|it|its|this|that|is|are|was|were|have|has|had|like|love|hate|want|think|feel|know|because|but|so|really|very|good|bad|great|cool|nice|favou?rite)\b/.test(s)) {
+    let mm; if ((mm = /^i (?:really )?(?:like|love|enjoy|adore) (?:the |a |an |my |to )?(.{2,30})$/.exec(s))) { const q = fbParse('build a ' + mm[1]); if (q.clauses.some(cl => cl.items.length || cl.scene >= 0)) return { ok: 1, text: `😊 Me too! Want me to build ${mm[1]}?`, sug: ['yes', 'surprise me'], offer: { at: now, run: 'build a ' + mm[1] } }; return xbOk(`😊 Nice, ${mm[1]} sounds great! Tell me more, or ask me anything.`, ['surprise me', 'tell me a joke']); }
+    if ((mm = /^my (?:favou?rite )(.{2,20}) is (.{1,30})$/.exec(s))) return xbOk(`Cool! ${xbCap(mm[2])} is a great choice for your favourite ${mm[1]}. 😊`, ['what is your favourite colour']);
+    if ((mm = /^i (?:am|'m|m|have|got|just) (.{2,40})$/.exec(s))) return xbOk(`Oh nice! 😊 Tell me more, or tell me what you want to build.`, ['surprise me', 'quiz me']);
+    return xbOk(xbPick(['😊 Interesting! Ask me a question or tell me what to build.', '🤖 I am not sure how to answer that, but I can build things, answer questions, do maths and tell jokes!', '🙂 Hmm! Try asking me a question, or say "surprise me".']), ['what can you do?', 'surprise me', 'tell me a joke']);
+  }
+  return null;
+}
+function xbUnknown(ctx, topic) {
+  const sug = ['what can you do?', 'tell me a joke', 'quiz me']; const a = xbPick([`🤔 I do not know that one yet. I am a built-in helper (not an online AI), so I only know what is stored in me.`, `🤔 Hmm, that one is not in my head. I am a built-in helper, not an online AI.`, `🤷 I do not know the answer to that one yet. I am a built-in helper, so I only know what is stored inside me.`]);
+  return xbOk(`${a} I know about countries, space, animals, science, maths, this game and lots more. Try one of these:`, sug);
+}
 /*XW:END*/
 
 /*LE:BEGIN — generated from srcle/le_server.js + srcle/ch_server.js (edit those, then run ./spliceLE.sh)*/
@@ -14446,6 +16809,7 @@ const LE = { st: 'idle', id: 0, rh: false, by: '', t0: 0, due: 0, max: LEC.HP, p
 function leDB() {
   if (!DB.live || typeof DB.live !== 'object') DB.live = { n: 0, last: 0, wins: 0 };
   for (const k of ['n', 'last', 'wins']) if (!(DB.live[k] >= 0)) DB.live[k] = 0;
+  if (DB.live.panel !== 'owners') DB.live.panel = 'admins';   // who gets the mech and ability panel inside the fight (starting the event is always owners only)
   if (!DB.chapter || typeof DB.chapter !== 'object') DB.chapter = { n: 1, at: 0, ev: 0 };
   if (!(DB.chapter.n >= 1)) DB.chapter.n = 1;
   if (!(DB.chapter.at >= 0)) DB.chapter.at = 0;
@@ -14456,10 +16820,11 @@ const leActive = () => { let n = 0; for (const P of LE.pl.values()) if (!P.left)
 const leStName = () => ({ idle: 'idle', lobby: 'the countdown', intro: 'the intro', battle: 'the battle', finale: 'the finale', trailer: 'the Chapter 2 trailer' }[LE.st] || LE.st);
 
 /* ---------- who is in, and how hard they hit ---------- */
+const lePanelFor = u => Boolean(u && u.admin) && (DB.live.panel !== 'owners' || Boolean(u.owner));
 function lePlayerMk(c) {
   const u = c.user, mods = calcMods(u);
   const base = Math.max(5, (weaponDmg(u) + petPower(u)) * (1 + Math.max(0, mods.dmg || 0)));
-  const adm = Boolean(u.admin);
+  const adm = lePanelFor(u);
   return {
     k: key(u.name), c, n: u.name, av: u.av || '🧙', lv: u.level, hp: LEC.PHP, max: LEC.PHP, lane: 2, down: 0, inv: 0, cd: { a: 0, s1: 0, s2: 0, dg: 0, ln: 0 }, ult: 0, dmg: 0, pend: 0, crit: false, hits: 0, dodges: 0, downs: 0, heals: 0,
     pow: Math.pow(Math.min(60000, base), 0.4),   // strong accounts hit harder, but only a little: a level 99 does not hit 1000x what a level 5 does
@@ -14480,7 +16845,7 @@ function leRecalc() {
 function leView(c) {
   const P = c && c.le, B = LE.B, now = Date.now();
   return {
-    t: 'le', st: LE.st, id: LE.id, rh: LE.rh, by: LE.by, left: LE.st === 'battle' ? 0 : Math.max(0, LE.due - now), n: LE.nAct, you: Boolean(P), adm: Boolean(P && P.adm), ch: DB.chapter.n,
+    t: 'le', st: LE.st, id: LE.id, rh: LE.rh, by: LE.by, left: LE.st === 'battle' ? 0 : Math.max(0, LE.due - now), n: LE.nAct, you: Boolean(P), adm: Boolean(P && P.adm), pn: DB.live.panel, ch: DB.chapter.n,
     mx: LE.max, hp: B ? B.hp : LE.max, ph: B ? B.ph : 1, win: LE.win, msg: LE.msg, cat: P && P.adm ? LE_CAT : undefined, t0: LE.st === 'battle' && B ? Math.round((now - B.born) / 1000) : 0
   };
 }
@@ -14833,12 +17198,24 @@ H.le_stop = function (c) {
   if (!c.user.owner) return toast(c, '👑 Only an owner can stop the live event.', 'bad');
   const e = leStop(c); if (e) toast(c, e, 'bad');
 };
-def('liveevent', 'liveevent <start|rehearsal|stop|status> [countdown seconds]   (OWNERS ONLY: the Universe Master live event)', 'Owner', ownerOnly((c, a) => {
+def('liveevent', 'liveevent <start|rehearsal|stop|status|panel> [countdown seconds | owners | admins]   (OWNERS ONLY: the Universe Master live event. "panel owners" = only owners get the mech and ability panel in the fight, "panel admins" = every admin does)', 'Owner', ownerOnly((c, a) => {
   const w = String(a[0] || 'status').toLowerCase();
+  if (w === 'panel') {
+    const v = String(a[1] || '').toLowerCase();
+    if (v !== 'owners' && v !== 'admins') return `🌌 The mech and ability panel in the fight is for: ${DB.live.panel === 'owners' ? 'OWNERS only' : 'every ADMIN'}.   Change it with: liveevent panel owners   or   liveevent panel admins`;
+    DB.live.panel = v; saveSoon();
+    for (const P of LE.pl.values()) {   // players who are already in the fight get (or lose) the panel right away
+      const u = DB.users[P.k]; if (!u || P.left) continue;
+      const was = P.adm; P.adm = lePanelFor(u);
+      if (P.adm && !was) { P.en = Math.max(P.en, 70); } else if (!P.adm && was) { P.en = 0; }
+    }
+    leRecalc(); leBroadcast();
+    return v === 'owners' ? '🌌 From now on ONLY OWNERS get the mech and ability panel in the live event (admins fight like everybody else).' : '🌌 Every ADMIN gets the mech and ability panel in the live event again (owners too).';
+  }
   if (w === 'start' || w === 'rehearsal') { const e = leStart(c, { rh: w === 'rehearsal', lobby: a[1] }); return e || `🌌 The live event${w === 'rehearsal' ? ' (rehearsal)' : ''} is open: everybody online got the JOIN banner.`; }
   if (w === 'stop') return leStop(c) || '🛑 The live event was called off.';
   const B = LE.B;
-  return `🌌 Live event: ${LE.st}${LE.rh ? ' (rehearsal)' : ''} · chapter ${DB.chapter.n} · fighters ${leActive()}` + (B ? ` · Universe Master ${B.hp.toLocaleString('en-US')} / ${B.max.toLocaleString('en-US')} HP · phase ${B.ph}` : '') + ` · events held ${DB.live.n}, won ${DB.live.wins}`;
+  return `🌌 Live event: ${LE.st}${LE.rh ? ' (rehearsal)' : ''} · chapter ${DB.chapter.n} · fighters ${leActive()} · fight panel: ${DB.live.panel === 'owners' ? 'owners only' : 'all admins'}` + (B ? ` · Universe Master ${B.hp.toLocaleString('en-US')} / ${B.max.toLocaleString('en-US')} HP · phase ${B.ph}` : '') + ` · events held ${DB.live.n}, won ${DB.live.wins}`;
 }));
 
 /* =====================================================================================================
@@ -14957,6 +17334,739 @@ def('mechall', 'mechall <user>   (OWNERS ONLY: one of every Chapter 2 mech pet)'
 }));
 /*LE:END*/
 
+/*WRD:BEGIN — generated from srcwrd/wrd_data.js + srcwrd/wrd_server.js (edit those, then run ./spliceWRD.sh)*/
+/* generated by buildwrd.py from srcwrd/wrd_locs.txt + srcwrd/wrd_cn.txt: do not edit (the number of a place is its position: only add places at the end) */
+const WRD_LOCS = [
+  ["FR", 49.15, 0.35, "Normandy countryside", "te", "rural", "farm,cow"],
+  ["FR", 43.95, 5.35, "Luberon, Provence", "me", "rural", "vine,olive,hill"],
+  ["FR", 48.86, 2.34, "Paris", "te", "city", ""],
+  ["FR", 45.92, 6.87, "Chamonix valley", "al", "mtn", "snow,mtn"],
+  ["FR", 48.38, -4.48, "Brittany coast near Brest", "te", "coast", "sea"],
+  ["FR", 44.85, -0.25, "Bordeaux vineyards", "te", "rural", "vine,flat"],
+  ["FR", 45.76, 4.84, "Lyon", "te", "city", ""],
+  ["DE", 47.75, 11.55, "Upper Bavaria", "te", "rural", "hill,farm,cow"],
+  ["DE", 51.5, 7.15, "Ruhr district", "te", "city", ""],
+  ["DE", 53.55, 9.55, "Lower Saxony plain", "te", "rural", "flat,farm,wind"],
+  ["DE", 48.1, 8.2, "Black Forest", "te", "rural", "hill,pine"],
+  ["DE", 52.52, 13.4, "Berlin", "te", "city", ""],
+  ["GB", 51.85, -1.75, "The Cotswolds", "te", "rural", "hill,farm,cow"],
+  ["GB", 51.5, -0.12, "London", "te", "city", ""],
+  ["GB", 57.15, -5.0, "Scottish Highlands", "bo", "mtn", "lake,mtn,rocky"],
+  ["GB", 53.07, -4.05, "Snowdonia, Wales", "te", "mtn", "rocky,hill,wet"],
+  ["GB", 50.2, -5.3, "Cornwall", "te", "coast", "sea"],
+  ["GB", 53.48, -2.24, "Manchester", "te", "city", ""],
+  ["IE", 53.45, -9.8, "Connemara", "te", "rural", "rocky,hill,wet,sea"],
+  ["IE", 53.35, -6.28, "Dublin", "te", "sub", ""],
+  ["ES", 37.7, -4.2, "Andalusian olive country", "me", "rural", "olive,hill,dry"],
+  ["ES", 40.42, -3.7, "Madrid", "me", "city", "dry"],
+  ["ES", 42.85, -8.8, "Galicia", "te", "coast", "sea,wet"],
+  ["ES", 42.6, 0.5, "Spanish Pyrenees", "al", "mtn", "snow,mtn"],
+  ["ES", 41.4, 2.17, "Barcelona", "me", "city", ""],
+  ["PT", 37.1, -8.2, "Algarve", "me", "coast", "sea,dry"],
+  ["PT", 41.15, -8.62, "Porto", "me", "city", ""],
+  ["PT", 38.55, -7.9, "Alentejo", "me", "rural", "dry,farm,olive"],
+  ["IT", 43.3, 11.3, "Tuscany", "me", "rural", "cypress,vine,hill"],
+  ["IT", 41.9, 12.5, "Rome", "me", "city", ""],
+  ["IT", 46.5, 11.8, "The Dolomites", "al", "mtn", "snow,mtn"],
+  ["IT", 37.5, 14.0, "Sicily interior", "me", "rural", "dry,hill"],
+  ["IT", 45.46, 9.19, "Milan", "te", "city", ""],
+  ["IT", 40.85, 14.25, "Naples", "me", "city", "vol"],
+  ["GR", 35.3, 25.0, "Crete", "me", "rural", "olive,hill,sea"],
+  ["GR", 37.98, 23.73, "Athens", "me", "city", "dry"],
+  ["GR", 37.5, 22.4, "Peloponnese", "me", "rural", "olive,hill,dry"],
+  ["HR", 43.5, 16.4, "Dalmatian coast", "me", "coast", "sea,rocky"],
+  ["SI", 46.37, 14.1, "Lake Bled", "al", "town", "lake,mtn"],
+  ["AT", 47.2, 11.4, "Tyrol", "al", "mtn", "snow,mtn"],
+  ["AT", 48.2, 16.37, "Vienna", "te", "city", ""],
+  ["CH", 46.6, 8.0, "Bernese Oberland", "al", "mtn", "snow,mtn,cow"],
+  ["CH", 47.37, 8.54, "Zurich", "te", "city", ""],
+  ["NL", 52.5, 4.9, "North Holland polders", "te", "rural", "flat,farm,wind"],
+  ["NL", 52.37, 4.9, "Amsterdam", "te", "city", ""],
+  ["BE", 51.0, 3.7, "Flanders", "te", "rural", "flat,farm"],
+  ["BE", 50.85, 4.35, "Brussels", "te", "city", ""],
+  ["LU", 49.61, 6.13, "Luxembourg City", "te", "town", ""],
+  ["DK", 56.2, 9.2, "Jutland", "te", "rural", "flat,farm,wind"],
+  ["DK", 55.68, 12.57, "Copenhagen", "te", "city", ""],
+  ["SE", 59.33, 18.07, "Stockholm", "bo", "city", ""],
+  ["SE", 66.6, 19.8, "Swedish Lapland", "bo", "rural", "snow,birch,lake"],
+  ["SE", 57.5, 14.8, "Smaland", "bo", "rural", "lake,pine"],
+  ["NO", 61.0, 6.6, "Western fjords", "al", "coast", "fjord,mtn"],
+  ["NO", 59.91, 10.75, "Oslo", "bo", "city", ""],
+  ["NO", 68.2, 14.6, "Lofoten", "bo", "coast", "sea,mtn,snow"],
+  ["NO", 70.0, 25.0, "Finnmark", "tu", "rural", "snow,birch"],
+  ["FI", 62.0, 28.0, "Finnish Lakeland", "bo", "rural", "lake,birch,pine"],
+  ["FI", 60.17, 24.94, "Helsinki", "bo", "city", ""],
+  ["FI", 68.0, 27.0, "Finnish Lapland", "bo", "rural", "snow,birch"],
+  ["IS", 63.8, -19.5, "South Iceland", "tu", "hwy", "vol,rocky,mtn"],
+  ["IS", 64.14, -21.9, "Reykjavik", "tu", "town", "sea"],
+  ["EE", 59.4, 24.75, "Tallinn", "bo", "city", ""],
+  ["LV", 56.95, 24.1, "Latvian countryside", "bo", "rural", "pine,farm"],
+  ["LT", 54.9, 23.9, "Kaunas region", "te", "rural", "farm,flat"],
+  ["PL", 52.23, 21.01, "Warsaw", "te", "city", ""],
+  ["PL", 50.3, 19.0, "Silesia", "te", "town", ""],
+  ["PL", 53.8, 21.6, "Masuria", "te", "rural", "lake,farm"],
+  ["CZ", 50.08, 14.43, "Prague", "te", "city", ""],
+  ["CZ", 49.2, 16.6, "Moravia", "te", "rural", "farm,hill,vine"],
+  ["SK", 49.1, 20.1, "High Tatras", "al", "mtn", "mtn,pine"],
+  ["HU", 47.2, 19.8, "The Great Plain", "st", "rural", "flat,farm"],
+  ["HU", 47.5, 19.04, "Budapest", "te", "city", ""],
+  ["RO", 46.0, 24.5, "Transylvania", "te", "rural", "hill,farm,hay"],
+  ["RO", 44.43, 26.1, "Bucharest", "te", "city", ""],
+  ["BG", 42.15, 24.75, "Plovdiv", "te", "town", ""],
+  ["BG", 43.2, 28.0, "Bulgarian Black Sea coast", "te", "coast", "sea"],
+  ["RS", 45.3, 19.8, "Vojvodina", "st", "rural", "flat,farm"],
+  ["BA", 43.85, 18.4, "Sarajevo", "te", "city", "hill"],
+  ["ME", 42.3, 18.8, "Bay of Kotor", "me", "coast", "sea,mtn"],
+  ["MK", 41.99, 21.43, "Skopje", "te", "town", "hill"],
+  ["AL", 41.33, 19.82, "Tirana", "me", "town", "hill"],
+  ["XK", 42.66, 21.16, "Pristina", "te", "town", ""],
+  ["MD", 47.0, 28.85, "Chisinau", "st", "town", ""],
+  ["UA", 48.5, 35.0, "Dnipro steppe", "st", "rural", "flat,farm,wind"],
+  ["UA", 50.45, 30.52, "Kyiv", "te", "city", ""],
+  ["UA", 49.84, 24.03, "Lviv", "te", "city", ""],
+  ["BY", 53.9, 27.56, "Minsk", "te", "city", ""],
+  ["RU", 55.75, 37.62, "Moscow", "te", "city", ""],
+  ["RU", 54.2, 45.0, "Volga steppe", "st", "rural", "birch,farm,flat"],
+  ["RU", 56.0, 92.9, "Krasnoyarsk", "bo", "city", ""],
+  ["RU", 43.12, 131.9, "Vladivostok", "te", "city", "sea"],
+  ["RU", 53.0, 158.6, "Kamchatka", "bo", "rural", "vol,snow"],
+  ["RU", 62.0, 34.0, "Karelia", "bo", "rural", "lake,pine"],
+  ["RU", 62.0, 129.7, "Yakutia", "bo", "rural", "snow,birch,flat"],
+  ["RU", 59.93, 30.34, "Saint Petersburg", "bo", "city", ""],
+  ["TR", 38.64, 34.83, "Cappadocia", "dc", "rural", "rocky,dry"],
+  ["TR", 41.01, 28.98, "Istanbul", "me", "city", ""],
+  ["TR", 37.0, 27.4, "Turkish Aegean coast", "me", "coast", "sea,olive"],
+  ["CY", 35.0, 33.4, "Cyprus", "me", "rural", "dry,olive"],
+  ["MT", 35.9, 14.45, "Malta", "me", "town", "dry,sea"],
+  ["GE", 42.5, 44.5, "Greater Caucasus", "al", "mtn", "snow,mtn"],
+  ["GE", 41.7, 44.8, "Tbilisi", "te", "city", ""],
+  ["AM", 40.2, 44.5, "Yerevan", "dc", "city", "dry"],
+  ["AZ", 40.4, 49.85, "Baku", "dc", "city", "dry,sea"],
+  ["US", 34.05, -118.25, "Los Angeles", "me", "sub", "palm,dry"],
+  ["US", 36.5, -115.5, "Mojave Desert", "de", "hwy", "joshua,dry,flat"],
+  ["US", 33.5, -111.9, "Phoenix, Arizona", "de", "sub", "cactus,dry"],
+  ["US", 47.6, -122.33, "Seattle", "te", "city", ""],
+  ["US", 44.5, -122.0, "Cascade forests, Oregon", "te", "rural", "pine,wet,mtn"],
+  ["US", 47.0, -110.0, "Montana plains", "st", "rural", "flat,farm"],
+  ["US", 38.5, -98.5, "Kansas farmland", "te", "rural", "flat,farm,wind"],
+  ["US", 30.3, -97.7, "Austin, Texas", "sc", "sub", "dry"],
+  ["US", 35.2, -101.8, "Texas Panhandle", "st", "hwy", "flat,dust,oil"],
+  ["US", 27.95, -82.5, "Tampa, Florida", "tr", "sub", "palm,wet"],
+  ["US", 40.71, -74.01, "New York City", "te", "city", ""],
+  ["US", 44.0, -72.5, "Vermont", "te", "rural", "autumn,hill,farm"],
+  ["US", 37.5, -81.0, "West Virginia", "te", "rural", "hill,autumn"],
+  ["US", 30.0, -90.0, "Louisiana", "te", "rural", "wet,flat"],
+  ["US", 61.2, -149.9, "Anchorage, Alaska", "bo", "town", "snow,mtn"],
+  ["US", 64.8, -147.7, "Interior Alaska", "bo", "hwy", "snow,birch"],
+  ["US", 19.7, -155.4, "Big Island, Hawaii", "vo", "rural", "vol,palm"],
+  ["US", 39.7, -105.5, "Colorado Rockies", "al", "mtn", "snow,mtn,pine"],
+  ["US", 38.6, -109.5, "Utah red rock country", "de", "hwy", "red,rocky,dry"],
+  ["US", 41.88, -87.63, "Chicago", "te", "city", ""],
+  ["US", 41.9, -93.6, "Iowa farmland", "te", "rural", "flat,farm"],
+  ["US", 35.5, -83.5, "Smoky Mountains", "te", "mtn", "autumn,hill"],
+  ["US", 43.0, -107.0, "Wyoming", "st", "hwy", "flat,dry"],
+  ["CA", 43.65, -79.38, "Toronto", "te", "city", ""],
+  ["CA", 46.8, -71.2, "Quebec City", "te", "town", "snow"],
+  ["CA", 51.2, -116.0, "Banff, Rockies", "al", "mtn", "snow,mtn,lake"],
+  ["CA", 51.0, -106.6, "Saskatchewan prairie", "st", "rural", "flat,farm"],
+  ["CA", 60.7, -135.1, "Yukon", "bo", "hwy", "snow,birch"],
+  ["CA", 63.7, -68.5, "Baffin Island", "tu", "vill", "snow,rocky"],
+  ["CA", 45.0, -63.5, "Nova Scotia", "te", "coast", "sea"],
+  ["CA", 49.28, -123.12, "Vancouver", "te", "city", ""],
+  ["MX", 20.9, -89.6, "Yucatan", "tr", "rural", "flat,palm"],
+  ["MX", 19.43, -99.13, "Mexico City", "me", "city", ""],
+  ["MX", 28.0, -114.0, "Baja California", "de", "hwy", "cactus,dry"],
+  ["MX", 17.0, -96.7, "Oaxaca", "me", "rural", "hill,mtn,dry"],
+  ["MX", 28.6, -106.1, "Chihuahua", "dc", "hwy", "flat,dust"],
+  ["GT", 14.7, -91.2, "Lake Atitlan", "tr", "town", "lake,vol"],
+  ["GT", 14.63, -90.51, "Guatemala City", "tr", "city", ""],
+  ["CR", 9.93, -84.08, "San Jose, Costa Rica", "tr", "town", "hill"],
+  ["CR", 10.3, -84.8, "Costa Rican rainforest", "rf", "rural", "wet,hill"],
+  ["PA", 8.98, -79.52, "Panama City", "tr", "city", ""],
+  ["HN", 14.1, -87.2, "Tegucigalpa", "tr", "town", "hill"],
+  ["NI", 12.13, -86.25, "Managua", "tr", "town", ""],
+  ["SV", 13.7, -89.2, "San Salvador", "tr", "city", "vol"],
+  ["CU", 23.13, -82.38, "Havana", "tr", "city", "palm"],
+  ["CU", 22.4, -83.7, "Vinales valley", "tr", "rural", "karst,farm"],
+  ["DO", 18.48, -69.93, "Santo Domingo", "tr", "city", "palm"],
+  ["PR", 18.4, -66.1, "San Juan", "tr", "city", "palm"],
+  ["JM", 18.0, -76.8, "Kingston", "tr", "city", ""],
+  ["BS", 25.05, -77.35, "Nassau", "tr", "town", "sea,palm"],
+  ["TT", 10.65, -61.5, "Port of Spain", "tr", "city", ""],
+  ["HT", 18.55, -72.3, "Port-au-Prince", "tr", "city", "hill"],
+  ["CO", 4.71, -74.07, "Bogota", "hl", "city", ""],
+  ["CO", 5.0, -75.6, "Colombian coffee region", "hl", "rural", "hill,wet"],
+  ["CO", 10.4, -75.5, "Cartagena", "tr", "city", "sea,palm"],
+  ["VE", 10.5, -66.9, "Caracas", "tr", "city", "hill"],
+  ["VE", 5.5, -61.0, "Gran Sabana", "hl", "rural", "rocky,mtn"],
+  ["EC", -0.2, -78.5, "Quito", "hl", "city", "vol"],
+  ["EC", -1.0, -77.5, "Ecuadorian Amazon", "rf", "rural", "wet"],
+  ["PE", -12.05, -77.03, "Lima", "de", "city", "sea,dry"],
+  ["PE", -13.5, -72.0, "Sacred Valley, Cusco", "hl", "rural", "lama,terr,mtn"],
+  ["PE", -4.0, -73.2, "Peruvian Amazon", "rf", "vill", "wet"],
+  ["BO", -16.5, -68.15, "La Paz", "hl", "city", "mtn"],
+  ["BO", -19.5, -67.5, "Altiplano", "dc", "dirt", "lama,flat,dry"],
+  ["PY", -25.3, -57.6, "Asuncion", "tr", "city", ""],
+  ["PY", -22.0, -60.0, "Gran Chaco", "sa", "dirt", "flat,dry"],
+  ["UY", -34.9, -56.2, "Montevideo", "te", "city", ""],
+  ["UY", -33.0, -56.0, "Uruguayan countryside", "te", "rural", "flat,cow,farm"],
+  ["CL", -23.5, -69.0, "Atacama Desert", "de", "hwy", "dry,flat,rocky"],
+  ["CL", -33.45, -70.65, "Santiago", "me", "city", "mtn"],
+  ["CL", -51.0, -72.9, "Torres del Paine", "st", "dirt", "mtn,lake,lama"],
+  ["CL", -39.5, -72.5, "Chilean Lake District", "te", "rural", "araucaria,lake,vol"],
+  ["AR", -34.6, -58.4, "Buenos Aires", "te", "city", ""],
+  ["AR", -34.0, -62.0, "The Pampas", "te", "rural", "flat,cow,farm"],
+  ["AR", -46.0, -70.0, "Patagonian steppe", "dc", "hwy", "flat,dust"],
+  ["AR", -33.0, -68.8, "Mendoza vineyards", "sc", "rural", "vine,dry,mtn"],
+  ["AR", -24.8, -65.4, "Salta", "sc", "rural", "red,hill,cactus"],
+  ["AR", -54.8, -68.3, "Ushuaia", "bo", "coast", "mtn,snow,sea"],
+  ["BR", -22.95, -43.2, "Rio de Janeiro", "tr", "city", "fav,hill"],
+  ["BR", -23.55, -46.63, "Sao Paulo", "tr", "city", ""],
+  ["BR", -3.1, -60.02, "Manaus, Amazon", "rf", "town", "wet"],
+  ["BR", -17.5, -56.8, "Pantanal", "sa", "dirt", "wet,flat"],
+  ["BR", -8.05, -34.9, "Recife coast", "tr", "coast", "sea,palm"],
+  ["BR", -19.9, -43.9, "Minas Gerais", "tr", "rural", "hill,farm"],
+  ["BR", -15.8, -47.9, "Brasilia", "sa", "city", "flat"],
+  ["BR", -30.0, -51.2, "Rio Grande do Sul", "te", "rural", "farm,cow"],
+  ["GY", 6.8, -58.15, "Georgetown, Guyana", "rf", "town", ""],
+  ["SR", 5.85, -55.2, "Paramaribo", "rf", "town", ""],
+  ["JP", 35.68, 139.7, "Tokyo", "te", "city", ""],
+  ["JP", 43.1, 142.4, "Hokkaido farmland", "bo", "rural", "snow,farm,hill"],
+  ["JP", 35.01, 135.77, "Kyoto", "te", "town", "hill"],
+  ["JP", 32.8, 130.7, "Kyushu countryside", "te", "rural", "rice,hill"],
+  ["JP", 26.3, 127.8, "Okinawa", "tr", "coast", "palm,sea"],
+  ["JP", 36.2, 137.8, "Japanese Alps", "al", "mtn", "snow,mtn"],
+  ["KR", 37.55, 127.0, "Seoul", "te", "city", ""],
+  ["KR", 33.4, 126.55, "Jeju Island", "te", "rural", "vol,sea"],
+  ["KR", 35.8, 127.1, "Jeonju countryside", "te", "rural", "rice,hill"],
+  ["CN", 39.9, 116.4, "Beijing", "te", "city", ""],
+  ["CN", 31.23, 121.47, "Shanghai", "te", "city", ""],
+  ["CN", 30.6, 104.0, "Sichuan Basin", "mo", "rural", "rice,wet"],
+  ["CN", 25.3, 110.3, "Guilin karst", "mo", "rural", "karst,rice"],
+  ["CN", 41.0, 110.0, "Inner Mongolia", "st", "hwy", "flat,gher"],
+  ["CN", 29.6, 91.1, "Tibetan plateau", "dc", "mtn", "mtn,lama,snow"],
+  ["CN", 43.8, 87.6, "Urumqi, Xinjiang", "dc", "city", "dry"],
+  ["CN", 23.0, 102.8, "Yunnan terraces", "mo", "rural", "terr,hill,rice"],
+  ["CN", 45.8, 126.5, "Harbin", "bo", "city", "snow"],
+  ["CN", 19.9, 110.3, "Hainan", "tr", "coast", "palm,sea"],
+  ["CN", 23.13, 113.26, "Guangzhou", "mo", "city", ""],
+  ["TW", 25.03, 121.56, "Taipei", "mo", "city", ""],
+  ["TW", 23.9, 121.6, "Hualien", "mo", "coast", "mtn,sea"],
+  ["HK", 22.32, 114.17, "Hong Kong", "mo", "city", "hill"],
+  ["MO", 22.2, 113.55, "Macau", "mo", "city", ""],
+  ["MN", 47.92, 106.92, "Ulaanbaatar", "dc", "city", ""],
+  ["MN", 47.0, 104.0, "Mongolian steppe", "st", "rural", "flat,gher"],
+  ["MN", 43.5, 104.5, "Gobi Desert", "de", "dirt", "camel,dust"],
+  ["IN", 28.61, 77.21, "Delhi", "mo", "city", "dust"],
+  ["IN", 19.08, 72.88, "Mumbai", "mo", "city", "sea"],
+  ["IN", 27.0, 72.0, "Thar Desert", "de", "rural", "camel,dust,dry"],
+  ["IN", 10.0, 76.3, "Kerala backwaters", "rf", "rural", "palm,rice,wet"],
+  ["IN", 32.2, 77.2, "Himachal Himalaya", "al", "mtn", "mtn,snow,pine"],
+  ["IN", 22.57, 88.36, "Kolkata", "mo", "city", ""],
+  ["IN", 11.0, 78.7, "Tamil Nadu", "mo", "rural", "rice,palm,dry"],
+  ["IN", 34.15, 77.58, "Ladakh", "dc", "mtn", "mtn,dry,rocky"],
+  ["PK", 24.86, 67.01, "Karachi", "de", "city", ""],
+  ["PK", 31.5, 74.35, "Punjab, Pakistan", "sc", "rural", "flat,farm,dust"],
+  ["PK", 35.9, 74.3, "Karakoram", "al", "mtn", "mtn,snow"],
+  ["BD", 23.81, 90.41, "Dhaka", "mo", "city", ""],
+  ["BD", 23.0, 90.0, "Bangladesh delta", "mo", "rural", "rice,wet,flat"],
+  ["NP", 27.7, 85.32, "Kathmandu", "mo", "city", "hill"],
+  ["NP", 28.4, 84.0, "Annapurna", "al", "mtn", "mtn,snow,terr"],
+  ["LK", 6.95, 80.75, "Sri Lankan hill country", "rf", "rural", "hill,wet,terr"],
+  ["LK", 6.93, 79.85, "Colombo", "rf", "city", "palm,sea"],
+  ["BT", 27.5, 89.65, "Bhutan", "al", "mtn", "mtn,terr,pine"],
+  ["MV", 3.2, 73.22, "Maldives", "tr", "vill", "isl,palm,sea"],
+  ["TH", 13.75, 100.5, "Bangkok", "mo", "city", ""],
+  ["TH", 18.8, 99.0, "Chiang Mai", "mo", "rural", "hill,rice"],
+  ["TH", 7.9, 98.4, "Phuket", "tr", "coast", "palm,sea"],
+  ["TH", 15.5, 100.0, "Central Thailand", "mo", "rural", "rice,flat,palm"],
+  ["VN", 21.03, 105.85, "Hanoi", "mo", "city", ""],
+  ["VN", 10.0, 105.8, "Mekong Delta", "mo", "rural", "rice,wet,palm"],
+  ["VN", 22.3, 103.85, "Sapa", "mo", "mtn", "terr,mtn,rice"],
+  ["VN", 16.05, 108.2, "Da Nang", "mo", "coast", "sea,palm"],
+  ["KH", 13.36, 103.86, "Siem Reap", "mo", "town", "palm,rice"],
+  ["KH", 11.56, 104.92, "Phnom Penh", "mo", "city", ""],
+  ["LA", 17.97, 102.6, "Vientiane", "mo", "town", ""],
+  ["LA", 19.9, 102.1, "Luang Prabang", "mo", "town", "hill"],
+  ["MM", 16.8, 96.15, "Yangon", "mo", "city", ""],
+  ["MM", 21.17, 94.86, "Bagan", "sc", "rural", "dry,flat,palm"],
+  ["MY", 3.14, 101.69, "Kuala Lumpur", "rf", "city", ""],
+  ["MY", 4.0, 114.0, "Sarawak, Borneo", "rf", "rural", "wet,palm"],
+  ["SG", 1.35, 103.82, "Singapore", "rf", "city", ""],
+  ["ID", -6.2, 106.82, "Jakarta", "rf", "city", ""],
+  ["ID", -8.4, 115.2, "Ubud, Bali", "rf", "rural", "terr,rice,palm"],
+  ["ID", -0.5, 101.4, "Sumatra", "rf", "rural", "palm,wet"],
+  ["ID", -7.6, 110.8, "Central Java", "rf", "rural", "rice,vol"],
+  ["ID", -4.0, 138.0, "Papua", "rf", "mtn", "wet,mtn"],
+  ["PH", 14.6, 121.0, "Manila", "tr", "city", ""],
+  ["PH", 16.9, 121.1, "Banaue rice terraces", "tr", "mtn", "terr,rice,mtn"],
+  ["PH", 7.1, 125.6, "Davao", "tr", "city", "palm"],
+  ["PH", 10.3, 123.9, "Cebu", "tr", "town", "palm,sea"],
+  ["BN", 4.9, 114.93, "Bandar Seri Begawan", "rf", "town", ""],
+  ["TL", -8.56, 125.57, "Dili", "tr", "town", "sea,hill"],
+  ["KZ", 43.25, 76.9, "Almaty", "st", "city", "mtn"],
+  ["KZ", 50.3, 66.9, "Kazakh steppe", "st", "hwy", "flat,dust"],
+  ["KZ", 44.0, 54.0, "Mangystau", "de", "dirt", "dry,rocky,camel"],
+  ["UZ", 39.65, 66.97, "Samarkand", "dc", "town", "dry"],
+  ["KG", 42.5, 77.5, "Issyk-Kul", "al", "rural", "lake,mtn"],
+  ["TJ", 38.5, 72.5, "Pamir Highway", "al", "mtn", "mtn,rocky,dry"],
+  ["TM", 39.0, 59.0, "Karakum Desert", "de", "hwy", "dune,camel"],
+  ["AF", 34.5, 69.2, "Kabul", "dc", "city", "mtn,dust"],
+  ["IR", 35.7, 51.4, "Tehran", "dc", "city", "mtn"],
+  ["IR", 32.65, 51.65, "Isfahan", "dc", "town", "dry"],
+  ["IR", 30.0, 58.0, "Dasht-e Lut", "de", "hwy", "dune,dry"],
+  ["SA", 24.7, 46.7, "Riyadh", "de", "city", "dry"],
+  ["SA", 21.5, 39.2, "Jeddah", "de", "coast", "sea"],
+  ["SA", 21.0, 51.0, "Empty Quarter", "de", "hwy", "dune,camel"],
+  ["AE", 25.2, 55.3, "Dubai", "de", "city", "sea"],
+  ["AE", 24.45, 54.38, "Abu Dhabi", "de", "city", "dry"],
+  ["QA", 25.29, 51.53, "Doha", "de", "city", ""],
+  ["KW", 29.37, 47.98, "Kuwait City", "de", "city", ""],
+  ["BH", 26.22, 50.58, "Manama", "de", "city", ""],
+  ["OM", 23.6, 58.4, "Muscat", "de", "coast", "mtn,sea"],
+  ["OM", 17.0, 54.1, "Salalah", "tr", "town", "palm"],
+  ["YE", 15.35, 44.2, "Sanaa", "dc", "city", "mtn"],
+  ["JO", 30.33, 35.44, "Petra", "de", "rural", "rocky,red"],
+  ["JO", 31.95, 35.93, "Amman", "dc", "city", ""],
+  ["LB", 33.89, 35.5, "Beirut", "me", "city", "sea"],
+  ["SY", 33.51, 36.28, "Damascus", "dc", "city", ""],
+  ["IL", 32.08, 34.78, "Tel Aviv", "me", "city", "sea"],
+  ["IL", 30.6, 34.8, "The Negev", "de", "hwy", "dry,rocky"],
+  ["IQ", 33.31, 44.37, "Baghdad", "de", "city", ""],
+  ["IQ", 31.0, 47.0, "Southern marshes", "de", "rural", "wet,flat,palm"],
+  ["MA", 31.63, -8.0, "Marrakech", "de", "town", "palm,dry"],
+  ["MA", 31.1, -7.9, "High Atlas", "al", "mtn", "mtn,rocky"],
+  ["MA", 33.57, -7.59, "Casablanca", "me", "city", "sea"],
+  ["MA", 31.1, -4.0, "Merzouga dunes", "de", "dirt", "dune"],
+  ["DZ", 36.75, 3.06, "Algiers", "me", "city", "sea"],
+  ["DZ", 27.0, 2.5, "Algerian Sahara", "de", "hwy", "dune,dry"],
+  ["TN", 36.81, 10.18, "Tunis", "me", "city", ""],
+  ["LY", 32.89, 13.19, "Tripoli", "me", "city", ""],
+  ["LY", 27.0, 14.0, "Fezzan", "de", "hwy", "dune"],
+  ["EG", 30.04, 31.24, "Cairo", "de", "city", "dust"],
+  ["EG", 25.7, 32.6, "Nile valley near Luxor", "de", "rural", "palm,farm,flat"],
+  ["EG", 28.5, 33.9, "Sinai", "de", "hwy", "rocky,mtn,dry"],
+  ["EG", 27.0, 28.0, "Egyptian Western Desert", "de", "hwy", "dune"],
+  ["SD", 15.6, 32.55, "Khartoum", "de", "city", "dust"],
+  ["SN", 14.72, -17.47, "Dakar", "sc", "city", "sea"],
+  ["SN", 14.8, -15.0, "Senegalese Sahel", "sa", "dirt", "baobab,dry"],
+  ["ML", 16.77, -3.01, "Timbuktu", "de", "town", "dune"],
+  ["ML", 12.65, -8.0, "Bamako", "sa", "city", ""],
+  ["MR", 18.09, -15.98, "Nouakchott", "de", "town", "dune"],
+  ["GM", 13.45, -16.58, "Banjul", "sa", "town", ""],
+  ["GH", 5.6, -0.19, "Accra", "tr", "city", ""],
+  ["GH", 6.69, -1.62, "Kumasi", "tr", "town", ""],
+  ["CI", 5.36, -4.01, "Abidjan", "tr", "city", ""],
+  ["BF", 12.37, -1.52, "Ouagadougou", "sa", "city", "dust"],
+  ["NE", 13.51, 2.11, "Niamey", "sa", "city", "dust"],
+  ["NG", 6.52, 3.38, "Lagos", "tr", "city", ""],
+  ["NG", 9.06, 7.49, "Abuja", "sa", "city", ""],
+  ["NG", 12.0, 8.52, "Kano", "sa", "city", "dust"],
+  ["TG", 6.13, 1.22, "Lome", "tr", "city", "sea"],
+  ["BJ", 6.37, 2.39, "Cotonou", "tr", "city", ""],
+  ["CM", 3.85, 11.5, "Yaounde", "rf", "city", ""],
+  ["CD", -4.32, 15.31, "Kinshasa", "rf", "city", ""],
+  ["CD", 0.5, 25.2, "Congo Basin", "rf", "dirt", "wet"],
+  ["CG", -4.27, 15.28, "Brazzaville", "rf", "city", ""],
+  ["GA", 0.39, 9.45, "Libreville", "rf", "city", "sea"],
+  ["TD", 12.13, 15.05, "N'Djamena", "sa", "city", "dust"],
+  ["ET", 9.03, 38.75, "Addis Ababa", "hl", "city", ""],
+  ["ET", 13.2, 38.0, "Simien Mountains", "hl", "mtn", "mtn,rocky"],
+  ["KE", -1.29, 36.82, "Nairobi", "sa", "city", ""],
+  ["KE", -1.5, 35.1, "Maasai Mara", "sa", "dirt", "acacia,flat"],
+  ["KE", -4.05, 39.67, "Mombasa", "tr", "coast", "palm,sea"],
+  ["TZ", -2.5, 34.8, "Serengeti", "sa", "dirt", "acacia,flat"],
+  ["TZ", -3.2, 37.35, "Kilimanjaro foothills", "hl", "rural", "mtn,farm"],
+  ["TZ", -6.15, 39.2, "Zanzibar", "tr", "coast", "palm,sea"],
+  ["UG", 0.35, 32.58, "Kampala", "tr", "city", "hill"],
+  ["RW", -1.95, 30.06, "Kigali", "hl", "city", "hill"],
+  ["BI", -3.38, 29.36, "Bujumbura", "hl", "town", ""],
+  ["SO", 2.04, 45.34, "Mogadishu", "sc", "city", "sea"],
+  ["MG", -18.9, 47.52, "Antananarivo", "hl", "city", "hill,rice"],
+  ["MG", -20.25, 44.42, "Avenue of the Baobabs", "sa", "dirt", "baobab"],
+  ["MZ", -25.97, 32.57, "Maputo", "tr", "city", "sea"],
+  ["ZM", -15.39, 28.32, "Lusaka", "sa", "city", ""],
+  ["MW", -13.97, 33.79, "Lilongwe", "sa", "town", ""],
+  ["ZW", -17.83, 31.05, "Harare", "sa", "city", ""],
+  ["AO", -8.84, 13.23, "Luanda", "sa", "city", "sea"],
+  ["ZA", -33.92, 18.42, "Cape Town", "me", "city", "mtn,sea"],
+  ["ZA", -31.5, 22.0, "The Karoo", "sc", "hwy", "dry,flat,rocky"],
+  ["ZA", -26.2, 28.05, "Johannesburg", "sa", "city", ""],
+  ["ZA", -28.8, 29.2, "Drakensberg", "hl", "mtn", "mtn,hill"],
+  ["ZA", -24.0, 31.5, "Kruger region", "sa", "dirt", "acacia,flat"],
+  ["ZA", -34.0, 23.0, "Garden Route", "te", "coast", "sea,hill"],
+  ["NA", -22.56, 17.08, "Windhoek", "sc", "city", "dry"],
+  ["NA", -24.5, 15.5, "Namib Desert", "de", "hwy", "dune,dust"],
+  ["BW", -19.5, 23.0, "Okavango", "sa", "dirt", "wet,acacia"],
+  ["BW", -24.65, 25.91, "Gaborone", "sc", "city", "dry"],
+  ["LS", -29.6, 28.0, "Lesotho highlands", "hl", "mtn", "mtn,hill"],
+  ["SZ", -26.32, 31.14, "Mbabane", "sa", "town", "hill"],
+  ["AU", -33.87, 151.21, "Sydney", "te", "city", "sea"],
+  ["AU", -37.81, 144.96, "Melbourne", "te", "city", ""],
+  ["AU", -25.0, 134.0, "The Australian outback", "sc", "hwy", "red,flat,dust,euc"],
+  ["AU", -31.5, 130.0, "Nullarbor Plain", "sc", "hwy", "flat,dry"],
+  ["AU", -16.9, 145.8, "Cairns, Queensland", "tr", "coast", "palm,sea"],
+  ["AU", -42.9, 147.3, "Hobart, Tasmania", "te", "town", "hill,sea"],
+  ["AU", -31.95, 115.86, "Perth", "me", "city", ""],
+  ["AU", -25.3, 131.0, "Uluru region", "de", "dirt", "red,rocky"],
+  ["AU", -17.5, 126.0, "The Kimberley", "sa", "dirt", "baobab,red"],
+  ["AU", -36.4, 148.3, "Snowy Mountains", "al", "mtn", "snow,euc"],
+  ["AU", -12.46, 130.84, "Darwin", "tr", "city", "palm"],
+  ["NZ", -36.85, 174.76, "Auckland", "te", "city", "sea"],
+  ["NZ", -43.6, 170.2, "Southern Alps", "al", "mtn", "mtn,lake,snow"],
+  ["NZ", -38.1, 176.25, "Rotorua", "te", "rural", "vol,hill"],
+  ["NZ", -45.9, 168.3, "Southland", "te", "rural", "hill,farm,cow"],
+  ["FJ", -18.14, 178.44, "Suva", "tr", "town", "palm,sea"],
+  ["PG", -9.44, 147.18, "Port Moresby", "tr", "town", "dry,sea"],
+  ["PG", -6.0, 145.4, "Papua New Guinea highlands", "rf", "mtn", "wet,mtn"],
+  ["NC", -22.27, 166.45, "Noumea", "tr", "town", "sea,palm"],
+  ["WS", -13.83, -171.76, "Apia", "tr", "town", "palm,sea"],
+  ["TO", -21.14, -175.2, "Nuku'alofa", "tr", "town", "palm,sea"],
+  ["VU", -17.73, 168.32, "Port Vila", "tr", "town", "palm,sea"],
+  ["GU", 13.47, 144.75, "Guam", "tr", "town", "palm,sea"],
+  ["PF", -17.55, -149.57, "Tahiti", "tr", "coast", "vol,palm"],
+];
+const WRD_CN = {
+  FR: ["France", "EU"],
+  BE: ["Belgium", "EU"],
+  LU: ["Luxembourg", "EU"],
+  CH: ["Switzerland", "EU"],
+  AT: ["Austria", "EU"],
+  DE: ["Germany", "EU"],
+  NL: ["Netherlands", "EU"],
+  LI: ["Liechtenstein", "EU"],
+  MC: ["Monaco", "EU"],
+  AD: ["Andorra", "EU"],
+  GB: ["United Kingdom", "EU"],
+  IE: ["Ireland", "EU"],
+  MT: ["Malta", "EU"],
+  CY: ["Cyprus", "EU"],
+  ES: ["Spain", "EU"],
+  PT: ["Portugal", "EU"],
+  IT: ["Italy", "EU"],
+  GR: ["Greece", "EU"],
+  HR: ["Croatia", "EU"],
+  SI: ["Slovenia", "EU"],
+  SM: ["San Marino", "EU"],
+  AL: ["Albania", "EU"],
+  ME: ["Montenegro", "EU"],
+  MK: ["North Macedonia", "EU"],
+  RS: ["Serbia", "EU"],
+  BA: ["Bosnia and Herzegovina", "EU"],
+  XK: ["Kosovo", "EU"],
+  SE: ["Sweden", "EU"],
+  NO: ["Norway", "EU"],
+  DK: ["Denmark", "EU"],
+  FI: ["Finland", "EU"],
+  IS: ["Iceland", "EU"],
+  EE: ["Estonia", "EU"],
+  LV: ["Latvia", "EU"],
+  LT: ["Lithuania", "EU"],
+  PL: ["Poland", "EU"],
+  CZ: ["Czechia", "EU"],
+  SK: ["Slovakia", "EU"],
+  HU: ["Hungary", "EU"],
+  RO: ["Romania", "EU"],
+  BG: ["Bulgaria", "EU"],
+  MD: ["Moldova", "EU"],
+  UA: ["Ukraine", "EU"],
+  BY: ["Belarus", "EU"],
+  RU: ["Russia", "EU"],
+  GE: ["Georgia", "AS"],
+  AM: ["Armenia", "AS"],
+  AZ: ["Azerbaijan", "AS"],
+  TR: ["Turkey", "AS"],
+  US: ["United States", "NA"],
+  CA: ["Canada", "NA"],
+  MX: ["Mexico", "NA"],
+  GT: ["Guatemala", "NA"],
+  CR: ["Costa Rica", "NA"],
+  PA: ["Panama", "NA"],
+  HN: ["Honduras", "NA"],
+  NI: ["Nicaragua", "NA"],
+  SV: ["El Salvador", "NA"],
+  CU: ["Cuba", "NA"],
+  DO: ["Dominican Republic", "NA"],
+  PR: ["Puerto Rico", "NA"],
+  JM: ["Jamaica", "NA"],
+  BS: ["Bahamas", "NA"],
+  TT: ["Trinidad and Tobago", "NA"],
+  HT: ["Haiti", "NA"],
+  CO: ["Colombia", "SA"],
+  VE: ["Venezuela", "SA"],
+  EC: ["Ecuador", "SA"],
+  PE: ["Peru", "SA"],
+  BO: ["Bolivia", "SA"],
+  PY: ["Paraguay", "SA"],
+  UY: ["Uruguay", "SA"],
+  CL: ["Chile", "SA"],
+  AR: ["Argentina", "SA"],
+  BR: ["Brazil", "SA"],
+  GY: ["Guyana", "SA"],
+  SR: ["Suriname", "SA"],
+  JP: ["Japan", "AS"],
+  KR: ["South Korea", "AS"],
+  CN: ["China", "AS"],
+  TW: ["Taiwan", "AS"],
+  HK: ["Hong Kong", "AS"],
+  MO: ["Macau", "AS"],
+  MN: ["Mongolia", "AS"],
+  IN: ["India", "AS"],
+  PK: ["Pakistan", "AS"],
+  BD: ["Bangladesh", "AS"],
+  NP: ["Nepal", "AS"],
+  LK: ["Sri Lanka", "AS"],
+  BT: ["Bhutan", "AS"],
+  MV: ["Maldives", "AS"],
+  TH: ["Thailand", "AS"],
+  VN: ["Vietnam", "AS"],
+  KH: ["Cambodia", "AS"],
+  LA: ["Laos", "AS"],
+  MM: ["Myanmar", "AS"],
+  MY: ["Malaysia", "AS"],
+  SG: ["Singapore", "AS"],
+  ID: ["Indonesia", "AS"],
+  PH: ["Philippines", "AS"],
+  BN: ["Brunei", "AS"],
+  TL: ["Timor-Leste", "AS"],
+  KZ: ["Kazakhstan", "AS"],
+  UZ: ["Uzbekistan", "AS"],
+  KG: ["Kyrgyzstan", "AS"],
+  TJ: ["Tajikistan", "AS"],
+  TM: ["Turkmenistan", "AS"],
+  AF: ["Afghanistan", "AS"],
+  IR: ["Iran", "AS"],
+  IQ: ["Iraq", "AS"],
+  SA: ["Saudi Arabia", "AS"],
+  AE: ["United Arab Emirates", "AS"],
+  QA: ["Qatar", "AS"],
+  KW: ["Kuwait", "AS"],
+  BH: ["Bahrain", "AS"],
+  OM: ["Oman", "AS"],
+  YE: ["Yemen", "AS"],
+  JO: ["Jordan", "AS"],
+  LB: ["Lebanon", "AS"],
+  SY: ["Syria", "AS"],
+  IL: ["Israel", "AS"],
+  MA: ["Morocco", "AF"],
+  DZ: ["Algeria", "AF"],
+  TN: ["Tunisia", "AF"],
+  LY: ["Libya", "AF"],
+  EG: ["Egypt", "AF"],
+  SD: ["Sudan", "AF"],
+  SN: ["Senegal", "AF"],
+  ML: ["Mali", "AF"],
+  MR: ["Mauritania", "AF"],
+  GM: ["Gambia", "AF"],
+  GH: ["Ghana", "AF"],
+  CI: ["Ivory Coast", "AF"],
+  BF: ["Burkina Faso", "AF"],
+  NE: ["Niger", "AF"],
+  NG: ["Nigeria", "AF"],
+  TG: ["Togo", "AF"],
+  BJ: ["Benin", "AF"],
+  CM: ["Cameroon", "AF"],
+  CD: ["DR Congo", "AF"],
+  CG: ["Republic of the Congo", "AF"],
+  GA: ["Gabon", "AF"],
+  TD: ["Chad", "AF"],
+  ET: ["Ethiopia", "AF"],
+  KE: ["Kenya", "AF"],
+  TZ: ["Tanzania", "AF"],
+  UG: ["Uganda", "AF"],
+  RW: ["Rwanda", "AF"],
+  BI: ["Burundi", "AF"],
+  SO: ["Somalia", "AF"],
+  MG: ["Madagascar", "AF"],
+  MZ: ["Mozambique", "AF"],
+  ZM: ["Zambia", "AF"],
+  MW: ["Malawi", "AF"],
+  ZW: ["Zimbabwe", "AF"],
+  AO: ["Angola", "AF"],
+  ZA: ["South Africa", "AF"],
+  NA: ["Namibia", "AF"],
+  BW: ["Botswana", "AF"],
+  LS: ["Lesotho", "AF"],
+  SZ: ["Eswatini", "AF"],
+  AU: ["Australia", "OC"],
+  NZ: ["New Zealand", "OC"],
+  FJ: ["Fiji", "OC"],
+  PG: ["Papua New Guinea", "OC"],
+  NC: ["New Caledonia", "OC"],
+  WS: ["Samoa", "OC"],
+  TO: ["Tonga", "OC"],
+  VU: ["Vanuatu", "OC"],
+  GU: ["Guam", "OC"],
+  PF: ["French Polynesia", "OC"],
+};
+
+/* ========================================================================================================
+   v18.8 — WORLD DROP: the geo-guessing game (server side).
+   The server owns the answers: it picks the places, sends only a RECIPE for the 3D scene (country, climate, setting, a seed and the sun's
+   height), takes the guess, measures the distance and gives the points. Places are in WRD_LOCS (generated from srcwrd/wrd_locs.txt).
+   Points per round: 5000 · e^(−10 · distance / size of the map)  (size of the world map = 14,916.862 km).
+   Modes: 'cl' classic (5 places), 'st' country streak, 'dy' the daily drop (same places for everybody), 'ch' a friend's challenge code.
+   Rules: 'move' (walk along the road, look around, zoom), 'nomove' (look around and zoom), 'still' (a fixed picture).
+   Casual-grade anti-cheat only: the scene recipe contains the country, so a person who reads the network traffic can find it.
+   ======================================================================================================== */
+const WRDC = { ROUNDS: 5, DAYCAP: 1500, TOPN: 25, IDLE: 40 * 60000, MAXCH: 500, LATE: 5000 };
+const WRD_RULES = { move: 1, nomove: 1, still: 1 }, WRD_TLS = [0, 30, 60, 120, 180];
+const wrdRng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const wrdHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const wrdKm = (a1, o1, a2, o2) => { const R = Math.PI / 180, p1 = a1 * R, p2 = a2 * R, h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((o2 - o1) * R / 2) ** 2; return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(h))); };
+const wrdCont = l => l[0] === 'RU' ? (l[2] < 60 ? 'EU' : 'AS') : WRD_CN[l[0]][1];
+const WRD_MAPS = {   // bb = [west, south, east, north] (the same list is in the page); D = the size of the map in km: the score falls with distance / D
+  world: { bb: [-170, -56, 190, 76], D: 14916.862, f: () => true },
+  europe: { bb: [-25, 34, 45, 71], f: l => wrdCont(l) === 'EU' || (l[0] === 'TR' && l[2] < 31) || l[0] === 'CY' },
+  asia: { bb: [25, -11, 160, 64], f: l => wrdCont(l) === 'AS' },
+  africa: { bb: [-20, -36, 52, 38], f: l => wrdCont(l) === 'AF' },
+  namerica: { bb: [-168, 6, -52, 72], f: l => wrdCont(l) === 'NA' },
+  samerica: { bb: [-82, -56, -34, 13], f: l => wrdCont(l) === 'SA' },
+  oceania: { bb: [110, -48, 215, 16], f: l => wrdCont(l) === 'OC' }
+};
+for (const k of Object.keys(WRD_MAPS)) { const M = WRD_MAPS[k]; if (!M.D) M.D = wrdKm(M.bb[1], M.bb[0], M.bb[3], M.bb[2]); M.ids = []; WRD_LOCS.forEach((l, i) => { if (M.f(l)) M.ids.push(i); }); }
+const wrdScore = (d, D) => d < 0.025 ? 5000 : Math.round(5000 * Math.exp(-10 * d / D));
+const wrdDay = () => new Date().toISOString().slice(0, 10);
+const wrdYesterday = () => new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+const wrdNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const wrdGames = new Map(), wrdLast = new Map(); let wrdSeq = 0;
+function wrdDB() { let d = DB.wrd; if (!d || typeof d !== 'object') d = DB.wrd = {}; if (!d.b || typeof d.b !== 'object') d.b = {}; if (!d.ch || typeof d.ch !== 'object') d.ch = {}; return d; }
+function wrdUser(u) {   // the World Drop record of an account
+  let s = u.wrd; if (!s || typeof s !== 'object' || Array.isArray(s)) s = u.wrd = {};
+  if (s.d !== wrdDay()) { s.d = wrdDay(); s.c = 0; }
+  for (const k of ['c', 'g', 'pts', 'p5', 'rs', 'cr', 'cw', 'km', 'sr', 'ds', 'cn']) if (!(s[k] >= 0)) s[k] = 0;   // coins today, games, points, perfect rounds, rounds, countries right/wrong, km away in all, best streak, days in a row, challenges played
+  if (!s.b || typeof s.b !== 'object' || Array.isArray(s.b)) s.b = {};   // best totals: cl, nm, st (5 rounds, world map) and sk (streak)
+  if (!s.dy || typeof s.dy !== 'object' || Array.isArray(s.dy)) s.dy = { d: '', s: 0, r: [] };
+  return s;
+}
+function wrdPay(u, n) { const st = wrdUser(u), room = Math.max(0, WRDC.DAYCAP - st.c), g = Math.min(Math.max(0, Math.floor(n)), room); if (g > 0) { st.c += g; editUser(u, x => { x.coins += g; }); } return g; }
+function wrdBoard(bk, name, score) {
+  if (!Number.isFinite(score) || score <= 0) return false; const D = wrdDB();
+  for (const k of Object.keys(D.b)) if (k.startsWith('dy:') && k < 'dy:' + new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)) delete D.b[k];
+  const b = D.b[bk] || (D.b[bk] = []), k = key(name); let e = b.find(x => key(x.n) === k);
+  if (e) { if (score <= e.s) return false; e.s = score; e.d = wrdDay(); } else b.push({ n: name, s: score, d: wrdDay() });
+  b.sort((a, c) => c.s - a.s); if (b.length > WRDC.TOPN * 2) b.length = WRDC.TOPN * 2; saveSoon(); return true;
+}
+const wrdRank = (bk, name) => { const b = wrdDB().b[bk] || [], i = b.findIndex(x => key(x.n) === key(name)); return i < 0 ? 0 : i + 1; };
+function wrdPick(map, n, rnd, avoid) {   // n different places from a map, from different countries when possible
+  const M = WRD_MAPS[map] || WRD_MAPS.world, pool = M.ids.filter(i => !(avoid && avoid.has(i)));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  const out = [], cc = new Set();
+  for (const i of pool) { if (out.length >= n) break; const c = WRD_LOCS[i][0]; if (cc.has(c)) continue; out.push(i); cc.add(c); }
+  for (const i of pool) { if (out.length >= n) break; if (!out.includes(i)) out.push(i); }
+  return out;
+}
+const wrdRc = (i, seed) => { const l = WRD_LOCS[i]; return { id: i, seed: seed >>> 0, cc: l[0], bio: l[4], st: l[5], fl: l[6], lat: Math.round(l[1] / 5) * 5 }; };
+const wrdLoc = i => { const l = WRD_LOCS[i], n = WRD_CN[l[0]]; return { lat: l[1], lon: l[2], name: l[3], cc: l[0], cn: n ? n[0] : l[0] }; };
+function wrdCode() { for (;;) { let s = ''; for (let i = 0; i < 6; i++) s += 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]; if (!wrdDB().ch[s]) return s; } }
+function wrdNew(c, o) {   // makes a game (or null with a message to the player)
+  const u = c.user, who = key(u.name), D = wrdDB(), mode = ['cl', 'st', 'dy', 'ch'].includes(o.mode) ? o.mode : 'cl';
+  let map = WRD_MAPS[o.map] ? o.map : 'world', rules = WRD_RULES[o.rules] ? o.rules : 'move', tl = WRD_TLS.includes(Number(o.tl)) ? Number(o.tl) : 0, ids = [], seeds = [], yaw = [], code = '';
+  const rnd = Math.random;
+  if (mode === 'dy') {
+    const s = wrdUser(u); if (s.dy.d === wrdDay()) { toast(c, `You already played today's drop (${s.dy.s.toLocaleString('en-US')} points). A new one comes at midnight UTC!`); return null; }
+    const r = wrdRng(wrdHash('wrd-daily-' + wrdDay())); map = 'world'; rules = 'move'; tl = 180; ids = wrdPick('world', WRDC.ROUNDS, r); for (let i = 0; i < ids.length; i++) { seeds.push(Math.floor(r() * 4294967296)); yaw.push(r() < .5 ? 0 : 180); }
+  } else if (mode === 'ch') {
+    const ch = D.ch[String(o.code || '').toUpperCase().trim()]; if (!ch) { toast(c, 'That challenge code does not exist (or is too old).'); return null; }
+    map = ch.map; rules = ch.rules; tl = ch.tl; ids = ch.ids.slice(); seeds = ch.seeds.slice(); yaw = ch.yaw.slice(); code = String(o.code).toUpperCase().trim();
+  } else if (mode === 'st') {
+    map = 'world'; rules = 'nomove'; tl = 0; ids = wrdPick('world', WRD_LOCS.length, rnd);
+  } else { ids = wrdPick(map, WRDC.ROUNDS, rnd); for (let i = 0; i < ids.length; i++) { seeds.push(Math.floor(rnd() * 4294967296)); yaw.push(rnd() < .5 ? 0 : 180); } }
+  if (!ids.length) { toast(c, 'No places on that map yet.'); return null; }
+  const g = { id: ++wrdSeq, who, name: u.name, mode, map, rules, tl, ids, seeds, yaw, i: -1, rounds: [], tot: 0, state: 'idle', t0: 0, streak: 0, code, last: Date.now(), at: Date.now() };
+  wrdGames.set(who, g); return g;
+}
+function wrdRoundMsg(g, resume) {
+  const i = g.i, id = g.ids[i], seed = g.seeds[i] != null ? g.seeds[i] : Math.floor(Math.random() * 4294967296); if (g.seeds[i] == null) g.seeds[i] = seed; if (g.yaw[i] == null) g.yaw[i] = Math.random() < .5 ? 0 : 180;
+  const M = WRD_MAPS[g.map];
+  return { t: 'wrdround', g: g.id, i, n: g.mode === 'st' ? 0 : g.ids.length, mode: g.mode, map: g.map, rules: g.rules, tl: g.tl, rem: g.tl ? Math.max(1000, g.tl * 1000 - (resume ? Date.now() - g.t0 : 0)) : 0, rc: wrdRc(id, seed), yaw: g.yaw[i], tot: g.tot, streak: g.streak, bb: M.bb, resume: resume ? 1 : 0, code: g.code };
+}
+function wrdRound(c, g) { g.i++; g.state = 'guess'; g.rd = 0; g.t0 = Date.now(); g.last = g.t0; c.send(wrdRoundMsg(g, false)); }
+function wrdResMsg(g, r) { return Object.assign({ t: 'wrdres', g: g.id, mode: g.mode, map: g.map, n: g.mode === 'st' ? 0 : g.ids.length, code: g.code, bb: WRD_MAPS[g.map].bb }, r); }
+H.wrdme = (c, m) => {
+  const u = c.user; if (!u) return; const s = wrdUser(u), g = wrdGames.get(key(u.name)), D = wrdDB(), tomorrow = new Date(); tomorrow.setUTCHours(24, 0, 0, 0);
+  const top = (D.b['dy:' + wrdDay()] || []).slice(0, 5);
+  c.send({ t: 'wrdme', st: { g: s.g, pts: s.pts, p5: s.p5, rs: s.rs, cr: s.cr, cw: s.cw, km: Math.round(s.km), sr: s.sr, ds: s.ds, cn: s.cn, b: s.b }, dy: { d: wrdDay(), done: s.dy.d === wrdDay() ? 1 : 0, s: s.dy.d === wrdDay() ? s.dy.s : 0, left: tomorrow.getTime() - Date.now(), top, rank: wrdRank('dy:' + wrdDay(), u.name) }, cap: WRDC.DAYCAP, coins: s.c, places: WRD_LOCS.length, countries: new Set(WRD_LOCS.map(l => l[0])).size, resume: g && g.state !== 'idle' ? { mode: g.mode, i: g.i, n: g.ids.length } : null });
+};
+H.wrdstart = (c, m) => {
+  const u = c.user; if (!u || !m) return; const now = Date.now(); if (c.wrdAt && now - c.wrdAt < 700) return; c.wrdAt = now;
+  const g = wrdNew(c, m); if (!g) return c.send({ t: 'wrdnone' }); wrdLast.delete(g.who); wrdRound(c, g);
+};
+H.wrdready = (c, m) => {   // the 3D scene is on the screen: from now on the clock of this round runs (a slow phone builds the scene for a while)
+  const u = c.user, g = u && wrdGames.get(key(u.name)); if (!g || !m || g.state !== 'guess' || g.rd || m.g !== g.id || m.i !== g.i) return; g.rd = 1; const now = Date.now(); if (now - g.t0 < 30000) g.t0 = now; g.last = now;
+};
+H.wrdresume = c => {
+  const u = c.user; if (!u) return; const g = wrdGames.get(key(u.name)); if (!g) return c.send({ t: 'wrdnone' });
+  if (g.state === 'guess') c.send(wrdRoundMsg(g, true)); else if (g.state === 'result' && g.lastRes) c.send(Object.assign({ resume: 1 }, g.lastRes)); else c.send({ t: 'wrdnone' });
+};
+H.wrdguess = (c, m) => {
+  const u = c.user, g = u && wrdGames.get(key(u.name)); if (!g || !m || g.state !== 'guess' || m.g !== g.id || m.i !== g.i) return;
+  const now = Date.now(), L = wrdLoc(g.ids[g.i]), late = g.tl > 0 && now - g.t0 > g.tl * 1000 + WRDC.LATE; g.last = now; let res;
+  if (g.mode === 'st') {   // the country streak: the answer is a country code
+    const cc = String(m.cc || '').toUpperCase().slice(0, 2), ok = !m.to && cc === L.cc; g.state = 'result';
+    if (ok) g.streak++; const over = !ok || g.i + 1 >= g.ids.length;
+    res = { i: g.i, lat: L.lat, lon: L.lon, name: L.name, cc: L.cc, cn: L.cn, ok: ok ? 1 : 0, ans: WRD_CN[cc] ? WRD_CN[cc][0] : '', streak: g.streak, over: over ? 1 : 0, skip: m.to ? 1 : 0 };
+    g.rounds.push({ lat: L.lat, lon: L.lon, name: L.name, cc: L.cc, cn: L.cn, ok: ok ? 1 : 0, ans: res.ans, s: ok ? 1 : 0 }); g.over = over;
+  } else {
+    let la = Number(m.lat), lo = Number(m.lon), has = Number.isFinite(la) && Number.isFinite(lo); la = Math.max(-90, Math.min(90, la)); lo = ((lo + 540) % 360 + 360) % 360 - 180;
+    const d = has ? wrdKm(la, lo, L.lat, L.lon) : null, s = !has || late ? 0 : wrdScore(d, WRD_MAPS[g.map].D); g.tot += s; g.state = 'result';
+    res = { i: g.i, lat: L.lat, lon: L.lon, name: L.name, cc: L.cc, cn: L.cn, glat: has ? la : null, glon: has ? lo : null, d: d == null ? null : Math.round(d * 10) / 10, s, tot: g.tot, late: late ? 1 : 0, none: has ? 0 : 1, last: g.i + 1 >= g.ids.length ? 1 : 0 };
+    g.rounds.push({ lat: L.lat, lon: L.lon, name: L.name, cc: L.cc, cn: L.cn, glat: res.glat, glon: res.glon, d: res.d, s, late: res.late });
+    if (g.mode === 'ch') { const ch = wrdDB().ch[g.code]; if (ch) { const fr = Object.entries(ch.res || {}).filter(([n]) => key(n) !== g.who).sort((a, b) => b[1].tot - a[1].tot)[0]; if (fr && fr[1].rounds[g.i]) res.fr = { n: fr[0], s: fr[1].rounds[g.i].s, d: fr[1].rounds[g.i].d, glat: fr[1].rounds[g.i].la, glon: fr[1].rounds[g.i].lo }; } }
+    const st = wrdUser(u); st.rs++; if (has) st.km += d; if (s >= 4995) st.p5++;
+  }
+  g.lastRes = wrdResMsg(g, res); c.send(g.lastRes);
+};
+H.wrdnext = c => {
+  const u = c.user, g = u && wrdGames.get(key(u.name)); if (!g || g.state !== 'result') return; g.last = Date.now();
+  if (g.mode === 'st' ? g.over : g.i + 1 >= g.ids.length) return wrdFinish(c, g);
+  wrdRound(c, g);
+};
+function wrdFinish(c, g) {
+  const u = c.user, s = wrdUser(u); let pay = 0, nb = 0, bk = '', rank = 0, cmp = null; g.state = 'done'; wrdGames.delete(g.who);
+  const rounds = g.rounds.map(r => Object.assign({}, r)), D = wrdDB();
+  if (g.mode === 'st') {
+    s.cr += g.streak; s.cw += g.over && g.rounds.length && !g.rounds[g.rounds.length - 1].ok ? 1 : 0; s.g++; if (g.streak > s.sr) { s.sr = g.streak; nb = 1; } if (!(s.b.sk >= g.streak)) s.b.sk = g.streak; bk = 'sk';
+    if (g.streak > 0) wrdBoard('sk', u.name, g.streak); pay = wrdPay(u, g.streak * 12); rank = wrdRank('sk', u.name);
+  } else {
+    s.g++; s.pts += g.tot; const first = g.mode === 'ch' ? !(D.ch[g.code] && D.ch[g.code].res && D.ch[g.code].res[u.name]) : true;
+    if (g.mode === 'dy') {
+      const y = wrdYesterday(); s.ds = s.dy.d === y ? s.ds + 1 : 1; s.dy = { d: wrdDay(), s: g.tot, r: rounds.map(r => ({ s: r.s, d: r.d })) }; bk = 'dy:' + wrdDay(); wrdBoard(bk, u.name, g.tot); pay = wrdPay(u, Math.floor(g.tot / 80) + 150); rank = wrdRank(bk, u.name);
+    } else if (g.mode === 'ch') {
+      s.cn++; const ch = D.ch[g.code]; if (ch && first) { ch.res = ch.res || {}; ch.res[u.name] = { tot: g.tot, rounds: rounds.map(r => ({ s: r.s, d: r.d, la: r.glat, lo: r.glon })) }; if (Object.keys(ch.res).length > 40) { const ks = Object.keys(ch.res).sort((a, b) => ch.res[a].tot - ch.res[b].tot); delete ch.res[ks[0]]; } }
+      if (first) pay = wrdPay(u, Math.floor(g.tot / 100));
+      cmp = ch ? Object.entries(ch.res || {}).map(([n, r]) => ({ n, s: r.tot })).sort((a, b) => b.s - a.s).slice(0, 8) : null;
+    } else pay = wrdPay(u, Math.floor(g.tot / 100));
+    if ((g.mode === 'cl' || g.mode === 'ch') && g.map === 'world' && (g.mode === 'cl' || first)) { const k = g.rules === 'move' ? 'cl' : g.rules === 'nomove' ? 'nm' : 'st'; bk = k; if (!(s.b[k] >= g.tot)) { s.b[k] = g.tot; nb = 1; } wrdBoard(k, u.name, g.tot); rank = wrdRank(k, u.name); }
+    else if (g.mode === 'dy') { if (!(s.b.dy >= g.tot)) { s.b.dy = g.tot; nb = 1; } }
+  }
+  const sum = { mode: g.mode, map: g.map, rules: g.rules, tl: g.tl, ids: g.ids.slice(0, g.mode === 'st' ? 0 : g.ids.length), seeds: g.seeds.slice(), yaw: g.yaw.slice(), tot: g.tot, rounds, who: g.who, code: g.code, at: Date.now() };
+  wrdLast.set(g.who, sum); saveSoon();
+  c.send({ t: 'wrdend', g: g.id, mode: g.mode, map: g.map, rules: g.rules, tl: g.tl, tot: g.mode === 'st' ? g.streak : g.tot, rounds, pay, cap: Math.max(0, WRDC.DAYCAP - s.c), nb, bk, rank, cmp, code: g.code, p5: rounds.filter(r => r.s >= 4995).length });
+}
+H.wrdquit = c => { const u = c.user; if (!u) return; wrdGames.delete(key(u.name)); };
+H.wrdtop = (c, m) => {
+  const u = c.user; if (!u) return; const b = String((m && m.b) || 'cl'), bk = b === 'dy' ? 'dy:' + wrdDay() : (['cl', 'nm', 'st', 'sk'].includes(b) ? b : 'cl'), rows = (wrdDB().b[bk] || []).slice(0, 10), s = wrdUser(u);
+  c.send({ t: 'wrdtop', b, rows, you: { rank: wrdRank(bk, u.name), s: b === 'dy' ? (s.dy.d === wrdDay() ? s.dy.s : 0) : (s.b[bk] || 0) } });
+};
+H.wrdchal = c => {   // "challenge a friend": the places of the game you just finished get a code
+  const u = c.user; if (!u) return; const g = wrdLast.get(key(u.name)); if (!g || g.mode === 'st' || !g.ids.length) return toast(c, 'Finish a game first, then you can challenge your friends with it.');
+  const D = wrdDB(); let code = g.code; if (!code || !D.ch[code]) {
+    code = wrdCode(); D.ch[code] = { by: u.name, map: g.map, rules: g.rules, tl: g.tl, ids: g.ids.slice(), seeds: g.seeds.slice(), yaw: g.yaw.slice(), at: Date.now(), res: {} };
+    D.ch[code].res[u.name] = { tot: g.tot, rounds: g.rounds.map(r => ({ s: r.s, d: r.d, la: r.glat, lo: r.glon })) }; g.code = code;
+    const ks = Object.keys(D.ch); if (ks.length > WRDC.MAXCH) { ks.sort((a, b) => D.ch[a].at - D.ch[b].at); for (let i = 0; i < ks.length - WRDC.MAXCH; i++) delete D.ch[ks[i]]; }
+    saveSoon();
+  }
+  c.send({ t: 'wrdchalcode', code });
+};
+H.wrdchalinfo = (c, m) => {
+  const u = c.user; if (!u || !m) return; const code = String(m.code || '').toUpperCase().trim(), ch = wrdDB().ch[code];
+  if (!ch) return c.send({ t: 'wrdchalinfo', code, none: 1 });
+  c.send({ t: 'wrdchalinfo', code, by: ch.by, map: ch.map, rules: ch.rules, tl: ch.tl, n: ch.ids.length, res: Object.entries(ch.res || {}).map(([n, r]) => ({ n, s: r.tot })).sort((a, b) => b.s - a.s).slice(0, 5), played: ch.res && ch.res[u.name] ? 1 : 0 });
+};
+setInterval(() => { const now = Date.now(); for (const [k, g] of wrdGames) if (now - g.last > WRDC.IDLE) wrdGames.delete(k); for (const [k, g] of wrdLast) if (now - g.at > 30 * 60000) wrdLast.delete(k); }, 5 * 60000).unref();
+/*WRD:END*/
+
 function reqIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim(); }
 function sameOrigin(req) { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch (_) { return false; } }
 function sendJson(res, code, o, extra) { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, extra || {})); res.end(JSON.stringify(o)); }
@@ -15056,7 +18166,7 @@ server.on('upgrade', (req, socket) => {
 server.keepAliveTimeout = 125000; server.headersTimeout = 126000;   // longer than a hosting proxy keeps a connection open (the Node default of 5 s makes random 502 errors there)
 server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v18.5 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v18.8 listening on port ${PORT}`);
   console.log(`Node ${process.version} · page: ${HTML_FILE}${fs.existsSync(HTML_FILE) ? '' : '   ⚠️ NOT FOUND: put index.html in the same folder as server.js'}`);
   if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn('ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts. Players can still get their hero back (their browser keeps a signed copy) while PASSPORT_KEY (or ADMIN_CODE) stays the same. For a permanent save add a Render Disk and set DATA_DIR to its mount path (for example /var/data).');
   setTimeout(() => pageLoad((e, pg) => { if (!e) pageZip(pg.raw, pg.tag); }), 1500);
