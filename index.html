@@ -2443,6 +2443,53 @@ body.inxw #voice .vtog{width:40px;height:40px;font-size:18px}
 .xf-code{font:400 30px var(--disp);letter-spacing:.2em;color:var(--yellow);text-shadow:0 3px 0 #000}
 @media (max-width:640px){.xf-bot{width:min(392px,calc(100vw - 16px));left:calc(8px + env(safe-area-inset-left,0px))}.xf-log{max-height:150px}.xf-open{left:calc(54px + env(safe-area-inset-left,0px))}.xf-menu{left:calc(166px + env(safe-area-inset-left,0px))}}
 @media (max-height:520px){.xf-log{max-height:70px}.xf-chips{max-height:34px}.xf-tb button{padding:4px 2px 3px;font-size:18px}}
+/* v18.15: the Game Maker (big words, the swing button) */
+.xg-pop{position:absolute;left:50%;top:24%;z-index:6;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;font-family:var(--disp);max-width:92vw}
+.xg-pop b{display:block;font-weight:400;font-size:clamp(26px,6.4vw,56px);line-height:1;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 4px 0 #000;letter-spacing:.02em}
+.xg-pop small{display:block;margin-top:6px;font-size:clamp(14px,3.2vw,24px);color:#ffe27a;-webkit-text-stroke:2px #000;paint-order:stroke fill;text-shadow:0 3px 0 #000}
+.xg-pop.hr b{color:#ffd23f}.xg-pop.bad b{color:#b8c4d8}
+.xg-pop.go{animation:xgPop 1.7s ease-out forwards}
+@keyframes xgPop{0%{opacity:0;transform:translateX(-50%) scale(.55)}12%{opacity:1;transform:translateX(-50%) scale(1.14)}24%{transform:translateX(-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-18px) scale(1)}}
+.xg-sw{position:absolute;left:50%;bottom:calc(52px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;pointer-events:auto;touch-action:none;min-width:150px;height:62px;padding:0 24px;border-radius:99px;border:3px solid #000;background:rgba(255,210,63,.94);color:#1b1300;font:400 20px/1 var(--disp);letter-spacing:.04em;box-shadow:0 5px 0 #000;cursor:pointer}
+.xg-sw small{font-size:13px;opacity:.75}
+.xg-sw.rdy{background:#7dffb0;animation:xgRdy .5s ease-in-out infinite alternate}
+.xg-sw:active{transform:translateX(-50%) translateY(3px);box-shadow:0 2px 0 #000}
+@keyframes xgRdy{from{filter:brightness(1)}to{filter:brightness(1.18)}}
+@media (prefers-reduced-motion:reduce){.xg-pop.go{animation:none;opacity:1}.xg-sw.rdy{animation:none}}
+
+/* v18.15: the power meter of the games with an aim */
+.xg-pw { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); width: min(46vw, 330px); z-index: 9; pointer-events: none; text-align: center; font: 800 11px/1 system-ui, sans-serif; letter-spacing: .12em; color: #fff; text-shadow: 0 1px 3px #000; }
+.xg-pw .bar { margin-top: 4px; height: 16px; border-radius: 10px; background: rgba(10, 12, 30, .72); border: 2px solid rgba(255, 255, 255, .55); overflow: hidden; }
+.xg-pw i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #52e07a, #f4e04a 60%, #ff5a4a); }
+.xg-pw.on .bar { border-color: #ffe14a; box-shadow: 0 0 12px rgba(255, 225, 74, .7); }
+.xg-pw.t { bottom: 172px; }
+
+/* v18.15: the red glow when you are hit in a dodge game */
+.xg-hurt{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:6;box-shadow:inset 0 0 14vmin 3vmin rgba(255,30,40,.75)}
+.xg-hurt.go{animation:xgHurt .65s ease-out}
+@keyframes xgHurt{0%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.xg-hurt.go{animation:none;opacity:.5}}
+
+/* v18.15: the owner's box for the key of the real AI (ADMIN tab) */
+.a2ai input[type=password]{width:100%;font-size:14px;padding:9px 11px;box-sizing:border-box}
+.a2ai .aik-st{margin:4px 0 6px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12.5px;line-height:1.45}
+.a2ai .aik-st.on{background:rgba(60,200,110,.18)}.a2ai .aik-st.warn{background:rgba(255,170,40,.18)}.a2ai .aik-st.bad{background:rgba(255,80,80,.18)}
+.a2ai .aik-k{font-size:11.5px;line-height:1.45;opacity:.85;margin:3px 0;word-break:break-word}
+.a2ai .aik-lim{opacity:1;padding:6px 9px;border-radius:9px;margin:5px 0}.a2ai .aik-lim.free{background:rgba(120,160,255,.16)}.a2ai .aik-lim.prot{background:rgba(255,200,60,.16)}
+.a2ai .aik-t{font-size:12px;line-height:1.45;margin:4px 0;padding:6px 9px;border-radius:9px;background:rgba(255,255,255,.05);word-break:break-word}
+.a2ai .aik-t.ok{background:rgba(60,200,110,.14)}.a2ai .aik-t.no{background:rgba(255,80,80,.14)}
+
+/* v18.18: the daily AI budget line of the owner box */
+.a2ai .aik-bud{opacity:1;padding:7px 9px;border-radius:9px;margin:5px 0;background:rgba(80,200,120,.13)}
+.a2ai .aik-bud.over{background:rgba(255,120,60,.2)}
+.a2ai .aik-bar{height:8px;border-radius:6px;background:rgba(255,255,255,.12);margin:6px 0;overflow:hidden}
+.a2ai .aik-bar i{display:block;height:100%;background:#5ad07a;border-radius:6px}
+.a2ai .aik-bar.warn i{background:#f0c040}.a2ai .aik-bar.over i{background:#f06a3a}
+.a2ai .aik-bc{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0;align-items:center}
+.a2ai .aik-bc .btn{flex:0 0 auto}
+.a2ai .aik-bc input{width:104px;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:inherit;font-size:12px}
+.a2ai .aik-fine{display:block;font-size:10.5px;opacity:.7;margin-top:3px}
+@media (prefers-reduced-motion:no-preference){.a2ai .aik-bar i{transition:width .4s}}
 /* v17 — SPORTS: the SPORTS page and the table tennis screen */
 .xs .sp-code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px;padding:10px 14px;background:rgba(255,255,255,.05);border:2px solid var(--line);border-radius:16px;font-size:14px;color:#d9d5ff}
 .xs .sp-code input,.xsopt input{width:92px;text-align:center;letter-spacing:.2em;font-family:var(--disp);font-size:18px;text-transform:uppercase;padding:6px 8px;border-radius:12px;border:3px solid #000;background:#fff;color:#111}
@@ -3537,6 +3584,30 @@ body.bw3-fsb #arBody{z-index:30}
   .bw3-full .bw3-sbw{top:calc(52px + env(safe-area-inset-top,0px))}
 }
 @media (prefers-reduced-motion:reduce){.bw3-pop.on{animation:none;opacity:1}}
+/* v18.14 — swipe the ball (classes start with bw3) */
+.bw3-swb{display:none;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:8px 12px;border-radius:14px;background:rgba(10,8,40,.62);border:1px solid rgba(255,255,255,.14)}
+.bw3.bw3-can.bw3-sw .bw3-swb{display:flex}
+.bw3.bw3-sw .bw3-ctl,.bw3.bw3-sw .bw3-roll2{display:none!important}
+.bw3-swh{flex:1 1 240px;min-width:0;font-size:13px;font-weight:700;color:#d9d5ff;line-height:1.35}
+.bw3-swh b{color:#ffd23f}
+.bw3-swm{flex:1 1 100%;display:flex;gap:6px;flex-wrap:wrap;min-height:24px;order:3}
+.bw3-swm:empty{display:none}
+.bw3-swm i{font-style:normal;font-weight:900;font-size:13px;padding:3px 9px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);white-space:nowrap}
+.bw3-mod{white-space:nowrap}
+.bw3.bw3-sw .bw3-ctl .bw3-mod{display:none}
+.bw3-gh{position:absolute;left:50%;top:27%;transform:translateX(-50%);max-width:88%;padding:8px 14px;border-radius:14px;background:rgba(10,8,40,.84);border:1px solid rgba(255,255,255,.24);font-weight:800;font-size:14px;line-height:1.3;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;z-index:2}
+.bw3-gh.on{opacity:1}
+.bw3-pb{position:absolute;left:10px;top:70px;bottom:62px;width:9px;border-radius:7px;background:rgba(255,255,255,.14);overflow:hidden;opacity:0;transition:opacity .15s;pointer-events:none;border:1px solid rgba(255,255,255,.22)}
+.bw3-pb.on{opacity:1}
+.bw3-pb i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,#3be8ff,#ffd23f 60%,#ff5a4a)}
+.bw3-full .bw3-swb{position:absolute;left:calc(8px + env(safe-area-inset-left,0px));right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:2;background:rgba(10,8,40,.8)}
+.bw3-full .bw3-gh{top:30%}
+.bw3-full .bw3-pb{top:calc(70px + env(safe-area-inset-top,0px));bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+@media (max-width:820px){
+  .bw3-swh{font-size:12px;flex-basis:100%}
+  .bw3-gh{font-size:13px;top:25%}
+  .bw3-pb{top:56px;bottom:50px}
+}
 /* v18.13 — real 3D darts (classes start with dt3) */
 .dt3{width:100%;max-width:1040px;display:flex;flex-direction:column;gap:8px;position:relative;--dty:#ffd23f}
 .dt3-view{position:relative;width:100%;aspect-ratio:16/10;max-height:66vh;min-height:230px;border-radius:18px;overflow:hidden;background:#140a06;box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 0 2px rgba(255,190,110,.3)}
@@ -3606,13 +3677,28 @@ body.dt3-fsb #arBody{z-index:30}
   .dt3:not(.dt3-full) .dt3-go .dt3-throw{display:none}
   .dt3:not(.dt3-full) .dt3-row{grid-template-columns:1fr}
   .dt3-view{aspect-ratio:1/.92;max-height:47vh;min-height:250px}
-  .dt3-tag{max-width:58%}
+  .dt3-tag{max-width:66%}
+  .dt3-tag b{font-size:13px;white-space:nowrap}
+  .dt3-tag span{font-size:11px}
   .dt3-p1{flex:1 1 120px}
   .dt3-rem{font-size:26px}
   .dt3-full .dt3-sbw{top:calc(52px + env(safe-area-inset-top,0px))}
   .dt3-full .dt3-throw{flex:1}
 }
 @media (prefers-reduced-motion:reduce){.dt3-pop.on{animation:none;opacity:1}}
+/* v18.17 — flick or aim */
+.dt3-seg{display:flex;gap:6px}
+.dt3-seg button{flex:1 1 0;min-width:0;padding:7px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#fff;font-weight:900;font-size:13px;cursor:pointer;white-space:nowrap}
+.dt3-seg button:hover{background:rgba(255,200,40,.25)}
+.dt3-seg button.on{background:rgba(255,210,63,.38);border-color:#ffd23f}
+.dt3-flick .dt3-chips,.dt3-flick .dt3-row{display:none}
+.dt3-flick .dt3-go2{display:none!important}
+.dt3-flick .dt3-cv{cursor:grab}
+.dt3-fh{position:absolute;left:10px;right:10px;bottom:62px;display:flex;justify-content:center;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .15s,transform .15s}
+.dt3-fh.on{opacity:1;transform:none}
+.dt3-fh{text-align:center;font-weight:900;font-size:14px;line-height:1.25;color:#fff;text-shadow:0 2px 0 #000,0 0 10px #000}
+.dt3-full .dt3-fh{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+@media (prefers-reduced-motion:reduce){.dt3-fh{transition:none;transform:none}}
 </style>
 </head>
 <body>
@@ -13146,6 +13232,7 @@ function a2Html() {
     <pre class="a2out ${A2.last ? '' : 'hidden'}" id="a2out">${esc(A2.last)}</pre>
     <div class="a2grid">
       ${S.me && S.me.owner && typeof LiveEv !== 'undefined' ? `<div class="a2box a2live" id="a2live">${LiveEv.ownerBox()}</div>` : ''}
+      ${S.me && S.me.owner && typeof FunAi !== 'undefined' ? `<div class="a2box a2ai" id="a2ai">${FunAi.box()}</div>` : ''}
       <div class="a2box" id="a2stl">${a2StealBox()}</div>
       <div class="a2box" id="a2win">${a2WinterBox()}</div>
       <div class="a2box"><h4>🎉 EVENTS</h4>
@@ -13173,6 +13260,7 @@ R.admin = () => {
 const _a2After = AFTER.admin;
 AFTER.admin = () => {
   if (A2.adv) _a2After(); else { Net.send({ t: 'savestat' }); Net.send({ t: 'spinfo' }); }
+  if (typeof FunAi !== 'undefined') FunAi.ask();
   const i = $('#a2in'); if (!i) return;
   i.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); ACT.a2go(); }
@@ -20105,7 +20193,7 @@ BW3.size = function () {   // make the picture as big as the box it sits in
   if (!this.G || !this.ok || !this.cv.isConnected) return;
   const r = this.cv.getBoundingClientRect(), w = Math.max(40, Math.round(r.width)), h = Math.max(40, Math.round(r.height)), d = Math.min(window.devicePixelRatio || 1, 2);
   if (w === this.W && h === this.H && d === this.D) return;
-  this.W = w; this.H = h; this.D = d; this.G.resize(w, h, d);
+  this.W = w; this.H = h; this.D = d; this.gmap = null; this.G.resize(w, h, d);
 };
 BW3.look = function () {
   const hs = this.G.X.hsl;
@@ -20226,7 +20314,7 @@ BW3.fx = function (list, t) {
 
 /* ---------- the camera ---------- */
 BW3.setCam = function (E, T, fov, k, dt) {   // glide to a new view (k = how fast, 0 = at once)
-  const g = this.camGoal, c = this.cam; g.E = E; g.T = T; g.fov = fov;
+  const g = this.camGoal, c = this.cam; g.E = E; g.T = T; g.fov = fov; this.gmap = null;
   const f = k > 0 ? 1 - Math.exp(-k * Math.min(dt || 0.016, 0.1)) : 1;
   for (let i = 0; i < 3; i++) { c.E[i] += (E[i] - c.E[i]) * f; c.T[i] += (T[i] - c.T[i]) * f; }
   c.fov += (fov - c.fov) * f;
@@ -20265,8 +20353,8 @@ Object.assign(BW3, {
   ease: u => u * u * (3 - 2 * u),
   loadAim() {
     let a = null; try { a = JSON.parse(lsGet('eu_bw3', 'null')); } catch (_) { a = null; }
-    const d = { x: 28, tx: 7, spin: -35, pw: 72 }; this.aim = Object.assign(d, a && typeof a === 'object' ? a : {});
-    const A = this.aim; A.x = this.clamp(Math.round(Number(A.x) || 0), -42, 42); A.tx = this.clamp(Math.round(Number(A.tx) || 0), -60, 60); A.spin = this.clamp(Math.round(Number(A.spin) || 0), -100, 100); A.pw = this.clamp(Math.round(Number(A.pw) || 70), 10, 100);
+    const d = { x: 28, tx: 7, spin: -35, pw: 72, mode: 'swipe', sw: 0 }; this.aim = Object.assign(d, a && typeof a === 'object' ? a : {});
+    const A = this.aim; A.mode = A.mode === 'sliders' ? 'sliders' : 'swipe'; A.sw = this.clamp(Number(A.sw) | 0, 0, 99); A.x = this.clamp(Math.round(Number(A.x) || 0), -42, 42); A.tx = this.clamp(Math.round(Number(A.tx) || 0), -60, 60); A.spin = this.clamp(Math.round(Number(A.spin) || 0), -100, 100); A.pw = this.clamp(Math.round(Number(A.pw) || 70), 10, 100);
   },
   saveAim() { try { lsSet('eu_bw3', JSON.stringify(this.aim)); } catch (_) { /* private mode */ } },
   /* ---------- the box on the screen ---------- */
@@ -20274,7 +20362,7 @@ Object.assign(BW3, {
     if (this.root) return;
     this.loadAim();
     const r = document.createElement('div'); r.className = 'bw3'; r.id = 'bw3';
-    r.innerHTML = `<div class="bw3-view" id="bw3v"><div class="bw3-tag" id="bw3t"></div><div class="bw3-wind" id="bw3w"></div><div class="bw3-pins" id="bw3p"></div><div class="bw3-pop" id="bw3o" role="status" aria-live="polite"></div>
+    r.innerHTML = `<div class="bw3-view" id="bw3v"><div class="bw3-tag" id="bw3t"></div><div class="bw3-wind" id="bw3w"></div><div class="bw3-pins" id="bw3p"></div><div class="bw3-pop" id="bw3o" role="status" aria-live="polite"></div><div class="bw3-gh" id="bw3gh" role="status" aria-live="polite"></div><div class="bw3-pb" id="bw3pb"><i></i></div>
       <button class="bw3-b bw3-zm" data-bw="zoom" title="Look at the pins close up (Z)">🔭</button><button class="bw3-b bw3-fs" data-bw="full" title="Full screen (F)">⛶</button><button class="btn lime bw3-roll2" data-bw="roll">🎳 ROLL</button></div>
       <div class="bw3-sbw" id="bw3s"></div>
       <div class="bw3-ctl" id="bw3c">
@@ -20282,26 +20370,28 @@ Object.assign(BW3, {
         <div class="bw3-sl"><label for="bw3tx"><span><em class="bw3-lg">🎯 Where you aim</em><em class="bw3-sh">🎯 Aim</em></span><b id="bw3vtx"></b></label><input type="range" id="bw3tx" min="-60" max="60" step="1" data-bwk="tx"></div>
         <div class="bw3-sl"><label for="bw3sp"><span><em class="bw3-lg">🌀 Hook</em><em class="bw3-sh">🌀 Hook</em></span><b id="bw3vsp"></b></label><input type="range" id="bw3sp" min="-100" max="100" step="1" data-bwk="spin"></div>
         <div class="bw3-sl"><label for="bw3pw"><span><em class="bw3-lg">💪 How hard</em><em class="bw3-sh">💪 Power</em></span><b id="bw3vpw"></b></label><input type="range" id="bw3pw" min="10" max="100" step="1" data-bwk="pw"></div>
-        <div class="bw3-go"><button class="btn lime xl bw3-roll" id="bw3roll" data-bw="roll">🎳 ROLL</button><button class="btn sm ghost bw3-mir" data-bw="mirror" title="Swap left and right (for left-handers)">⇆ Left-hander</button></div>
+        <div class="bw3-go"><button class="btn lime xl bw3-roll" id="bw3roll" data-bw="roll">🎳 ROLL</button><button class="btn sm ghost bw3-mir" data-bw="mirror" title="Swap left and right (for left-handers)">⇆ Left-hander</button><button class="btn sm ghost bw3-mod" data-bw="mode" title="Roll the ball by swiping it with your finger or mouse">✋ Swipe the ball</button></div>
       </div>
+      <div class="bw3-swb" id="bw3sw"><div class="bw3-swh" id="bw3swh">☝ <b>Press the ball and swipe it up the lane.</b> Where you let go = where you stand · swipe direction = aim · speed = power · curve your finger = hook</div><div class="bw3-swm" id="bw3swm"></div><button class="btn sm ghost bw3-mod" data-bw="mode" title="Use the four sliders and the ROLL button">🎚 Use sliders</button></div>
       <div class="bw3-wait" id="bw3wait" role="status" aria-live="polite"></div>`;
     $('#bw3v', r).insertBefore(this.cv, $('#bw3v', r).firstChild);
     r.addEventListener('click', e => {
       const b = e.target.closest('[data-bw]'); if (!b) return; const k = b.dataset.bw;
-      if (k === 'roll') BW3.roll(); else if (k === 'zoom') BW3.setZoom(!BW3.zoom); else if (k === 'full') BW3.setFull(!BW3.full); else if (k === 'mirror') BW3.mirror();
+      if (k === 'roll') BW3.roll(); else if (k === 'zoom') BW3.setZoom(!BW3.zoom); else if (k === 'full') BW3.setFull(!BW3.full); else if (k === 'mirror') BW3.mirror(); else if (k === 'mode') BW3.setMode(BW3.swipeOn() ? 'sliders' : 'swipe');
     });
     r.addEventListener('input', e => { const k = e.target && e.target.dataset && e.target.dataset.bwk; if (!k || !BW3.aim) return; BW3.aim[k] = Number(e.target.value); BW3.touch(); });
     r.addEventListener('change', () => BW3.saveAim());
     /* drag on the picture: moves where you stand, or (close-up view) where you aim */
     let drag = null;
-    this.cv.addEventListener('pointerdown', e => { if (!BW3.canAim()) return; drag = { x: e.clientX, a0: BW3.zoom ? BW3.aim.tx : BW3.aim.x, w: BW3.cv.getBoundingClientRect().width }; try { BW3.cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } });
+    this.cv.addEventListener('pointerdown', e => { if (BW3.swipeOn()) { BW3.pDown(e); return; } if (!BW3.canAim()) return; drag = { x: e.clientX, a0: BW3.zoom ? BW3.aim.tx : BW3.aim.x, w: BW3.cv.getBoundingClientRect().width }; try { BW3.cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } });
     this.cv.addEventListener('pointermove', e => {
+      if (BW3.gs) { BW3.pMove(e); return; }
       if (!drag) return; const dx = e.clientX - drag.x;
       if (BW3.zoom) BW3.aim.tx = BW3.clamp(Math.round(drag.a0 + dx / drag.w * 700 * 0.9 / 7), -60, 60); else BW3.aim.x = BW3.clamp(Math.round(drag.a0 + dx / drag.w * 640 / 6.4), -42, 42);
       BW3.touch();
     });
-    const up = () => { if (drag) { drag = null; BW3.saveAim(); } };
-    this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', up);
+    const up = e => { if (BW3.gs) { BW3.pUp(e); return; } if (drag) { drag = null; BW3.saveAim(); } };
+    this.cv.addEventListener('pointerup', up); this.cv.addEventListener('pointercancel', e => { if (BW3.gs) BW3.pCancel(e); else up(e); });
     this.root = r;
     if (!BW3.keysOn) {
       BW3.keysOn = true;
@@ -20310,6 +20400,7 @@ Object.assign(BW3, {
         const tg = e.target, typing = tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && tg.type !== 'range'));
         if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
         const k = e.key, big = e.shiftKey ? 5 : 1;
+        if (k === 'Escape' && BW3.gs) { BW3.gCancel('cancel'); return; }
         if (k === 'Escape' && BW3.full) { BW3.setFull(false); return; }
         if (!BW3.canAim()) return;
         const A = BW3.aim, c = BW3.clamp;
@@ -20344,12 +20435,12 @@ Object.assign(BW3, {
   },
   feed(ui) {
     const gid = Arc.room ? String(Arc.room.id) : '';
-    if (this.gid !== gid || ui.tid < this.lastId || !this.sh) { this.gid = gid; this.lastId = ui.tid || 0; this.queue = []; this.an = null; this.locked = false; this.fxl = []; this.ui = ui; this.rest(ui); return; }
+    if (this.gid !== gid || ui.tid < this.lastId || !this.sh) { this.gid = gid; this.lastId = ui.tid || 0; this.queue = []; this.an = null; this.locked = false; this.gs = null; this.pr = null; this.gret = null; this.fxl = []; this.ui = ui; this.rest(ui); return; }
     this.ui = ui;
     if (ui.last && ui.last.id > this.lastId) { this.queue.push({ rec: ui.last, ui }); this.lastId = ui.last.id; if (this.locked && ui.last.seat === Arc.me()) this.locked = false; }
     else if (!this.an && !this.queue.length) this.rest(ui);
   },
-  rest(ui) { this.sh = ui; this.pv = { mask: ui.mask, rk: ui.rk }; this.an = null; this.guide = null; this.ctlSig = ''; },
+  rest(ui) { this.sh = ui; this.pv = { mask: ui.mask, rk: ui.rk }; this.an = null; this.guide = null; this.ctlSig = ''; if (this.gs && !(ui.mine && Arc.isMyTurn())) this.gs = null; },
   /* how long until everything that is going on has been shown (the result screen waits for it) */
   left() { if (!this.root || !this.root.isConnected) return 0; return (this.an ? Math.max(0.25, (this.an.end || 7) - (this.an.tt || 0)) * 1000 : 0) + this.queue.length * 7000; },
   /* ---------- the throw ---------- */
@@ -20373,7 +20464,9 @@ Object.assign(BW3, {
     const rec = q.rec, rk = rec.rk, col = BW3_HEX(Arc.col(rec.seat));
     if (!this.sh) this.sh = q.ui;
     this.pv = { mask: rec.m0, rk };
-    this.an = { rec, ui: q.ui, ph: 'lead', pt: 0, tt: 0, end: 7.5, sim: null, acc: 0, slow: 0, hit: -1, popped: false, sw: null, col, q: [1, 0, 0, 0], bx: rec.p.x, by: 0, bz: 0.5, ts: 1, sw0: false, sw1: false };
+    const mine = rec.seat === Arc.me(), pr = mine && this.pr ? this.pr : null, z0 = mine && this.swipeOn() ? this.GK.ZIDLE : 0.5;
+    this.an = { rec, ui: q.ui, ph: 'lead', pt: 0, tt: 0, end: 7.5, sim: null, acc: 0, slow: 0, hit: -1, popped: false, sw: null, col, q: [1, 0, 0, 0], bx: rec.p.x, by: 0, bz: z0, z0, ts: 1, sw0: false, sw1: false, pr, off: 0, offT: 0 };
+    if (pr) { this.pr = null; this.an.bx = pr.bx; this.an.bz = pr.bz; this.an.by = pr.by; this.an.q = pr.q; }
     this.hud();
   },
   /* ---------- time ---------- */
@@ -20393,6 +20486,7 @@ Object.assign(BW3, {
     if (!this.an && this.queue.length) { while (this.queue.length > 2) { const q = this.queue.shift(); this.sh = q.ui; this.pv = { mask: q.ui.mask, rk: q.ui.rk }; } this.startThrow(this.queue.shift()); }
     if (this.an) this.stepAn(this.an, dt);
     if (this.locked && !this.an && !this.queue.length && performance.now() - this.lockT > 3500) { this.locked = false; this.hud(); }
+    this.gUpdate(dt);
     for (const f of this.fxl) f.age += dt; if (this.fxl.length && this.fxl[0].age > 3) this.fxl = this.fxl.filter(f => f.age < f.life);
     this.shake = Math.max(0, this.shake - dt);
   },
@@ -20401,8 +20495,9 @@ Object.assign(BW3, {
     const rec = an.rec, S0 = BWP, L = this.L;
     an.tt += dt;
     if (an.ph === 'lead') {   // the ball comes down onto the lane
+      if (an.pr) { this.prLead(an, dt); return; }   // (your own swipe: the ball is already on its way, carry on from there)
       an.pt += dt; const u = Math.min(1, an.pt / 0.34);
-      an.bx = rec.p.x; an.by = (1 - u * u) * 0.34; an.bz = 0.5 * (1 - u);
+      an.bx = rec.p.x; an.by = (1 - u * u) * 0.34; an.bz = (an.z0 || 0.5) * (1 - u);
       if (u >= 1) { an.ph = 'roll'; an.pt = 0; an.sim = BWP.create(rec.m0, rec.p, false, rec.rk); an.acc = 0; this.sound('bwdrop'); Snd.sfx('bwroll', this.clamp(18 / (rec.p.v * 0.93), 1.6, 4.2)); }
       return;
     }
@@ -20486,7 +20581,8 @@ Object.assign(BW3, {
       return [[bx * 0.55, L + 0.95, Math.max(bz + 2.5, zh + 8.0)], [bx * 0.4, L + 0.15, Math.max(bz - 5, zh - 1.2)], 50 * wide, an.ph === 'lead' ? 3 : 7];
     }
     if (an) return [[0, L + 1.25, zh + 5.8], [0, L + 0.22, zh - 0.5], 42 * wide, 3.5];
-    const bx = ui.mine && !this.locked ? A.x / 100 : 0;
+    if (this.pr && !this.pr.hide) { const p = this.pr; return [[p.bx * 0.55, L + 0.95, Math.max(p.bz + 2.5, zh + 8.0)], [p.bx * 0.4, L + 0.15, Math.max(p.bz - 5, zh - 1.2)], 50 * wide, 3]; }   // your swipe is on its way
+    const bx = ui.mine && !this.locked && !this.swipeOn() ? A.x / 100 : 0;   // (with the swipe the picture stays still: you touch the ball where you see it)
     if (this.zoom && ui.mine) return [[bx * 0.5, L + 1.3, 3.4], [A.tx / 100 * 0.6, L + 0.22, zh - 0.1], 9.5 * wide, 4];
     return [[bx * 0.5, L + 1.6, 4.7], [bx * 0.15, L + 0.05, -9.5], 46 * wide, 3.2];
   },
@@ -20504,10 +20600,19 @@ Object.assign(BW3, {
     /* the ball */
     let ball = null;
     const seatCol = BW3_HEX(Arc.col(ui.turn >= 0 ? ui.turn : 0));
-    if (an && an.ph === 'lead') ball = [an.bx, L + BWP.RB + an.by, an.bz, [1, 0, 0, 0], an.col];
-    else if (an && an.ph === 'roll' && an.sim && !an.ballOut) { const s = an.sim; ball = [s.px[15], s.py[15] + L, -s.pz[15], an.q, an.col]; if (s.py[15] < 0.25 && s.pz[15] < RK.back + 1) this.shade(s.px[15], -s.pz[15], 0.11, 0.6); }
-    else if (!an && ui.turn >= 0 && !ui.over) { const mine = ui.mine && !this.locked; ball = [mine ? this.aim.x / 100 : 0, L + BWP.RB, 0.5, this.idleQ = bw3qn(bw3qm(this.idleQ, [1, 0, 0.004 * (mine ? this.aim.spin / 100 : 0), 0.0008])), seatCol]; this.shade(ball[0], 0.5, 0.11, 0.6); }
+    if (an && an.ph === 'lead') ball = [an.bx, L + BWP.RB + an.by, an.bz, an.q, an.col];
+    else if (an && an.ph === 'roll' && an.sim && !an.ballOut) { const s = an.sim, ox = an.off ? an.off * Math.exp(-(an.tt - an.offT) / 0.18) : 0; ball = [s.px[15] + ox, s.py[15] + L, -s.pz[15], an.q, an.col]; if (s.py[15] < 0.25 && s.pz[15] < RK.back + 1) this.shade(s.px[15] + ox, -s.pz[15], 0.11, 0.6); }
+    else if (!an) {
+      const gb = this.gBall(ui, seatCol);   // held in your fingers, coming back to the hand, or already on its way (before the server has answered)
+      if (gb) { ball = gb; if (gb[5] < 0.5) this.shade(gb[0], gb[2], 0.11, 0.6 - gb[5] * 2); }
+      else if (ui.turn >= 0 && !ui.over && !(this.pr && this.pr.hide)) {
+        const mine = ui.mine && !this.locked, zi = ui.mine && this.swipeOn() ? this.GK.ZIDLE : 0.5;
+        ball = [ui.mine ? this.aim.x / 100 : 0, L + BWP.RB, zi, this.idleQ = bw3qn(bw3qm(this.idleQ, [1, 0, 0.004 * (mine ? this.aim.spin / 100 : 0), 0.0008])), seatCol]; this.shade(ball[0], zi, 0.11, 0.6);
+        if (mine && this.swipeOn() && this.canAim()) this.ring(ball[0], zi, 0.2 + 0.02 * sin(this.t * 5), [1, 0.88, 0.25]);   // "grab me"
+      }
+    }
     if (ball) this.ball(ball[0], ball[1], ball[2], ball[3], ball[4]);
+    this.dbgBall = ball ? [ball[0], ball[1], ball[2]] : null;   // (for the tests)
     /* where the ball will go */
     if (!an && ui.mine && !this.locked && !ui.over) this.drawGuide(ui, RK);
     this.flags(ui.dmax > 0 ? ui.drift : 0, this.t);
@@ -20598,7 +20703,8 @@ Object.assign(BW3, {
     const can = this.canAim(), A = this.aim;
     if (!this.guide && can) this.calcGuide();
     const g = this.guide, side = (v, unit) => v === 0 ? 'centre' : (v > 0 ? 'right ' : 'left ') + Math.abs(v) + (unit || ' cm');
-    const sig = [can, A.x, A.tx, A.spin, A.pw, ui.drift, ui.dmax, ui.turn, ui.over, this.locked, this.an ? 1 : 0, g ? g.wind + ':' + g.imp : ''].join('|'); if (sig === this.ctlSig) return; this.ctlSig = sig;
+    const swipe = this.swipeOn(), sig = [can, swipe, this.gs ? 1 : 0, A.x, A.tx, A.spin, A.pw, ui.drift, ui.dmax, ui.turn, ui.over, this.locked, this.an ? 1 : 0, g ? g.wind + ':' + g.imp : ''].join('|'); if (sig === this.ctlSig) return; this.ctlSig = sig;
+    r.classList.toggle('bw3-sw', swipe); if (this.cv) this.cv.style.touchAction = swipe && can ? 'none' : 'pan-y'; this.gHintBase(swipe && can);
     const set = (id, v) => { const e = $('#' + id, r); if (e && Number(e.value) !== v) e.value = v; };
     set('bw3x', A.x); set('bw3tx', A.tx); set('bw3sp', A.spin); set('bw3pw', A.pw);
     $('#bw3vx', r).textContent = side(A.x); $('#bw3vtx', r).textContent = side(A.tx); $('#bw3vsp', r).textContent = A.spin === 0 ? 'none (straight)' : (A.spin < 0 ? '◀ left ' : 'right ▶ ') + Math.abs(A.spin) + '%'; $('#bw3vpw', r).textContent = Math.round(this.speed(A.pw) * 3.6) + ' km/h';
@@ -20614,6 +20720,290 @@ const BW3_REDUCED = () => typeof matchMedia === 'function' && matchMedia('(prefe
 /* (the plain table is the old bowling board: its buttons come back to us, and we hand them the table part of the state) */
 ArcBd.bw3 = { live: (box, ui, c) => BW3.live(box, ui, c), html: (ui, c) => ArcBd.table.html(ui.tbl, c).replace(/data-bd="table"/g, 'data-bd="bw3"'), click: (el, ui, c) => ArcBd.table.click(el, ui.tbl, c) };
 addEventListener('resize', () => { if (BW3.root) BW3.W = 0; });
+/* =====================================================================
+   v18.14 — ROLL THE BALL WITH YOUR OWN HAND (finger or mouse).
+   Before this, you said where to stand, where to aim, how much to hook and how hard to throw with four sliders, then pressed ROLL.
+   Now you press the ball and SWIPE it up the lane, like a real bowling ball:
+     where the ball is when you let go ........ where you stand
+     the direction of your swipe ................. where it is aimed (small angles count a lot: the pins are far away)
+     how fast your finger moves .................. how hard it is thrown
+     how much your finger path curves ........... how much the ball hooks (curve right = hook right)
+   The ball follows your finger on the lane. It leaves your hand when you lift the finger, or 1.2 metres past the foul line (whichever comes first),
+   and it must be moving: if you stop and then let go, or swipe too slowly, the ball just goes back to your hand.
+   The four sliders are still there as the other mode ("🎚 Use sliders"), and the keys / Space still roll with the last numbers.
+   What the server gets is exactly the same four numbers as before (stand, angle, hook, power): the swipe only decides them.
+   The finger is mapped on the lane with a picture-to-lane map (a homography) worked out from the real camera (G.project), so what you touch is what you get.
+   ===================================================================== */
+const bw3Solve = (A, B) => {   // 8 equations with 8 unknowns (Gauss with pivots)
+  const n = B.length, M = A.map((r, i) => r.concat([B[i]]));
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    const t = M[c]; M[c] = M[p]; M[p] = t;
+    for (let r = c + 1; r < n; r++) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  const x = new Array(n);
+  for (let r = n - 1; r >= 0; r--) { let s = M[r][n]; for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
+  return x;
+};
+const bw3Inv = m => {   // inverse of a 3x3 matrix (row by row)
+  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!det) return null;
+  return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+};
+/* the ball turns while it rolls (the same turning as in the replay of a throw) */
+const bw3Roll = (q, sim, spinP, dt) => {
+  const sp = Math.hypot(sim.vx[15], sim.vz[15]); if (!(sp > 0.05)) return q;
+  const r = BWP.RB, wx = -sim.vz[15] / r, wz = -sim.vx[15] / r, dx = sim.vx[15] / sp, dz = -sim.vz[15] / sp, ss = (spinP || 0) * 9, w = [wx + dx * ss, 0, wz + dz * ss], h = 0.5 * dt;
+  return bw3qn([q[0] - h * (w[0] * q[1] + w[1] * q[2] + w[2] * q[3]), q[1] + h * (w[0] * q[0] + w[1] * q[3] - w[2] * q[2]), q[2] + h * (w[1] * q[0] + w[2] * q[1] - w[0] * q[3]), q[3] + h * (w[2] * q[0] + w[0] * q[2] - w[1] * q[1])]);
+};
+
+Object.assign(BW3, {
+  /* the numbers of the feel (everything about how a swipe turns into a throw can be tuned here):
+     TOP      press must be below this part of the picture (0.5 = the lower half) to grab the ball
+     ZGRAB    the ball can be grabbed only this far behind the foul line (metres)
+     ZIDLE    where the ball waits in your hand (metres behind the foul line); ZMAX how far back it can be pulled
+     ZREL     the ball leaves your hand here at the latest (metres; negative = past the foul line)
+     XMAX     how far to the side the ball can be held (metres)
+     WIN      the speed is measured over the last WIN ms; MINDT: at least this long a piece of the stroke is used
+     CANCEL   slower than this (picture heights per second) is no throw;  S0 / S1: the speed for 10 % and for 100 % power
+     FWD      how much of the swipe has to go up the lane (1 = straight up, 0.5 = at most 60 degrees to the side)
+     MINLEN   the stroke must be at least this long (part of the picture height)
+     BOWD / BOWF  the bend of the path (part of its length) where the hook starts / is full
+     AIMK     how strongly the direction of the swipe moves the aim at the pins (1 = the real straight line, which is far too touchy for a finger) */
+  GK: { TOP: 0.5, ZGRAB: 0.12, ZIDLE: 1.35, ZMAX: 1.9, ZREL: -1.2, XMAX: 0.46, WIN: 110, MINDT: 24, CANCEL: 0.45, S0: 0.6, S1: 4.2, FWD: 0.55, MINLEN: 0.05, BOWD: 0.025, BOWF: 0.12, AIMK: 0.3, HOLDY: 0.07, KEEP: 450 },
+  gs: null, gret: null, pr: null, gmap: null, hintT: 0, hintTmp: false,
+  mode() { return this.aim && this.aim.mode === 'sliders' ? 'sliders' : 'swipe'; },
+  swipeOn() { return this.mode() === 'swipe'; },
+  setMode(m) {
+    this.gCancel('mode'); this.aim.mode = m === 'sliders' ? 'sliders' : 'swipe'; this.saveAim(); this.gHint('');
+    if (this.zoom && this.swipeOn()) this.setZoom(false);
+    this.touch();
+  },
+  /* ---------- finger <-> lane ---------- */
+  gm() {   // how the plane of the lane (at the height of the middle of the ball) shows in the picture: 4 points of the real camera give the whole map
+    if (this.gmap) return this.gmap;   // (kept until the camera or the size of the picture changes: setCam and size throw it away)
+    const G = this.G; if (!G || !this.ok || !this.W || !this.H) return null;
+    this.applyCam();
+    const c = this.cam, key = [c.E[0], c.E[1], c.E[2], c.T[0], c.T[1], c.T[2], c.fov, this.W, this.H, this.shift || 0].map(v => Math.round(v * 2000)).join(',');
+    const yb = this.L + BWP.RB, Q = [[-0.6, 2.2], [0.6, 2.2], [0.6, -3.5], [-0.6, -3.5]], A = [], B = [];
+    for (const [x, z] of Q) { const p = G.project(x, yb, z); if (!p) return null; A.push([x, z, 1, 0, 0, 0, -p.x * x, -p.x * z]); B.push(p.x); A.push([0, 0, 0, x, z, 1, -p.y * x, -p.y * z]); B.push(p.y); }
+    const h = bw3Solve(A, B); if (!h) return null;
+    const Hm = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1], I = bw3Inv(Hm); if (!I) return null;
+    const ws = Math.sign(I[6] * this.W / 2 + I[7] * this.H * 0.9 + I[8]) || 1;
+    return (this.gmap = { key, H: Hm, I, ws });
+  },
+  s2l(u, v) {   // a spot in the picture (CSS pixels of the canvas) -> the spot on the lane {x, z} (scene metres: z grows towards you)
+    const m = this.gm(); if (!m) return null; const I = m.I, w = I[6] * u + I[7] * v + I[8];
+    if (w * m.ws <= 1e-9) return { x: 0, z: -99, far: true };   // above the horizon: far, far away
+    return { x: (I[0] * u + I[1] * v + I[2]) / w, z: (I[3] * u + I[4] * v + I[5]) / w };
+  },
+  lanePx(x, z) {   // the other way round (the tests use it to swipe at the right places)
+    const m = this.gm(); if (!m) return null; const H = m.H, w = H[6] * x + H[7] * z + 1;
+    return { x: (H[0] * x + H[1] * z + H[2]) / w, y: (H[3] * x + H[4] * z + H[5]) / w };
+  },
+  gReady() {   // the picture has settled into the aiming view (right after a throw it is still gliding back, and the ball is not where it will be)
+    const c = this.cam, g = this.camGoal;
+    return Math.hypot(c.E[0] - g.E[0], c.E[1] - g.E[1], c.E[2] - g.E[2]) < 0.25 && Math.hypot(c.T[0] - g.T[0], c.T[1] - g.T[1], c.T[2] - g.T[2]) < 0.6 && Math.abs(c.fov - g.fov) < 2;
+  },
+  zhead() { const ui = this.sh || this.ui; return ui ? BWP.RACKS[ui.rk].head : 18.29; },
+  /* ---------- the pointer (mouse, finger, pen) ---------- */
+  cvPos(e) { const r = this.cv.getBoundingClientRect(), k = this.W / (r.width || 1); return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; },
+  pDown(e) {
+    if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const [x, y] = this.cvPos(e);
+    if (this.gDown(x, y, e.timeStamp, e.pointerId)) { try { this.cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } e.preventDefault(); }
+  },
+  pMove(e) {
+    const g = this.gs; if (!g || e.pointerId !== g.pid) return;
+    const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    for (const c of (list && list.length ? list : [e])) { if (!this.gs) break; const [x, y] = this.cvPos(c); this.gMove(x, y, c.timeStamp || e.timeStamp); }
+    e.preventDefault();
+  },
+  pUp(e) { const g = this.gs; if (!g || e.pointerId !== g.pid) return; const [x, y] = this.cvPos(e); this.gUp(x, y, e.timeStamp); },
+  pCancel(e) { if (this.gs && e.pointerId === this.gs.pid) this.gCancel('cancel'); },
+  /* ---------- the swipe (x, y in canvas pixels, t in milliseconds: the tests call these three directly) ---------- */
+  gDown(x, y, t, pid) {
+    const K = this.GK;
+    if (!this.swipeOn() || !this.canAim() || this.gs) return false;
+    if (!this.zoom && !this.gReady()) return false;
+    if (this.zoom) { this.setZoom(false); this.gHint('Back to the normal view. Now press the ball and swipe it up the lane.', 2600); return false; }
+    const ln = this.s2l(x, y);
+    if (!ln || ln.far || y < this.H * K.TOP || ln.z < K.ZGRAB) { this.gHint('Press the ball (at the bottom of the picture), then swipe it up the lane.', 2400); return false; }
+    this.gs = { pid: pid == null ? 0 : pid, s: [{ x, y, t }], bx: this.clamp(ln.x, -K.XMAX, K.XMAX), bz: Math.min(ln.z, K.ZMAX), by: 0, q: this.idleQ.slice(), a0: Object.assign({}, this.aim), dirty: true, an: null };
+    this.gret = null; this.gHint(''); this.hud();
+    return true;
+  },
+  gMove(x, y, t) {
+    const g = this.gs; if (!g) return; const K = this.GK, S = g.s, last = S[S.length - 1];
+    if (t < last.t) t = last.t;
+    if (x === last.x && y === last.y) return;
+    let ln = this.s2l(x, y); if (!ln) return;
+    const pbx = g.bx, pbz = g.bz;
+    if (ln.z <= K.ZREL) {   // the ball has gone past the let-go line: it leaves the hand at the very spot where it crossed
+      const pl = this.s2l(last.x, last.y);
+      if (pl && pl.z > K.ZREL && !ln.far) { const f = (pl.z - K.ZREL) / (pl.z - ln.z); x = last.x + (x - last.x) * f; y = last.y + (y - last.y) * f; t = last.t + (t - last.t) * f; ln = this.s2l(x, y) || ln; }
+      else if (ln.far && pl && pl.z > K.ZREL) { const f = 0.5; x = last.x + (x - last.x) * f; y = last.y + (y - last.y) * f; t = last.t + (t - last.t) * f; ln = this.s2l(x, y) || ln; }
+      S.push({ x, y, t }); g.bx = this.clamp(ln.x, -K.XMAX, K.XMAX); g.bz = Math.max(K.ZREL, ln.z);
+      this.gRelease(t, 'line'); return;
+    }
+    S.push({ x, y, t }); if (S.length > 90) S.shift();
+    g.bx = this.clamp(ln.x, -K.XMAX, K.XMAX); g.bz = Math.min(ln.z, K.ZMAX);
+    const RB = BWP.RB, dX = g.bx - pbx, dZ = g.bz - pbz;   // the ball turns a little under the hand
+    g.q = bw3qn(bw3qm(bw3qm([Math.cos(dZ / RB / 2), Math.sin(dZ / RB / 2), 0, 0], [Math.cos(-dX / RB / 2), 0, 0, Math.sin(-dX / RB / 2)]), g.q));
+    g.dirty = true;
+  },
+  gUp(x, y, t) {
+    const g = this.gs; if (!g) return; const last = g.s[g.s.length - 1];
+    if (t < last.t) t = last.t;
+    if ((x !== last.x || y !== last.y) && t - last.t <= this.GK.WIN) { const ln = this.s2l(x, y); if (ln && !ln.far && ln.z > this.GK.ZREL) g.s.push({ x, y, t }); }
+    this.gRelease(t, 'lift');
+  },
+  gCancel(why) { const g = this.gs; if (!g) return; this.gs = null; this.gBack(g, why); },
+  /* what a swipe means: stand, aim, hook, power (null reason = it does not count as a throw) */
+  gAnalyse(g, tEnd) {
+    const K = this.GK, H = this.H || 1, S = g.s, n = S.length, bad = why => ({ ok: false, why });
+    if (n < 2) return bad('short');
+    const last = S[n - 1];
+    if (tEnd - last.t > K.WIN) return bad('slow');   // the finger had stopped before it was lifted
+    let k = n - 1; while (k > 0 && last.t - S[k - 1].t <= K.WIN) k--;   // the oldest point inside the speed window
+    while (k > 0 && last.t - S[k].t < K.MINDT) k--;                      // ... and at least MINDT ms of the stroke to measure from
+    if (k >= n - 1) return bad('short');
+    const a = S[k], dt = Math.max(1, last.t - a.t), dx = last.x - a.x, dy = last.y - a.y, d = Math.hypot(dx, dy), s = d / dt * 1000 / H;   // picture heights per second
+    if (!(d > 0) || s < K.CANCEL) return bad('slow');
+    if (-dy / d < K.FWD) return bad(dy > 0 ? 'back' : 'side');
+    /* the stroke: from the lowest point of the last half second (the end of the backswing) to the end */
+    let maxY = -1e9; for (let j = n - 1; j >= 0 && last.t - S[j].t <= K.KEEP; j--) if (S[j].y > maxY) maxY = S[j].y;
+    let b = -1; for (let j = n - 1; j >= 0 && last.t - S[j].t <= K.KEEP; j--) if (S[j].y >= maxY - 3) { b = j; break; }
+    if (b < 0 || b >= n - 1 || S[b].y - last.y < K.MINLEN * H) return bad('short');
+    const P = []; for (let j = b; j < n; j++) { const q = this.s2l(S[j].x, S[j].y); if (q && !q.far) P.push(q); }
+    if (P.length < 2) return bad('short');
+    const E = P[P.length - 1];
+    /* the direction: the straight line from the start of the stroke to its end (a curved stroke is aimed along this line, the bend of the path is the hook) */
+    const A0 = P[0], fz = A0.z - E.z, fx = E.x - A0.x;
+    if (!(fz > 0.4)) return bad('short');
+    const th = Math.atan2(fx, fz), tn = Math.tan(this.clamp(th, -0.4, 0.4));
+    /* the hook: how far the path bulges away from the straight line between its ends (bulges to the left = it ends up turning right = hook right) */
+    let spin = 0, bow = 0;
+    if (P.length >= 4) {
+      const cx = E.x - A0.x, cy = -(E.z - A0.z), L = Math.hypot(cx, cy);
+      if (L > 0.4) {
+        const nx = -cy / L, ny = cx / L; let best = 0;
+        for (let j = 1; j < P.length - 1; j++) { const dev = (P[j].x - A0.x) * nx + (-(P[j].z - A0.z)) * ny; if (Math.abs(dev) > Math.abs(best)) best = dev; }
+        bow = best / L; spin = Math.round(Math.sign(bow) * this.clamp((Math.abs(bow) - K.BOWD) / (K.BOWF - K.BOWD), 0, 1) * 100);
+      }
+    }
+    const xl = this.clamp(E.x + tn * E.z, -0.42, 0.42);                                   // where the line of the swipe crosses the foul line = where you stand
+    const tx = this.clamp(xl + K.AIMK * this.zhead() * tn, -0.6, 0.6);                    // where it is aimed at the pins
+    const pw = Math.round(10 + 90 * this.clamp((s - K.S0) / (K.S1 - K.S0), 0, 1));
+    return { ok: true, x: Math.round(xl * 100), tx: Math.round(tx * 100), spin, pw, s, th, bow, E, xl, np: P.length };
+  },
+  gLive() {   // while the finger is down: the numbers (and so the dotted line on the lane) follow the swipe
+    const g = this.gs; if (!g) return; const A = this.aim, an = this.gAnalyse(g, g.s[g.s.length - 1].t); g.an = an;
+    if (an.ok) { A.x = an.x; A.tx = an.tx; A.spin = an.spin; A.pw = an.pw; }
+    else { A.x = this.clamp(Math.round(g.bx * 100), -42, 42); A.tx = g.a0.tx; A.spin = g.a0.spin; A.pw = g.a0.pw; }
+    this.touch(); this.gMeter(an);
+  },
+  gRelease(t, why) {
+    const g = this.gs; if (!g) return; this.gs = null;
+    const an = this.gAnalyse(g, t);
+    if (!an.ok) { this.gBack(g, an.why); return; }
+    const A = this.aim; A.x = an.x; A.tx = an.tx; A.spin = an.spin; A.pw = an.pw; A.sw = Math.min(99, (A.sw | 0) + 1);
+    this.guide = null; this.calcGuide();
+    if (!this.guide) { this.gBack(g, 'slow'); return; }
+    const pr = this.prMake(g, an);
+    this.roll();
+    if (this.locked) { this.pr = pr; this.gMeter(null); this.gHint(''); } else this.gBack(g, 'slow');
+  },
+  gBack(g, why) {   // it did not count as a throw: the ball goes back to the hand (and where you let go is where you stand now)
+    const A = this.aim, a0 = g.a0, K = this.GK;
+    A.tx = a0.tx; A.spin = a0.spin; A.pw = a0.pw; A.x = this.clamp(Math.round(g.bx * 100), -42, 42);
+    this.gret = { x: g.bx, z: g.bz, y: g.by, t: 0, q: g.q };
+    this.saveAim(); this.touch(); this.gMeter(null);
+    const moved = g.s.length > 3;
+    if (why === 'slow') this.gHint('Too slow! Keep your finger moving fast when you let go.', 2800);
+    else if (why === 'side') this.gHint('Swipe UP the lane, towards the pins.', 2600);
+    else if (why === 'back') this.gHint('Swipe UP the lane, not towards you.', 2600);
+    else if (why === 'short' && moved) this.gHint('Swipe a bit longer: press the ball and sweep it up the lane.', 2800);
+  },
+  /* ---------- the little meter and the hints on the picture ---------- */
+  gMeter(an) {
+    const r = this.root; if (!r) return; const m = $('#bw3swm', r), pb = $('#bw3pb', r); if (!m) return;
+    const side = v => (v === 0 ? 'centre' : (v > 0 ? 'right ' : 'left ') + Math.abs(v) + ' cm');
+    if (!an) { m.innerHTML = ''; if (pb) pb.classList.remove('on'); return; }
+    if (!an.ok) { m.innerHTML = '<i>…swipe the ball up the lane</i>'; if (pb) pb.classList.remove('on'); return; }
+    m.innerHTML = `<i>💪 ${an.pw}%</i><i>🌀 ${an.spin === 0 ? 'straight' : (an.spin < 0 ? 'left ' : 'right ') + Math.abs(an.spin) + '%'}</i><i>🎯 ${side(an.tx)}</i><i>📍 ${side(an.x)}</i>`;
+    if (pb) { pb.classList.add('on'); pb.firstElementChild.style.height = Math.round((an.pw - 10) / 90 * 100) + '%'; }
+  },
+  gHint(txt, ms) {   // a message on the picture (for a moment); with no text it clears
+    const el = this.root && $('#bw3gh', this.root); if (!el) return; clearTimeout(this.hintT);
+    if (!txt) { this.hintTmp = false; this.gHintBase(this.hintWant); return; }
+    this.hintTmp = true; el.textContent = txt; el.classList.add('on');
+    if (ms) this.hintT = setTimeout(() => { this.hintTmp = false; this.gHintBase(this.hintWant); }, ms);
+  },
+  gHintBase(want) {   // the first few throws: a standing hint on how to throw
+    this.hintWant = want; const el = this.root && $('#bw3gh', this.root); if (!el || this.hintTmp) return;
+    const on = Boolean(want) && !this.gs && ((this.aim.sw | 0) < 3);
+    if (on) el.textContent = '☝ Press the ball and swipe it up the lane. Faster = harder. Curve your finger = hook.';
+    el.classList.toggle('on', on);
+  },
+  /* ---------- the throw goes on from your hand (until the numbers come back from the server) ---------- */
+  prMake(g, an) {
+    const m = this.guide.m, ui = this.sh, v = this.speed(m[3]), ang = m[1] / 100 * BW3_DEG, E = an.E, xl = m[0] / 100;
+    const vz = v * Math.cos(ang), dist = E.z > 0 ? Math.hypot(xl - E.x, E.z) : 0;
+    return { t: 0, x0: E.x, z0: E.z, y0: g.by, xl, v, tLine: dist / v, simT0: E.z < 0 ? -E.z / vz : 0, simT: 0, sim: null, off: 0, q: g.q, col: BW3_HEX(Arc.col(Arc.me())), bx: E.x, by: g.by, bz: E.z, hide: false, rk: ui.rk, mask: ui.mask,
+      p: { x: xl, ang, spin: m[2] / 100, v, drift: ui.dmax > 0 ? ui.drift : 0 } };
+  },
+  prStep(pr, dt) {
+    pr.t += dt;
+    if (pr.t < pr.tLine) {   // still on the way to the foul line
+      const u = pr.t / pr.tLine, px = pr.bx, pz = pr.bz;
+      pr.bx = pr.x0 + (pr.xl - pr.x0) * u; pr.bz = pr.z0 * (1 - u); pr.by = pr.y0 * (1 - this.ease(Math.min(1, pr.t / 0.12)));
+      const RB = BWP.RB, dX = pr.bx - px, dZ = pr.bz - pz; pr.q = bw3qn(bw3qm(bw3qm([Math.cos(dZ / RB / 2), Math.sin(dZ / RB / 2), 0, 0], [Math.cos(-dX / RB / 2), 0, 0, Math.sin(-dX / RB / 2)]), pr.q));
+      return;
+    }
+    if (!pr.sim) {   // on the lane: from here the real physics runs (the same as the server will tell us in a moment)
+      pr.sim = BWP.create(pr.mask, pr.p, false, pr.rk);
+      const n = Math.min(720, Math.round(pr.simT0 / BWP.DT)); for (let i = 0; i < n; i++) pr.sim.step(); pr.simT = n * BWP.DT;
+      pr.off = pr.z0 < 0 ? pr.x0 - pr.sim.px[15] : 0;
+      this.sound('bwdrop'); Snd.sfx('bwroll', this.clamp(18 / (pr.v * 0.93), 1.6, 4.2));
+    }
+    const want = pr.t - pr.tLine + pr.simT0; let n = Math.min(720, Math.max(0, Math.floor((want - pr.simT) / BWP.DT)));
+    const s = pr.sim; while (n-- > 0 && !s.done) { s.step(); pr.simT += BWP.DT; }
+    pr.q = bw3Roll(pr.q, s, pr.p.spin, dt);
+    pr.bx = s.px[15] + pr.off * Math.exp(-pr.t / 0.18); pr.bz = -s.pz[15]; pr.by = Math.max(0, s.py[15] - BWP.RB);
+    if (pr.t > 1.1) pr.hide = true;   // (no word from the server for a long time: the ball is gone from the picture; it comes back to the hand when the game unlocks)
+  },
+  prLead(an, dt) {   // the throw has come back from the server: carry on with its own numbers from the very spot where the ball is now
+    const pr = an.pr, rec = an.rec;
+    this.prStep(pr, dt);
+    if (!pr.sim) { an.bx = pr.bx; an.by = pr.by; an.bz = pr.bz; an.q = pr.q; return; }
+    an.ph = 'roll'; an.pt = 0; an.sim = BWP.create(rec.m0, rec.p, false, rec.rk);
+    const n = Math.round(pr.simT / BWP.DT); for (let i = 0; i < n && !an.sim.done; i++) an.sim.step();
+    an.acc = 0; an.q = pr.q; an.off = pr.off * Math.exp(-pr.t / 0.18); an.offT = an.tt; an.pr = null;
+  },
+  /* ---------- the clock of the swipe part (called by update) ---------- */
+  gUpdate(dt) {
+    const g = this.gs;
+    if (g) { g.by = Math.min(this.GK.HOLDY, g.by + dt * 0.5); if (g.dirty) { g.dirty = false; this.gLive(); } }
+    if (this.gret) { this.gret.t += dt; if (this.gret.t >= 0.25) this.gret = null; }
+    if (this.pr && !this.an) {
+      if (!this.locked && !this.queue.length) this.pr = null;   // (the throw never came back: the ball is in the hand again)
+      else this.prStep(this.pr, dt);
+    }
+  },
+  /* the ball in the picture while you hold it, bring it back, or it is on its way before the server has answered: [x, y, z, q, colour] or null */
+  gBall(ui, seatCol) {
+    const L = this.L, RB = BWP.RB, K = this.GK;
+    if (this.gs) { const g = this.gs; return [g.bx, L + RB + g.by, g.bz, g.q, seatCol, g.by]; }
+    if (this.pr && !this.pr.hide) { const p = this.pr; return [p.bx, L + RB + p.by, p.bz, p.q, p.col, p.by]; }
+    if (this.gret) {
+      const r = this.gret, u = this.ease(Math.min(1, r.t / 0.25)), zi = ui.mine && this.swipeOn() ? K.ZIDLE : 0.5, tx = ui.mine ? this.aim.x / 100 : 0;
+      return [r.x + (tx - r.x) * u, L + RB + r.y * (1 - u), r.z + (zi - r.z) * u, r.q, seatCol, r.y * (1 - u)];
+    }
+    return null;
+  }
+});
 /* dtp.js: made by ./spliceDT.sh from srcdt/dt_phys.js — do not edit this copy */
 /* ===== DTP: the dartboard and the dart (the SAME text runs in server.js and in the browser page) =====
    Units: millimetres on the board (x to the right, y up, the bull is 0, 0), metres for the flight of the dart.
@@ -20630,6 +21020,8 @@ const DTP = (() => {
   /* how the aim wobbles: sigma (mm) goes from SIG0 (no steadying) to SIG1 (all steady); up and down is a bit worse than left and right (the way a real arm throws) */
   const SIG0 = 22, SIG1 = 9, YK = 1.25, SBMAX = 160;
   const sigma = st => { const s = (st < 0 ? 0 : st > 100 ? 100 : st) / 100, x = SIG0 - (SIG0 - SIG1) * s; return [x, x * YK]; };
+  /* v18.17, a FLICKED dart: the person's own flick decides where the dart is aimed, so only a little shake of the let-go is added (mm; up and down a bit more, like for a thrown dart); no breath is used */
+  const SIGF = 6, sigmaF = () => [SIGF, SIGF * YK];
 
   /* which part of the board is at (x, y)? { r, num (1..20, 25 or 0), ring (0 off the scoring area, 1 single, 2 double, 3 treble, 4 outer bull, 5 bull), pts, lab, wd (mm to the nearest wire) } */
   const region = (x, y) => {
@@ -20735,7 +21127,7 @@ const DTP = (() => {
     }
     const res = ans ? ans.map(t => label(t[0], t[1])) : null; coCache.set(key, res); return res;
   };
-  return { ORDER, R_BULL, R_OBULL, R_T0, R_T1, R_D0, R_D1, R_NUM, R_WALL, WIRE, TIP, CONTACT, G, BULL_Y, OCHE, REL, AIM_MAX, SIG0, SIG1, YK, SBMAX, sigma, region, label, aimAt, fly, posAt, velAt, tilt, land, checkout, radAt, S_BAR, S_SHAFT, S_FLIGHT, S_END, R_BAR, R_SHAFT, R_FL, R_POINT };
+  return { ORDER, R_BULL, R_OBULL, R_T0, R_T1, R_D0, R_D1, R_NUM, R_WALL, WIRE, TIP, CONTACT, G, BULL_Y, OCHE, REL, AIM_MAX, SIG0, SIG1, YK, SBMAX, SIGF, sigma, sigmaF, region, label, aimAt, fly, posAt, velAt, tilt, land, checkout, radAt, S_BAR, S_SHAFT, S_FLIGHT, S_END, R_BAR, R_SHAFT, R_FL, R_POINT };
 })();
 /* =====================================================================
    v18.13 — REAL 3D DARTS, part 1: the room, the painted dartboard, the darts, the hand and the camera.
@@ -20989,17 +21381,22 @@ DT3.perfStep = function (raw) {
    You set three things: where you aim (drag, click, arrow keys or one of the quick targets), how steady your hand is (steadying costs breath: there is only so much for each turn of three
    darts) and press THROW. The server decides where the dart really lands: the shake of the hand (shown as the ring), the wires, the darts that are already in the board. The screen
    gets the numbers of the throw and plays the flight: the arm winds up, the dart flies in an arc and sticks (or bounces out).
+   v18.17 — FLICK THE DART WITH YOUR OWN HAND (finger or mouse): press the picture, swipe up at the board and let go while you are still moving.
+   Where your finger is going is where the dart goes (the landing point is the place where your finger lets go plus the way it was moving: a faster flick flies higher),
+   and a red cross shows the landing point while your finger is down. The old way (click where to aim, steady your hand, press THROW) is the other mode ("🎯 Aim"):
+   the arrow keys and Space still throw with the last aim in both modes. The server gets [x mm, y mm, 0, 1, power]: no breath is used and only a very small shake is added.
    ===================================================================== */
 Object.assign(DT3, {
   aim: null, ui: null, sh: null, queue: [], an: null, gid: '', lastId: 0, locked: false, lockT: 0, zoom: false, full: false, t: 0, raf: 0, last: 0,
   root: null, box: null, stuck: [], lying: [], fxl: [], pops: [], shake: 0, sndT: {}, sbSig: '', ctlSig: '', manual: false, warned: false, popT: 0, hpose: null, focus: 0, estK: '', est: null,
+  fs: null, fLast: null, keyAim: 0, fhT: 0,
   clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
   ease: u => u * u * (3 - 2 * u),
   loadAim() {
     let a = null; try { a = JSON.parse(lsGet('eu_dt3', 'null')); } catch (_) { a = null; }
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
-    const d = { x: 0, y: 103, st: 60, zoom: coarse ? 1 : 0 }; this.aim = Object.assign(d, a && typeof a === 'object' ? a : {});
-    const A = this.aim; A.x = this.clamp(Math.round(Number(A.x) || 0), -DTP.AIM_MAX, DTP.AIM_MAX); A.y = this.clamp(Math.round(Number(A.y) || 0), -DTP.AIM_MAX, DTP.AIM_MAX); A.st = this.clamp(Math.round(Number(A.st) || 0), 0, 100); this.fit(); this.zoom = Boolean(A.zoom);
+    const d = { x: 0, y: 103, st: 60, zoom: coarse ? 1 : 0, mode: 'flick' }; this.aim = Object.assign(d, a && typeof a === 'object' ? a : {});
+    const A = this.aim; A.x = this.clamp(Math.round(Number(A.x) || 0), -DTP.AIM_MAX, DTP.AIM_MAX); A.y = this.clamp(Math.round(Number(A.y) || 0), -DTP.AIM_MAX, DTP.AIM_MAX); A.st = this.clamp(Math.round(Number(A.st) || 0), 0, 100); A.mode = A.mode === 'aim' ? 'aim' : 'flick'; this.fit(); this.zoom = Boolean(A.zoom);
   },
   saveAim() { try { lsSet('eu_dt3', JSON.stringify(this.aim)); } catch (_) { /* private mode */ } },
   fit() { const A = this.aim, m = DTP.AIM_MAX, r = Math.hypot(A.x, A.y); if (r > m) { A.x = Math.round(A.x * m / r); A.y = Math.round(A.y * m / r); } },
@@ -21009,9 +21406,10 @@ Object.assign(DT3, {
     this.loadAim();
     const r = document.createElement('div'); r.className = 'dt3'; r.id = 'dt3';
     r.innerHTML = `<div class="dt3-view" id="dt3v"><div class="dt3-tag" id="dt3t"></div><div class="dt3-pop" id="dt3o" role="status" aria-live="polite"></div>
-      <button class="dt3-b dt3-zm" data-dt="zoom" title="Look at the board close up (Z)">🔭</button><button class="dt3-b dt3-fs" data-dt="full" title="Full screen (F)">⛶</button><button class="btn lime dt3-go2" data-dt="throw">🎯 THROW</button></div>
+      <button class="dt3-b dt3-zm" data-dt="zoom" title="Look at the board close up (Z)">🔭</button><button class="dt3-b dt3-fs" data-dt="full" title="Full screen (F)">⛶</button><button class="btn lime dt3-go2" data-dt="throw">🎯 THROW</button><div class="dt3-fh" id="dt3fh" role="status" aria-live="polite"></div></div>
       <div class="dt3-sbw" id="dt3s"></div>
       <div class="dt3-ctl" id="dt3c">
+        <div class="dt3-seg" id="dt3seg" role="group" aria-label="How do you want to throw?"><button data-dt="mode" data-m="flick" title="Flick the dart with your finger or mouse">👆 Flick</button><button data-dt="mode" data-m="aim" title="Click where to throw, steady your hand, press THROW">🎯 Aim</button></div>
         <div class="dt3-chips" id="dt3ch"></div>
         <div class="dt3-row">
           <div class="dt3-sl"><label for="dt3st"><span><em class="dt3-lg">✋ Steady hand (uses breath)</em><em class="dt3-sh">✋ Steady</em></span><b id="dt3vst"></b></label><input type="range" id="dt3st" min="0" max="100" step="1" data-dtk="st"><div class="dt3-br" id="dt3br"></div></div>
@@ -21023,7 +21421,7 @@ Object.assign(DT3, {
     const v = $('#dt3v', r); v.insertBefore(this.ov, v.firstChild); v.insertBefore(this.cv, v.firstChild);
     r.addEventListener('click', e => {
       const b = e.target.closest('[data-dt]'); if (!b) return; const k = b.dataset.dt;
-      if (k === 'throw') DT3.go(); else if (k === 'zoom') DT3.setZoom(!DT3.zoom); else if (k === 'full') DT3.setFull(!DT3.full);
+      if (k === 'throw') DT3.go(); else if (k === 'zoom') DT3.setZoom(!DT3.zoom); else if (k === 'full') DT3.setFull(!DT3.full); else if (k === 'mode') DT3.setMode(b.dataset.m);
       else if (k === 'chip') { const t = DT3.parse(b.dataset.t); if (t) { const p = DTP.aimAt(t[0], t[1]); DT3.aim.x = Math.round(p[0]); DT3.aim.y = Math.round(p[1]); DT3.fit(); DT3.touch(); DT3.saveAim(); } }
     });
     r.addEventListener('input', e => { const k = e.target && e.target.dataset && e.target.dataset.dtk; if (!k || !DT3.aim) return; DT3.aim[k] = Number(e.target.value); DT3.touch(); });
@@ -21032,17 +21430,19 @@ Object.assign(DT3, {
     let drag = null; const cv = this.cv;
     const setPx = (px, py) => { const q = DT3.mm(px, py), A = DT3.aim; A.x = DT3.clamp(Math.round(q[0]), -DTP.AIM_MAX, DTP.AIM_MAX); A.y = DT3.clamp(Math.round(q[1]), -DTP.AIM_MAX, DTP.AIM_MAX); DT3.fit(); DT3.touch(); };
     cv.addEventListener('pointerdown', e => {
+      if (DT3.flickOn()) { DT3.pDown(e); return; }
       if (!DT3.canAim()) return; const rc = cv.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top;
       if (e.pointerType === 'touch') drag = { rel: true, px, py, ax: DT3.aim.x, ay: DT3.aim.y }; else { drag = { rel: false }; setPx(px, py); }
       try { cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ }
     });
     cv.addEventListener('pointermove', e => {
+      if (DT3.fs) { DT3.pMove(e); return; }
       if (!drag) return; const rc = cv.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top;
       if (drag.rel) { const m = DT3.map, A = DT3.aim; A.x = DT3.clamp(Math.round(drag.ax + (px - drag.px) / (m.kx || 1)), -DTP.AIM_MAX, DTP.AIM_MAX); A.y = DT3.clamp(Math.round(drag.ay - (py - drag.py) / (m.ky || 1)), -DTP.AIM_MAX, DTP.AIM_MAX); DT3.fit(); DT3.touch(); }
       else setPx(px, py);
     });
     const up = () => { if (drag) { drag = null; DT3.saveAim(); } };
-    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('pointerup', e => { if (DT3.fs) DT3.pUp(e); else up(); }); cv.addEventListener('pointercancel', e => { if (DT3.fs) DT3.pCancel(e); else up(); });
     this.root = r;
     if (!DT3.keysOn) {
       DT3.keysOn = true;
@@ -21059,9 +21459,9 @@ Object.assign(DT3, {
         else if (k === 'ArrowUp' || k === 'w' || k === 'W') A.y = c(A.y + big, -M, M); else if (k === 'ArrowDown' || k === 's' || k === 'S') A.y = c(A.y - big, -M, M);
         else if (k === ',' || k === '[') A.st = c(A.st - 5 * big, 0, 100); else if (k === '.' || k === ']') A.st = c(A.st + 5 * big, 0, 100);
         else if (k === 'z' || k === 'Z') { DT3.setZoom(!DT3.zoom); return; } else if (k === 'f' || k === 'F') { DT3.setFull(!DT3.full); return; }
-        else if ((k === ' ' || k === 'Enter') && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); DT3.go(); return; }
+        else if ((k === ' ' || k === 'Enter') && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); if (DT3.flickOn() && performance.now() > DT3.keyAim) { DT3.fHint('Flick the dart with your finger or mouse. (To throw with the keyboard, aim first with the arrow keys, then press Space.)', 3400); return; } DT3.go(); return; }
         else return;
-        DT3.fit(); e.preventDefault(); DT3.touch(); DT3.saveAim();
+        DT3.fit(); e.preventDefault(); DT3.keyAim = performance.now() + 6000; DT3.touch(); DT3.saveAim();
       });
     }
   },
@@ -21107,7 +21507,7 @@ Object.assign(DT3, {
     const rec = q.rec, col = DT3_HEX(Arc.col(rec.seat)), fl = DTP.fly(rec.x, rec.y, rec.ft / 1000);
     if (!this.sh) this.sh = q.ui;
     const pre = this.locked && rec.seat === Arc.me() ? Math.min(0.3, (performance.now() - this.lockT) / 1000) : 0;
-    this.an = { rec, ui: q.ui, ph: 'wind', t: pre, pt: pre, fl, Ts: rec.ft / 1000 * 1.5, col, pos: null, vel: null, s0: false, end: 1.9 + (rec.k === 's' || rec.k === 'o' ? 0 : 0.5) + (rec.ve && !rec.win ? 1.6 : rec.ve ? 1.0 : 0), aimX: rec.ax, aimY: rec.ay };
+    this.an = { rec, ui: q.ui, ph: 'wind', wd: rec.fk ? 0.14 : 0.38, t: pre, pt: pre, fl, Ts: rec.ft / 1000 * 1.5, col, pos: null, vel: null, s0: false, end: 1.9 + (rec.k === 's' || rec.k === 'o' ? 0 : 0.5) + (rec.ve && !rec.win ? 1.6 : rec.ve ? 1.0 : 0), aimX: rec.ax, aimY: rec.ay };
     this.hud();
   },
   /* ---------- time ---------- */
@@ -21127,6 +21527,7 @@ Object.assign(DT3, {
     if (!this.an && this.queue.length) { while (this.queue.length > 3) { const q = this.queue.shift(); this.sh = q.ui; } this.startThrow(this.queue.shift()); }
     if (this.an) this.stepAn(this.an, dt);
     if (this.locked && !this.an && !this.queue.length && performance.now() - this.lockT > 3500) { this.locked = false; this.hud(); }
+    if (this.fs && !this.canAim()) this.fCancel('turn');
     this.stepLying(dt);
     for (const d of this.stuck) d.age += dt;
     for (const p of this.pops) p.age += dt; if (this.pops.length && this.pops[0].age > 3) this.pops = this.pops.filter(p => p.age < p.life);
@@ -21138,7 +21539,7 @@ Object.assign(DT3, {
     const rec = an.rec; an.t += dt; an.pt += dt;
     if (an.ph === 'wind') {
       if (!an.s0) { an.s0 = true; this.sound('dtwind', 1, 100); }
-      if (an.pt >= 0.38) { an.ph = 'fly'; an.pt = 0; this.sound('dtthrow', 1, 100); }
+      if (an.pt >= (an.wd || 0.38)) { an.ph = 'fly'; an.pt = 0; this.sound('dtthrow', 1, 100); }
       return;
     }
     if (an.ph === 'fly') {
@@ -21270,13 +21671,13 @@ Object.assign(DT3, {
   holdPose(ui, an, seat, fc) {
     if (this.cam.T[1] < 1.6) return;   // the camera looks down at the floor after a bounce-out: the hand (whose arm leaves the picture at the bottom) stays out of that picture
     const R = DTP.REL, A = this.aim, mine = ui.mine && !this.locked && !an;
-    const tgt = mine ? [A.x, A.y] : an ? [an.aimX || 0, an.aimY || 0] : [0, 0];
+    const L = this.fs && this.fs.live, tgt = mine ? (L && L.ok ? [L.ax, L.ay] : [A.x, A.y]) : an ? [an.aimX || 0, an.aimY || 0] : [0, 0];
     const fl = DTP.fly(tgt[0], tgt[1], 0.37), l0 = Math.hypot(fl.vx, fl.vy, fl.vz), f = [fl.vx / l0, fl.vy / l0, fl.vz / l0];   // the way the dart points when it is let go
     let bk = [-f[0], -f[1], -f[2]], g = [R[0], R[1], R[2]], holding = true; const t = this.t, sw = this.reduced() ? 0 : 1;
     g[0] += Math.sin(t * 1.3) * 0.003 * sw; g[1] += Math.sin(t * 1.9) * 0.004 * sw;
     if (an) {
       const e = this.ease;
-      if (an.ph === 'wind') { const u = e(this.clamp(an.pt / 0.38, 0, 1)); g = [g[0] + bk[0] * 0.08 * u + 0.03 * u, g[1] + bk[1] * 0.08 * u - 0.012 * u, g[2] + bk[2] * 0.08 * u]; bk = this.norm([bk[0], bk[1] - 0.45 * u, bk[2]]); }
+      if (an.ph === 'wind') { const u = e(this.clamp(an.pt / (an.wd || 0.38), 0, 1)); g = [g[0] + bk[0] * 0.08 * u + 0.03 * u, g[1] + bk[1] * 0.08 * u - 0.012 * u, g[2] + bk[2] * 0.08 * u]; bk = this.norm([bk[0], bk[1] - 0.45 * u, bk[2]]); }
       else if (an.ph === 'fly') { const u = this.clamp(an.pt / 0.12, 0, 1), back = 0.08 * (1 - u) - 0.05 * u * (1 - e(this.clamp((an.pt - 0.12) / 0.5, 0, 1))), sd = 0.03 * (1 - u); g = [g[0] + bk[0] * back + sd, g[1] + bk[1] * back - 0.012 * (1 - u), g[2] + bk[2] * back]; bk = this.norm([bk[0], bk[1] - 0.45 * (1 - u), bk[2]]); holding = false; }
       else if (an.ph === 'hit') { holding = an.pt > 0.6 && !an.rec.ve; const u = e(this.clamp(an.pt / 0.5, 0, 1)); g = [g[0] - bk[0] * 0.04 * (1 - u), g[1] - bk[1] * 0.04 * (1 - u), g[2] - bk[2] * 0.04 * (1 - u)]; }
       else holding = false;
@@ -21295,8 +21696,12 @@ Object.assign(DT3, {
   overlay(ui, dt) {
     const c = this.oc, o = this.ov; if (!c || !o || !o.width || !this.W) return;
     const sc = o.width / this.W; c.setTransform(sc, 0, 0, sc, 0, 0); c.clearRect(0, 0, this.W, this.H);
-    if (this.canAim()) this.drawAim(c, ui);
+    if (this.canAim()) { if (this.flickOn()) this.drawFlick(c, ui); else this.drawAim(c, ui); }
     const an = this.an;
+    if (this.flickOn()) {   // the red cross of a flick stays where it was sent until the dart lands
+      if (an && (an.ph === 'wind' || an.ph === 'fly') && an.rec.fk) this.drawAimAt(c, an.rec.ax, an.rec.ay, DTP.sigmaF(), an.ph === 'wind' ? 1 : Math.max(0, 1 - an.pt / an.Ts), '');
+      else if (!an && this.locked && this.fLast) this.drawAimAt(c, this.fLast.x, this.fLast.y, DTP.sigmaF(), 1, '');
+    }
     if (an && an.ph === 'fly') this.streak(c, an.trail, '#fff3c4');   // the streak behind the dart
     for (const o of this.lying) if (!o.rest) this.streak(c, o.trail, '#ffe2a0');   // ... and behind a dart that falls
     for (const p of this.pops) {
@@ -21315,11 +21720,16 @@ Object.assign(DT3, {
     }
     c.restore();
   },
-  drawAim(c, ui) {
-    const A = this.aim, m = this.map, st = Math.min(A.st, ui.sb), sg = DTP.sigma(st), [cx, cy] = this.px(A.x, A.y), rg = DTP.region(A.x, A.y);
+  drawAim(c, ui) { const A = this.aim; this.drawAimAt(c, A.x, A.y, DTP.sigma(Math.min(A.st, ui.sb)), 1, ''); },
+  /* the aim: the part of the board that is hit, the ring where about 2 darts out of 3 land, and the red cross (label = the name of the part, written next to the cross) */
+  drawAimAt(c, x, y, sg, al, label) {
+    const m = this.map, [cx, cy] = this.px(x, y), rg = DTP.region(x, y);
+    c.save(); c.globalAlpha = al;
     if (rg.ring) { this.regionPath(c, rg); c.fillStyle = 'rgba(255,235,120,.26)'; c.fill('evenodd'); c.lineWidth = 2; c.strokeStyle = 'rgba(255,235,120,.95)'; c.stroke(); }
     c.save(); c.setLineDash([6, 5]); c.lineWidth = 2.2; c.strokeStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.ellipse(cx, cy, 1.5 * sg[0] * m.kx, 1.5 * sg[1] * m.ky, 0, 0, 6.2832); c.stroke(); c.restore();
     c.lineWidth = 2.6; c.strokeStyle = '#ff2d55'; c.beginPath(); c.arc(cx, cy, 6, 0, 6.2832); c.moveTo(cx - 15, cy); c.lineTo(cx - 6, cy); c.moveTo(cx + 6, cy); c.lineTo(cx + 15, cy); c.moveTo(cx, cy - 15); c.lineTo(cx, cy - 6); c.moveTo(cx, cy + 6); c.lineTo(cx, cy + 15); c.stroke();
+    if (label) { c.font = '900 14px system-ui,Arial,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineWidth = 4; c.strokeStyle = '#000'; c.fillStyle = '#fff'; const tx = Math.min(cx + 16, (this.W || 300) - 8 - c.measureText(label).width); c.strokeText(label, tx, cy - 14); c.fillText(label, tx, cy - 14); }
+    c.restore();
   },
   regionPath(c, rg) {
     const O = DTP, r = rg.r; let r0, r1; c.beginPath();
@@ -21365,8 +21775,9 @@ Object.assign(DT3, {
   hudControls() {
     const r = this.root; if (!r) return; const ui = this.sh || this.ui; if (!ui) return;
     const can = this.canAim(), A = this.aim, st = Math.min(A.st, ui.sb);
-    const sig = [can, A.x, A.y, A.st, ui.sb, ui.turn, ui.over, this.locked, this.an ? 1 : 0, ui.rem && ui.rem[ui.turn], ui.dbl, ui.thrown, ui.co ? ui.co.join() : ''].join('|'); if (sig === this.ctlSig) return; this.ctlSig = sig;
-    r.classList.toggle('dt3-can', can);
+    const sig = [can, A.x, A.y, A.st, ui.sb, ui.turn, ui.over, this.locked, this.an ? 1 : 0, ui.rem && ui.rem[ui.turn], ui.dbl, ui.thrown, ui.co ? ui.co.join() : '', this.mode()].join('|'); if (sig === this.ctlSig) return; this.ctlSig = sig;
+    r.classList.toggle('dt3-can', can); r.classList.toggle('dt3-flick', can && this.flickOn());
+    for (const b of r.querySelectorAll('.dt3-seg button')) { const on = b.dataset.m === this.mode(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
     const sl = $('#dt3st', r); if (sl) { sl.max = String(Math.min(100, ui.sb)); if (Number(sl.value) !== st) sl.value = st; sl.disabled = !can; }
     $('#dt3vst', r).textContent = st + '%';
     const br = $('#dt3br', r); if (br) br.innerHTML = `<i style="width:${Math.round(100 * ui.sb / ui.sbm)}%"></i><u style="width:${Math.round(100 * st / ui.sbm)}%"></u><small>breath left for this turn: ${ui.sb} of ${ui.sbm}</small>`;
@@ -21376,7 +21787,10 @@ Object.assign(DT3, {
       const base = ['T20', 'T19', 'T18', 'D20', 'D16', 'D8', 'BULL', '25', '20', '19', '18', '17', '16', '15'], hint = ui.co && ui.co[0], list = (hint ? [hint] : []).concat(base.filter(l => l !== hint));
       ch.innerHTML = list.map((l, i) => `<button class="dt3-chip ${i === 0 && hint ? 'hint' : ''}" data-dt="chip" data-t="${l}" title="${i === 0 && hint ? 'the way to finish' : 'aim here'}">${i === 0 && hint ? '⭐ ' : ''}${l}</button>`).join('');
     }
-    if (can) {
+    if (can && this.flickOn()) {
+      const coarse = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);   // a touch screen has no keys: keep the text short there
+      $('#dt3say', r).innerHTML = `👆 <b>Flick the dart at the board:</b> press the picture, swipe up fast and let go while your finger is still moving.<small>Your dart goes where your finger is heading, and a harder flick flies higher. The red cross shows where it will land.${coarse ? '' : ' Keyboard: arrow keys aim, then Space throws.'} Want to ${coarse ? 'tap' : 'click'} where to throw? Press 🎯 Aim.</small>`;
+    } else if (can) {
       const e = this.estimate(A.x, A.y, st), lab = e.lab === 'MISS' ? 'off the board' : e.lab === 'OFF' ? 'the number ring (no score)' : e.lab;
       $('#dt3say', r).innerHTML = `🎯 Aiming at <b>${esc(lab)}</b>${e.pts ? ` (${e.pts})` : ''} · about <b>${Math.round(e.p * 100)}%</b> of your darts land there · average <b>${e.avg.toFixed(0)}</b> points<small>Click or drag on the board to aim (arrow keys for fine tuning). The dashed ring shows where 2 darts out of 3 land.</small>`;
     } else $('#dt3say', r).textContent = '';
@@ -21384,6 +21798,106 @@ Object.assign(DT3, {
     wait.innerHTML = ui.over ? '🏁 That was the last dart!' : can ? '' : this.an || this.locked ? '🎯 Watch the dart…' : Arc.me() < 0 ? `👀 Watching — ${esc(Arc.name(cur))} is up` : `⏳ ${esc(Arc.name(cur))} is up… wait for your turn`;
     for (const b of r.querySelectorAll('.dt3-throw,.dt3-go2')) b.disabled = !can;
     if (this.cv) this.cv.style.touchAction = can ? 'none' : 'pan-y';
+  }
+});
+/* =====================================================================
+   v18.17 — the flick (x, y in picture pixels, t in milliseconds: the tests call fDown / fMove / fUp directly, like the bowling tests call gDown / gMove / gUp)
+   What a flick means, in pictures pixels:  landing point = where the finger lets go + (the way it was moving) × TAU
+   so a flick at the bull from the place where the dart waits needs the right direction and the right speed: too slow falls short, too fast flies over.
+   ===================================================================== */
+Object.assign(DT3, {
+  /* the numbers of the feel (everything about how a flick turns into a throw is here):
+     WIN    the speed is measured over the last WIN ms of the stroke (MINDT: at least this long a piece is used)
+     HOLD   if the finger stood still for this long before it lifted, it is not a flick (the dart is not thrown)
+     V0     slower than this (picture heights per second) is no throw;  VMAX: faster counts as VMAX
+     FWD    how much of the stroke has to go up the picture (1 = straight up, 0.4 = at most 66 degrees to the side)
+     TAU    the dart goes on in the direction of the finger for this many seconds (picture pixels = speed × TAU)
+     MINLEN the stroke must be at least this long (part of the picture height)
+     P0, P1 the speeds (picture heights per second) that mean power 0 and power 100 (a harder flick is a faster dart) */
+  FK: { WIN: 100, MINDT: 20, HOLD: 90, V0: 0.6, VMAX: 7, FWD: 0.4, TAU: 0.06, MINLEN: 0.035, P0: 1.0, P1: 4.5 },
+  mode() { return this.aim && this.aim.mode === 'aim' ? 'aim' : 'flick'; },
+  flickOn() { return this.mode() === 'flick'; },
+  setMode(m) {
+    this.fCancel('mode'); this.aim.mode = m === 'aim' ? 'aim' : 'flick'; this.saveAim(); this.fHint('');
+    this.touch();
+  },
+  cvPos(e) { const r = this.cv.getBoundingClientRect(), k = (this.W || r.width) / (r.width || 1); return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; },
+  /* ---------- the pointer (mouse, finger, pen) ---------- */
+  pDown(e) {
+    if (e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!this.canAim()) return;   // (not your turn: the page may scroll)
+    const [x, y] = this.cvPos(e);
+    if (this.fDown(x, y, e.timeStamp, e.pointerId)) { try { this.cv.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } e.preventDefault(); }
+  },
+  pMove(e) {
+    const f = this.fs; if (!f || e.pointerId !== f.pid) return;
+    const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+    for (const c of (list && list.length ? list : [e])) { if (!this.fs) break; const [x, y] = this.cvPos(c); this.fMove(x, y, c.timeStamp || e.timeStamp); }
+    e.preventDefault();
+  },
+  pUp(e) { const f = this.fs; if (!f || e.pointerId !== f.pid) return; const [x, y] = this.cvPos(e); this.fUp(x, y, e.timeStamp); },
+  pCancel(e) { if (this.fs && e.pointerId === this.fs.pid) this.fCancel('cancel'); },
+  /* ---------- the stroke ---------- */
+  fDown(x, y, t, pid) {
+    if (!this.flickOn() || !this.canAim() || this.fs) return false;
+    this.fs = { pid: pid == null ? 0 : pid, s: [{ x, y, t }], live: null }; this.fHint(''); this.keyAim = 0; this.hud();
+    return true;
+  },
+  fMove(x, y, t) {
+    const f = this.fs; if (!f) return; const S = f.s, last = S[S.length - 1];
+    if (t < last.t) t = last.t;
+    if (x === last.x && y === last.y) return;
+    S.push({ x, y, t }); if (S.length > 90) S.shift();
+    f.live = this.fRead(f, t, true);
+  },
+  fUp(x, y, t) {
+    const f = this.fs; if (!f) return; const last = f.s[f.s.length - 1];
+    if (t < last.t) t = last.t;
+    if ((x !== last.x || y !== last.y) && t - last.t <= this.FK.WIN) f.s.push({ x, y, t });
+    const an = this.fRead(f, t, false); this.fs = null;
+    if (!an.ok) { this.fHint(an.why, 2800); this.hud(); return; }
+    this.flickThrow(an);
+  },
+  fCancel() { if (this.fs) { this.fs = null; this.hud(); } },
+  /* what a stroke means: the landing point in millimetres on the board and the power (ok false = it does not count as a throw, why = what to tell the person) */
+  fRead(f, tUp, live) {
+    const K = this.FK, H = this.H || 1, S = f.s, n = S.length, bad = why => ({ ok: false, why });
+    if (n < 2) return bad('Flick the dart! Press the picture, swipe up at the board and let go while your finger is moving. (Or press 🎯 Aim to click where to throw.)');
+    const b = S[n - 1]; let i = n - 1;
+    while (i > 0 && b.t - S[i - 1].t <= K.WIN) i--;   // the oldest piece of the stroke that is still in the window
+    if (i >= n - 1) i = n - 2;
+    if (b.t - S[i].t < K.MINDT) while (i > 0 && b.t - S[i].t < K.MINDT) i--;   // a very short piece: look a little further back
+    const a = S[i], dt = Math.max(1, b.t - a.t) / 1000, vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    const held = !live && tUp - b.t > K.HOLD, sp = held ? 0 : Math.hypot(vx, vy), len = Math.hypot(b.x - S[0].x, b.y - S[0].y);
+    if (len < K.MINLEN * H) return bad('Too short! Swipe all the way up at the board.');
+    if (held) return bad('Do not stop! Let go while your finger is still moving.');
+    if (sp < K.V0 * H) return bad('Too slow! Flick faster.');
+    if (-vy / sp < K.FWD) return bad('Flick it UP at the board.');
+    const k = Math.min(1, K.VMAX * H / sp), px = b.x + vx * k * K.TAU, py = b.y + vy * k * K.TAU;   // where the dart lands in the picture
+    const q = this.mm(px, py), M = DTP.AIM_MAX, r = Math.hypot(q[0], q[1]), f2 = r > M ? M / r : 1;
+    const ax = Math.round(q[0] * f2), ay = Math.round(q[1] * f2), spc = sp * k / H;
+    return { ok: true, ax, ay, pw: Math.round(100 * this.clamp((spc - K.P0) / (K.P1 - K.P0), 0, 1)), px, py, vx, vy, sp: spc };
+  },
+  flickThrow(an) {
+    const A = this.aim; A.x = an.ax; A.y = an.ay; this.fit();   // (the hand points the way of the throw)
+    this.locked = true; this.lockT = performance.now(); this.fLast = { x: A.x, y: A.y }; this.saveAim();
+    Arc.send([A.x, A.y, 0, 1, an.pw]); this.hud();
+  },
+  /* a few words on the picture ("Too slow! Flick faster.") */
+  fHint(txt, ms) {
+    const el = this.root && $('#dt3fh', this.root); if (!el) return;
+    clearTimeout(this.fhT); el.textContent = txt || ''; el.classList.toggle('on', Boolean(txt));
+    if (txt) this.fhT = setTimeout(() => { el.classList.remove('on'); }, ms || 2400);
+  },
+  /* the finger's path (a fading line) and the red cross where the dart would land if you let go now */
+  drawFlick(c, ui) {
+    const f = this.fs;
+    if (f) {
+      const S = f.s, n = Math.min(S.length, 16);
+      if (n > 1) { c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; for (let i = S.length - n + 1; i < S.length; i++) { const k = (i - (S.length - n)) / n; c.globalAlpha = 0.15 + 0.6 * k; c.lineWidth = 2 + 6 * k; c.strokeStyle = '#fff3c4'; c.beginPath(); c.moveTo(S[i - 1].x, S[i - 1].y); c.lineTo(S[i].x, S[i].y); c.stroke(); } c.restore(); }
+      const L = f.live;
+      if (L && L.ok) { const rg = DTP.region(L.ax, L.ay); this.drawAimAt(c, L.ax, L.ay, DTP.sigmaF(), 1, rg.lab === 'MISS' ? 'off the board' : rg.lab === 'OFF' ? 'no score' : rg.lab + (rg.pts ? ' · ' + rg.pts : '')); }
+    } else if (performance.now() < this.keyAim) this.drawAim(c, ui);
   }
 });
 /* (the plain table is the old darts board: its buttons come back to us, and we hand them the table part of the state) */
@@ -23692,6 +24206,129 @@ function xwLos(M, ox, oy, oz, tx, ty, tz) {   // can you see from one point to t
   return true;
 }
 /* =====================================================================================================
+   v18.15 — the GAME MAKER of the Builder Bot: the list of games it can make ("make a baseball game", "build me a basketball game", "I want a race").
+   This list is plain data. The server and every screen read the very same list (the server checks every rule, the screen draws it).
+
+   A game here is a small rulebook (an ENGINE) dressed up with a name, a look and a place to play (a VENUE: a whole scene the Builder Bot builds for it):
+     bat      a ball is pitched and you time your swing: the better the timing, the farther the ball flies   (baseball, softball, cricket)
+     shoot    you aim (turn to face the target) and HOLD the button to charge the power, then let go: the ball goes where the aim and the power send it   (basketball, penalty kicks, field goals, archery, darts)
+     race     everybody runs the same course at the same time, through gates in order, to a finish line: first over the line wins   (sprint, obstacle dash, maze rush)
+     collect  little things pop up all over a round arena: walk into one to take it, golden ones are worth more, most points wins   (egg hunt, treasure hunt, star catcher, candy grab, gem rush, snowflake chase, ghost catch, apple picking)
+     dodge    everybody stands in a round arena with 3 lives; a red circle or stripe shows where a rock or a ball is about to hit: be somewhere else. Last one standing wins   (meteor dodge, dodgeball dash)
+   More engines are added to this file as they are built; the order of the list never changes (new games go at the end).
+   Fields: id · n (name) · e (emoji) · eng (engine) · ven (the venue scene) · w (words people say for it; a hyphen joins two words) · th (the look: colours, labels, distances) · d (one line: how to play)
+   ===================================================================================================== */
+const XG_GAMES = [
+  { id: 'baseball', n: 'Home Run Derby', e: '⚾', eng: 'bat', ven: 'baseballfield', w: 'baseball base-ball home-run homerun home-runs derby slugger batting batter batting-practice batting-cage rounders t-ball tball pitcher pitching wiffle',
+    th: { ball: [.97, .97, .95], seam: [.85, .15, .15], fence: 28, hit: 'HOME RUN!', gear: 'bat', act: 'SWING', who: 'Batter', unit: 'm' },
+    d: 'You are the batter. The ball is pitched at you: press SWING (or the F key) just as it reaches you. Perfect timing sends it over the fence for a home run. 5 pitches each.' },
+  { id: 'softball', n: 'Softball Slugger', e: '🥎', eng: 'bat', ven: 'softballfield', w: 'softball soft-ball slow-pitch slowpitch fastpitch fast-pitch',
+    th: { ball: [.95, .93, .35], seam: [.8, .6, .1], fence: 24, hit: 'HOME RUN!', gear: 'bat', act: 'SWING', who: 'Batter', unit: 'm' },
+    d: 'Like baseball, on a smaller field: time your SWING to the pitch and send the ball over the fence. 5 pitches each.' },
+  { id: 'cricket', n: 'Cricket Sixes', e: '🏏', eng: 'bat', ven: 'cricketground', w: 'cricket cricket-bat sixes six-hitter wicket bowler bowling-cricket innings',
+    th: { ball: [.85, .12, .12], seam: [.95, .95, .95], fence: 26, hit: 'SIX!', gear: 'cricket', act: 'HIT', who: 'Batter', unit: 'm' },
+    d: 'The bowler sends the ball: press HIT (or the F key) at the right moment to smash it over the boundary for a six. 5 balls each.' },
+  { id: 'basketball', n: 'Hoop Shootout', e: '🏀', eng: 'shoot', ven: 'basketballcourt', w: 'basketball basket-ball bball free-throw free-throws three-pointer three-pointers 3-pointer 3-pointers slam-dunk dunk netball shoot-hoops shooting-hoops hoop-shootout',
+    th: { noun: 'baskets', ball: [.95, .5, .12], seam: [.12, .1, .1], gear: 'ball', act: 'SHOOT', who: 'Shooter', n: 5, hit: 'SWISH!', sc: 1.15,
+      sh: { m: 'land', k: 'hoop', R: 10.5, tl: .62, td: .95, hy: 2.9, tp: { perfect: 30, great: 20, good: 20 }, val: [1, 1, 2, 2, 3] },
+      sp: [[3.2, 0], [4.6, 28], [5.6, -28], [6.6, 14], [7.4, -14]] },
+    d: 'Aim at the hoop (turn to face it), HOLD the SHOOT button so the ring slides out, and let go when the ring is on the hoop. 5 shots from 5 spots: the farther spots are worth more.' },
+  { id: 'soccer', n: 'Penalty Shootout', e: '⚽', eng: 'shoot', ven: 'soccerpitch', w: 'soccer penalty penalties penalty-kick penalty-kicks penalty-shootout shootout goalie goalkeeper futbol kicks',
+    th: { noun: 'goals', ball: [.97, .97, .97], seam: [.1, .1, .12], gear: 'kick', act: 'KICK', who: 'Kicker', n: 5, hit: 'GOAL!', keeper: 1, sc: 1,
+      sh: { m: 'face', k: 'goal', hw: 2.8, bar: 2.3, H: 3.4, tp: { perfect: 30, great: 20, good: 15 }, val: [1, 1, 1, 1, 1] },
+      sp: [[11, 0], [11.5, 24], [11.5, -24], [12.5, 12], [12.5, -12]] },
+    d: 'You kick against a goalkeeper. Aim with your view (left or right), HOLD the KICK button: the cross moves UP the goal. Let go to shoot: the corners are hard to save, but do not go over the bar. 5 kicks each.' },
+  { id: 'football', n: 'Field Goal Challenge', e: '🏈', eng: 'shoot', ven: 'gridiron', w: 'football american-football field-goal field-goals fieldgoal gridiron kicker uprights touchdown kick-off',
+    th: { noun: 'field goals', ball: [.52, .3, .16], seam: [.95, .95, .95], gear: 'kick', act: 'KICK', who: 'Kicker', n: 5, hit: 'IT IS GOOD!', sc: 1, wind: 2.2,
+      sh: { m: 'land', k: 'over', R: 64, tl: 2.7, tp: { perfect: 30, great: 20, good: 15 }, val: [1, 1, 2, 2, 3] },
+      sp: [[24, 0], [30, 10], [36, -10], [42, 5], [48, -5]] },
+    d: 'Kick the ball between the posts and over the bar. Aim, HOLD the KICK button until the ring slides past the posts, and let go. Watch the wind! 5 kicks from farther and farther away.' },
+  { id: 'archery', n: 'Archery Range', e: '🏹', eng: 'shoot', ven: 'archeryrange', w: 'archery archer bow bow-and-arrow arrow arrows bullseye target-practice target-shooting shooting-range',
+    th: { noun: 'hits', ball: [.85, .75, .45], seam: [.8, .15, .15], gear: 'bow', proj: 'arrow', act: 'SHOOT', who: 'Archer', n: 5, hit: 'BULLSEYE!', sc: 1.5,
+      sh: { m: 'face', k: 'board', rad: 1.28, hc: 1.95, H: 3.9, tp: { perfect: 50, great: 30, good: 15 }, val: [1, 1, 1.5, 1.5, 2] },
+      sp: [[10, 0], [14, 10], [18, -10], [22, 6], [26, -6]] },
+    d: 'Aim at the target with your view, HOLD the SHOOT button: the cross moves UP the target. Let go when it is on the yellow middle. 5 arrows each, farther is worth more.' },
+  { id: 'darts', n: 'Dart Toss', e: '🎯', eng: 'shoot', ven: 'dartroom', w: 'darts dart dartboard dart-board dart-toss throwing-darts dart-game',
+    th: { noun: 'hits', ball: [.85, .85, .9], seam: [.8, .15, .15], gear: 'dart', proj: 'dart', act: 'THROW', who: 'Thrower', n: 5, hit: 'BULLSEYE!', sc: 1.4,
+      sh: { m: 'face', k: 'board', rad: 1.2, hc: 1.82, H: 3.64, tp: { perfect: 50, great: 25, good: 10 }, val: [1, 1, 1, 1, 1] },
+      sp: [[5.2, 0], [5.8, 18], [6.4, -18], [7.0, 8], [7.6, -8]] },
+    d: 'Aim at the board with your view, HOLD the THROW button: the cross moves UP the board. Let go when it is on the red middle. 5 darts each.' },
+  { id: 'sprint', n: 'Sprint Race', e: '🏃', eng: 'race', ven: 'racetrack', w: 'race races racing sprint sprints sprinting foot-race footrace foot-races running-race running-races dash dash-race 100m 100-metres relay-race marathon track-and-field athletics',
+    th: { lim: 60, who: 'Runner', noun: 'race', go: 'GO!' },
+    d: 'Everybody lines up on the start line. When it says GO, run through the glowing gates (in order!) to the finish line. First one over the line wins.' },
+  { id: 'obstacle', n: 'Obstacle Dash', e: '🚧', eng: 'race', ven: 'obstacledash', w: 'obstacle-race obstacle-races obstacle-dash obstacle-rush obstacle-sprint hurdles hurdle-race hurdle-races ninja-run ninja-race parkour-race parkour-dash',
+    th: { lim: 80, who: 'Runner', noun: 'dash', go: 'GO!' },
+    d: 'Weave through the pillars, find the gaps in the walls and jump over the crates. Run through every glowing gate in order, then cross the finish line first.' },
+  { id: 'mazerush', n: 'Maze Rush', e: '🌀', eng: 'race', ven: 'mazerush', w: 'maze-race maze-races maze-rush maze-dash maze-run maze-runner maze-game maze-games labyrinth-race labyrinth-game',
+    th: { lim: 120, who: 'Runner', noun: 'rush', go: 'GO!' },
+    d: 'Everybody starts in the same corner of a new maze. Find the way out: the glowing beam at the far corner is the finish. First one there wins.' },
+  { id: 'meteor', n: 'Meteor Dodge', e: '☄️', eng: 'dodge', ven: 'meteorfield', w: 'meteor meteors meteor-shower meteor-showers meteorite meteorites asteroid asteroids falling-rocks rock-fall rockfall space-rocks dodge-the-rocks dodge-rocks sky-fall',
+    th: { lim: 75, R: 10, kind: 'fall', who: 'Survivor', noun: 'dodge' },
+    d: 'Rocks fall out of the sky! A red circle on the floor shows where each one lands: run out of it before it hits. You have 3 lives. The last one standing wins.' },
+  { id: 'dodgeball', n: 'Dodgeball Dash', e: '🏐', eng: 'dodge', ven: 'dodgecourt', w: 'dodgeball dodgeballs dodge-ball dodge-balls dodge dodging dodge-game dodge-games ball-dodge dodge-the-balls rolling-balls',
+    th: { lim: 75, R: 10, kind: 'roll', who: 'Dodger', noun: 'dodge' },
+    d: 'Big balls roll across the arena from the machines around the edge. A red stripe shows the path a moment before: step aside or jump over the ball! You have 3 lives. The last one standing wins.' },
+  { id: 'eggs', n: 'Egg Hunt', e: '🥚', eng: 'collect', ven: 'huntgarden', w: 'egg-hunt egg-hunts egg-hunting easter-egg easter-eggs easter-egg-hunt easter-hunt',
+    th: { lim: 60, R: 9, item: 'egg', one: 'egg', noun: 'eggs', gold: 'golden egg' },
+    d: 'Colourful eggs pop up all over the garden: walk into one to take it. A golden egg is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'treasure', n: 'Treasure Hunt', e: '💰', eng: 'collect', ven: 'hunttreasure', w: 'treasure-hunt treasure-hunts treasure-hunting gold-hunt loot-hunt pirate-hunt doubloon-hunt',
+    th: { lim: 60, R: 14, item: 'coin', one: 'coin', noun: 'coins', gold: 'treasure chest' },
+    d: 'Gold coins appear all over the pirate island: walk into them to take them. A treasure chest is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'stars', n: 'Star Catcher', e: '⭐', eng: 'collect', ven: 'huntspace', w: 'star-catcher star-catch star-hunt star-grab star-collect catch-stars collect-stars star-rush stars-game',
+    th: { lim: 60, R: 12, item: 'star', one: 'star', noun: 'stars', gold: 'super star' },
+    d: 'Stars fall onto the space base: run into them to catch them. A super star is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'candy', n: 'Candy Grab', e: '🍬', eng: 'collect', ven: 'huntcandy', w: 'candy-grab candy-hunt candy-rush candy-dash candy-catch candy-game sweet-grab sweets-hunt lollipop-hunt',
+    th: { lim: 60, R: 14, item: 'candy', one: 'sweet', noun: 'sweets', gold: 'giant sweet' },
+    d: 'Sweets pop up all over candy land: grab them by running into them. A giant sweet is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'gems', n: 'Gem Rush', e: '💎', eng: 'collect', ven: 'huntgems', w: 'gem-rush gem-hunt gem-grab gem-mine gem-mining gem-game diamond-hunt diamond-rush crystal-hunt mining-game',
+    th: { lim: 60, R: 14, item: 'gem', one: 'gem', noun: 'gems', gold: 'diamond' },
+    d: 'Gems pop up around the volcano: run into them to take them. A big diamond is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'snowflakes', n: 'Snowflake Chase', e: '❄️', eng: 'collect', ven: 'huntsnow', w: 'snowflake-chase snowflake-catch snowflake-hunt snowflake-game snow-chase snow-hunt catch-snowflakes winter-hunt',
+    th: { lim: 60, R: 14, item: 'flake', one: 'snowflake', noun: 'snowflakes', gold: 'giant snowflake' },
+    d: 'Snowflakes sparkle all over the snow land: run into them to catch them. A giant snowflake is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'ghosts', n: 'Ghost Catch', e: '👻', eng: 'collect', ven: 'hunthaunted', w: 'ghost-catch ghost-hunt ghost-hunting ghost-grab ghost-game catch-ghosts spooky-hunt halloween-hunt pumpkin-hunt',
+    th: { lim: 60, R: 12, item: 'ghost', one: 'ghost', noun: 'ghosts', gold: 'golden ghost' },
+    d: 'Little ghosts float around the haunted house: run into them to catch them. A golden ghost is worth 5 (a beam shows where). The most points when the time runs out wins.' },
+  { id: 'apples', n: 'Apple Picking', e: '🍎', eng: 'collect', ven: 'huntfarm', w: 'apple-picking apple-pick apple-hunt apple-game fruit-picking fruit-pick fruit-hunt harvest-game orchard-game',
+    th: { lim: 60, R: 14, item: 'apple', one: 'apple', noun: 'apples', gold: 'golden apple' },
+    d: 'Apples drop all over the farm: run into them to pick them up. A golden apple is worth 5 (a beam shows where). The most points when the time runs out wins.' }
+];
+const xgById = id => XG_GAMES.find(g => g.id === id) || null;
+const xgIndex = id => XG_GAMES.findIndex(g => g.id === id);
+
+/* ---------------------------------------------------------------------------------- the maths of an aimed shot (the engine "shoot")
+   The server judges every shot with these functions and the screen uses the very same ones to draw the aim ring, so what you see is what counts.
+   S = [x,z] where the shooter stands · yaw = where they face (forward = (sin yaw, cos yaw)) · pw = 0..1 how long they held the button · T = [x,z] the target · F = [x,z] the way the shooters look at it.
+   "lat" is how far RIGHT of the target the ball goes (metres, negative = left). Two kinds of target:
+     land  the ball comes down on the floor at distance pw·R in front of you; "v" is how far past the target it comes down (negative = short)       (basketball hoop, field goal)
+     face  the ball meets the flat face of the target (a goal, a board); "v" is how high on that face (metres)  = pw·H                                (penalty kick, archery, darts)
+   ---------------------------------------------------------------------------------------------------------------------------------------- */
+const XGS_CHARGE = 1.9;   // seconds from nothing to full power
+const xgAng = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+function xgShot(th, S, yaw, pw, T, F) {
+  const sh = th.sh, fx = Math.sin(yaw), fz = Math.cos(yaw);
+  if (sh.m === 'land') {
+    const dx = T[0] - S[0], dz = T[1] - S[1], d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, R = pw * sh.R, px = S[0] + fx * R, pz = S[1] + fz * R, ox = px - T[0], oz = pz - T[1];
+    return { lat: ox * -uz + oz * ux, v: ox * ux + oz * uz, d, px, pz };
+  }
+  const nx = -F[0], nz = -F[1], den = fx * nx + fz * nz, h = pw * sh.H, rx = -F[1], rz = F[0], a = (S[0] - T[0]) * nx + (S[1] - T[1]) * nz;
+  if (den > -.08 || a <= 0) return { lat: (fx * rx + fz * rz) >= 0 ? 99 : -99, v: h, d: Math.hypot(T[0] - S[0], T[1] - S[1]), px: S[0] + fx * 15, pz: S[1] + fz * 15 };
+  const t = -a / den, hx = S[0] + fx * t, hz = S[1] + fz * t;
+  return { lat: (hx - T[0]) * rx + (hz - T[1]) * rz, v: h, d: t, px: hx, pz: hz };
+}
+function xgJudge(th, s) {   // → the name of the result (perfect · great · good · close · short · wide · over · miss)
+  const sh = th.sh, a = Math.abs(s.lat);
+  if (sh.k === 'hoop') { const rho = Math.hypot(s.lat / sh.tl, s.v / sh.td); return rho <= .33 ? 'perfect' : rho <= .66 ? 'great' : rho <= 1 ? 'good' : rho <= 1.4 ? 'close' : s.v < 0 ? 'short' : 'miss'; }
+  if (sh.k === 'over') return s.v < 0 ? 'short' : a <= sh.tl * .28 ? 'perfect' : a <= sh.tl * .6 ? 'great' : a <= sh.tl ? 'good' : a <= sh.tl + .5 ? 'close' : 'miss';
+  if (sh.k === 'goal') {
+    if (a <= sh.hw && s.v <= sh.bar) { const cd = Math.min(sh.hw - a, sh.bar - s.v); return cd <= .5 ? 'perfect' : cd <= 1.1 ? 'great' : 'good'; }
+    return a <= sh.hw + .22 && s.v <= sh.bar + .22 ? 'close' : a > sh.hw ? 'wide' : 'over';
+  }
+  const rho = Math.hypot(s.lat, s.v - sh.hc) / sh.rad;   // a board
+  return rho <= .14 ? 'perfect' : rho <= .5 ? 'great' : rho <= 1 ? 'good' : 'miss';
+}
+const xgFlight = (th, s) => { const k = th.sh.k, d = s.d || 8; return Math.round(k === 'hoop' ? 900 + d * 75 : k === 'over' ? 1300 + d * 40 : k === 'goal' ? 420 + d * 28 : 500 + d * 32); };   // how many ms the ball needs to arrive
+/* =====================================================================================================
    v18 — WORLDS rooms: the rules the server and every screen share for the four kinds of ROOM world:
      lr = laser rooms (cross a hall of laser beams without touching one, fastest time wins)
      er = escape rooms (a few chambers, each with a puzzle; get everybody out)
@@ -23766,7 +24403,11 @@ const XR_PROPS = [
   ['torch', 'wall-torch', .5, 2, .5], ['cauldron', 'witch-pot potion-pot', 1.6, 1.4, 1.6], ['sword', 'blade', .4, 3, .2], ['anchor', '', 1.4, 2, .4], ['skeleton', 'skull bones', .9, 1.8, .5], ['portal', 'warp-gate magic-door', 3.4, 4, .8], ['shield', '', 1.2, 1.4, .3],
   ['ladder', '', .8, 3.6, .3], ['wishingwell', 'wishing-well water-well', 1.8, 2.2, 1.8], ['mailbox', 'postbox letterbox', .5, 1.4, .6], ['trafficlight', 'traffic-light stoplight traffic-signal', .5, 3.6, .5], ['stall', 'market-stall shop-stand booth kiosk food-stand', 3, 2.8, 2], ['counter', 'bar shop-counter', 3.2, 1.1, 1],
   ['speaker', 'amp amplifier loudspeaker', 1, 1.6, .8], ['drumkit', 'drum-kit drum-set drumset', 2, 1.4, 2], ['hammock', '', 3, 1.6, 1.4], ['scarecrow', '', 1.2, 2.6, .5], ['haystack', 'hay hay-bale hay-stack', 2, 1.6, 2], ['barn', 'stable shed', 6, 5.4, 8],
-  ['lighthouse', '', 3, 11, 3], ['sandcastle', 'sand-castle', 2.4, 2, 2.4], ['xmastree', 'christmas-tree xmas-tree holiday-tree', 3, 6, 3], ['sun', 'sunshine', 3, 3, .6], ['moon', '', 2.6, 2.6, .8], ['planet', 'saturn jupiter mars earth', 3.4, 2.6, 3.4], ['rainbowarch', 'rainbow-arch rainbow-bridge', 14, 7, .8]
+  ['lighthouse', '', 3, 11, 3], ['sandcastle', 'sand-castle', 2.4, 2, 2.4], ['xmastree', 'christmas-tree xmas-tree holiday-tree', 3, 6, 3], ['sun', 'sunshine', 3, 3, .6], ['moon', '', 2.6, 2.6, .8], ['planet', 'saturn jupiter mars earth', 3.4, 2.6, 3.4], ['rainbowarch', 'rainbow-arch rainbow-bridge', 14, 7, .8],
+  /* ---- v18.15: things for the games of the Game Maker (the first 142 never change; these go at the end) ---- */
+  ['infield', 'baseball-diamond ball-diamond', 26, .1, 26], ['bleachers', 'grandstand grandstands bleacher', 7, 3.2, 3.6], ['scoreboard', 'score-board', 6, 5.2, .8], ['dugout', 'team-bench', 4.6, 2.4, 1.8],
+  ['cpitch', 'cricket-pitch', 3.2, .1, 22], ['stumps', 'wicket wickets cricket-stumps', .7, .9, .3],
+  ['gridiron', 'football-field american-football-field', 56, .1, 26], ['uprights', 'goalposts goal-posts field-goal-posts', 5.8, 9, .4]
 ];
 /* colours a builder can ask for: [name, other words, red, green, blue] — the order never changes */
 const XR_COLS = [
@@ -23995,7 +24636,7 @@ const XF_LIFT = { ufo: 3.4, cloud: 8, star: 7, heart: 6, balloon: 2.4, discoball
    Steps are never higher than a person steps up (0.4), so ramps and stairs can be walked up. Things that are only for looking at have no boxes. */
 function xfLocalBoxes(name, W, H, D) {
   switch (name) {
-    case 'flower': case 'pool': case 'cloud': case 'star': case 'heart': case 'balloon': case 'ufo': case 'discoball': case 'court': case 'pitch': case 'track': case 'bush': case 'flag': case 'umbrella': case 'trampoline': case 'sun': case 'moon': case 'planet': case 'rainbowarch': case 'pizza': case 'donut': case 'helicopter': case 'plane': case 'fish': case 'shark': case 'whale': case 'frog': case 'bird': case 'cat': case 'rabbit': case 'chicken': case 'duck': return [];   // (plus the little animals and flying things of v18.7: you walk through them)
+    case 'flower': case 'pool': case 'cloud': case 'star': case 'heart': case 'balloon': case 'ufo': case 'discoball': case 'court': case 'pitch': case 'track': case 'infield': case 'cpitch': case 'stumps': case 'gridiron': case 'bush': case 'flag': case 'umbrella': case 'trampoline': case 'sun': case 'moon': case 'planet': case 'rainbowarch': case 'pizza': case 'donut': case 'helicopter': case 'plane': case 'fish': case 'shark': case 'whale': case 'frog': case 'bird': case 'cat': case 'rabbit': case 'chicken': case 'duck': return [];   // (plus the little animals and flying things of v18.7: you walk through them)
     case 'tree': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
     case 'palm': { const t = Math.max(.5, W * .3); return [[0, 0, t, t, H]]; }
     case 'cactus': { const t = Math.max(.5, W * .7); return [[0, 0, t, t, H]]; }
@@ -24012,7 +24653,7 @@ function xfLocalBoxes(name, W, H, D) {
     case 'portal': return [[-W / 2 + .35, 0, .7, D, H, 0], [W / 2 - .35, 0, .7, D, H, 0]];
     case 'sword': case 'torch': case 'candycane': case 'lollipop': case 'mailbox': case 'trafficlight': case 'ladder': case 'scarecrow': case 'gravestone': case 'skeleton': case 'anchor': case 'shield': { const t = Math.max(.3, Math.min(W, D) * .8); return [[0, 0, t, t, H, 0]]; }
     case 'swing': return [[-W / 2 + .15, 0, .3, D, H, 0], [W / 2 - .15, 0, .3, D, H, 0]];
-    case 'goal': return [[-W / 2 + .1, 0, .2, .2, H, 0], [W / 2 - .1, 0, .2, .2, H, 0]];
+    case 'goal': case 'uprights': return [[-W / 2 + .1, 0, .2, .2, H, 0], [W / 2 - .1, 0, .2, .2, H, 0]];
     case 'arch': return [[-W / 2 + .5, 0, 1, D, H, 0], [W / 2 - .5, 0, 1, D, H, 0]];
     case 'tunnel': return [[-W / 2 + .25, 0, .5, D, H, 0], [W / 2 - .25, 0, .5, D, H, 0]];
     default: return [[0, 0, W, D, H, 0]];
@@ -24973,22 +25614,32 @@ const XC = {
     o = o || {}; const hsl = X.hsl, tm = p.tm, sk = XC.SKIN[p.skin % 5], hair = hsl((p.hue + 140) % 360, .5, .25);
     let col = tm >= 0 ? (tm === 0 ? hsl(205, .8, .5) : hsl(352, .8, .5)) : hsl(p.hue, .7, .52), dark = tm >= 0 ? (tm === 0 ? hsl(210, .7, .3) : hsl(350, .7, .32)) : hsl(p.hue, .6, .32);
     if (o.zap) { col = [.2, .21, .27]; dark = [.12, .13, .18]; }   // laser tag: powered down
-    const run = Math.min(1, (p.sp || 0) / 5), sw = p.dead ? 0 : Math.sin((p.ph || 0) * 4.2) * .85 * run, air = o.air ? 1 : 0, em = o.flash ? [.5, .5, .5] : o.zap ? [.02, .05, .08] : null, gunUp = !!p.gun && !p.dead;
+    const run = Math.min(1, (p.sp || 0) / 5), sw = p.dead ? 0 : Math.sin((p.ph || 0) * 4.2) * .85 * run, air = o.air ? 1 : 0, em = o.flash ? [.5, .5, .5] : o.zap ? [.02, .05, .08] : null, gunUp = !!p.gun && p.gun !== 'kick' && !p.dead;
     const ap = -1.45 - Math.max(-1, Math.min(1, p.pit || 0)), fl0 = p.fl | 0, guard = !!(fl0 & XF.GD), isBlade = p.gun === 'blade';
+    const isBat = p.gun === 'bat' || p.gun === 'cricket'; let batA = 2.15;   // v18.15: a bat: held out behind, it swings across the front when the player swings (p.swT = the moment of the swing)
+    if (isBat && p.swT != null && t >= p.swT) { const s2 = (t - p.swT) / .44, e3 = u => u * u * (3 - 2 * u); if (s2 < 1) batA = s2 < .14 ? 2.15 + .5 * e3(s2 / .14) : s2 < .5 ? 2.65 - 4.1 * e3((s2 - .14) / .36) : -1.45 + 3.6 * e3((s2 - .5) / .5); }
+    let kickA = 0, thA = 0;   // v18.15: a kick swings the right leg; a ball, a dart or a bow is thrown / loosed with the right arm (p.swT = the moment of the shot)
+    if (p.gun === 'kick' && p.swT != null && t >= p.swT) { const s2 = (t - p.swT) / .55; if (s2 < 1) kickA = s2 < .22 ? .8 * Math.sin(s2 / .22 * 1.5708) : s2 < .5 ? .8 - 2.7 * ((s2 - .22) / .28) : -1.9 * (1 - (s2 - .5) / .5); }
+    if ((p.gun === 'ball' || p.gun === 'dart' || p.gun === 'bow') && p.swT != null && t >= p.swT) { const s2 = (t - p.swT) / .5; if (s2 < 1) thA = Math.sin(Math.min(1, s2 / .5) * 1.5708) * (s2 < .5 ? 1 : 1 - (s2 - .5) / .5); }
     let swA = 0; if (isBlade && p.swT != null && t >= p.swT) { const s2 = (t - p.swT) / .47; if (s2 < 1) swA = s2 < .3 ? -1.25 * Math.sin(s2 / .3 * 1.5708) : s2 < .6 ? -1.25 + 2 * Math.sin((s2 - .3) / .3 * 1.5708) : .75 * (1 - (s2 - .6) / .4); }
     X.begin(p.x, p.y, p.z, p.f, o.sc || .9);
+    if (p.roll) { X.T(0, .9, 0); X.RZ(p.roll); X.T(0, -.9, 0); }   // v18.15: a diving goalkeeper lies over to one side
     if (p.dead) { X.blob(.7, .35); X.T(0, .3, 0); X.RX(-1.5708); } else { X.blob(.55, .5); }
     X.push(); X.T(-.16, .78, 0); X.RX(air ? -.5 : sw); X.T(0, -.39, 0).part('cube', .28, .78, .3, dark, em); X.pop();
-    X.push(); X.T(.16, .78, 0); X.RX(air ? .45 : -sw); X.T(0, -.39, 0).part('cube', .28, .78, .3, dark, em); X.pop();
+    X.push(); X.T(.16, .78, 0); X.RX(air ? .45 : -sw + kickA); X.T(0, -.39, 0).part('cube', .28, .78, .3, dark, em); X.pop();
     X.T(0, 1.1, 0).part('cube', .78, .66, .44, col, em);
     X.T(0, 1.16, .225).part('box', .5, .08, .02, [1, 1, 1], [.2, .2, .2]);
-    X.push(); X.T(-.5, 1.36, 0); X.RX(gunUp ? ap + (guard ? .15 : 0) : air ? -2.5 : -sw * .9); X.T(0, -.3, 0).part('cube', .2, .6, .22, col, em); X.T(0, -.66, 0).part('sph', .22, .22, .22, sk); X.pop();
-    X.push(); X.T(.5, 1.36, 0); X.RX(gunUp ? ap + (isBlade ? (guard ? .35 : swA) : 0) : air ? -2.5 : sw * .9); X.T(0, -.3, 0).part('cube', .2, .6, .22, col, em); X.T(0, -.66, 0).part('sph', .22, .22, .22, sk);
+    X.push(); X.T(-.5, 1.36, 0); if (isBat) X.RY(batA * .12 - .25); X.RX(isBat ? -1.5 : gunUp ? ap + (guard ? .15 : 0) : air ? -2.5 : -sw * .9); X.T(0, -.3, 0).part('cube', .2, .6, .22, col, em); X.T(0, -.66, 0).part('sph', .22, .22, .22, sk); X.pop();
+    X.push(); X.T(.5, 1.36, 0); if (isBat) X.RY(batA); X.RX(isBat ? -1.5 : gunUp ? ap + (isBlade ? (guard ? .35 : swA) : 0) - thA * .8 : air ? -2.5 : sw * .9); X.T(0, -.3, 0).part('cube', .2, .6, .22, col, em); X.T(0, -.66, 0).part('sph', .22, .22, .22, sk);
     if (gunUp) {
       const g = XW_GUNS[p.gun], c = g ? g.col : [.8, .8, .8], L = p.gun === 'longshot' ? 1.1 : p.gun === 'knife' ? .5 : p.gun === 'scatter' ? .85 : p.gun === 'smg' ? .55 : .7;
       if (p.gun === 'knife') X.T(0, -.95, 0).part('cube', .06, .55, .14, [.9, .92, 1], [.2, .2, .25], 0, 1);
       else if (isBlade) { const gc = tm === 0 ? [.3, .65, 1] : tm === 1 ? [1, .3, .4] : c; X.T(0, -.8, 0).part('cube', .09, .26, .09, [.22, .22, .28]); X.T(0, -.95, 0).part('cube', .3, .05, .12, [.6, .6, .68], null, 0, 1); X.T(0, -1.62, 0).part('cube', .09, 1.3, .09, gc, gc.map(v => v * .9), 0, 12); X.T(0, -1.62, 0).part('cube', .035, 1.3, .035, [1, 1, 1], [1, 1, 1], 0, 12); }
+      else if (isBat) { const cr = p.gun === 'cricket'; X.T(0, -.8, 0).part('cube', .07, .44, .07, [.5, .34, .2]); X.T(0, -.6, 0).part('sph', .11, .11, .11, [.42, .3, .2]); X.T(0, -1.4, 0).part('cube', cr ? .05 : .15, cr ? .8 : .86, cr ? .22 : .15, cr ? [.93, .83, .56] : [.8, .6, .36]); }
       else if (p.gun === 'ball') X.T(0, -.95, .12).part('sph', .46, .46, .46, [1, .55, .25], [.25, .1, .02], 0, 4);
+      else if (p.gun === 'keeper') { /* only gloves: the arms are up */ }
+      else if (p.gun === 'dart') { X.T(0, -.86, .02).part('cube', .035, .035, .28, [.85, .85, .9]); X.T(0, -.8, .02).part('cube', .1, .012, .09, [.85, .15, .15]); }
+      else if (p.gun === 'bow') { X.T(0, -.92, .02).part('cube', .07, .07, 1.15, [.52, .34, .18]); X.T(0, -.92, .5).RX(.5).part('cube', .06, .06, .3, [.52, .34, .18]); X.T(0, -.92, -.5).RX(-.5).part('cube', .06, .06, .3, [.52, .34, .18]); X.T(0, -.8, .02).part('cube', .014, .014, 1.2, [.95, .95, .9]); }
       else { X.T(0, -.66 - L * .38, 0).part('cube', .12, L, .16, [.2, .2, .26], c.map(v => v * .25), 0, 1); X.T(0, -.66 - L * .8, 0).part('cube', .08, .16, .1, c, c.map(v => v * .5), 0, 4); }
     }
     X.pop();
@@ -27475,10 +28126,10 @@ Object.assign(XFE, {
   },
   pending(on) {   // "thinking…" while the helper answers
     const E = this, el = $('#xfLog'); if (E._pend) { E._pend.remove(); E._pend = null; } clearTimeout(E._pendT);
-    if (on && el) { const d = document.createElement('div'); d.className = 'xf-l bot xf-typing'; d.textContent = E.ai ? '💭 thinking…' : '💭 …'; el.appendChild(d); el.scrollTop = el.scrollHeight; E._pend = d; E._pendT = setTimeout(() => E.pending(false), E.ai ? 34000 : 9000); }
+    if (on && el) { const d = document.createElement('div'); d.className = 'xf-l bot xf-typing'; d.textContent = E.ai ? '💭 thinking…' : '💭 …'; el.appendChild(d); el.scrollTop = el.scrollHeight; E._pend = d; E._pendT = setTimeout(() => E.pending(false), E.ai ? 50000 : 9000); }
   },
   botSays(m) {
-    const E = this; if (m.n != null) E.n = m.n; if (m.mine != null) E.mine = m.mine; E.pending(false);
+    const E = this; if (m.n != null) E.n = m.n; if (m.mine != null) E.mine = m.mine; E.pending(false); if (m.ai) E.ai = 1;   // (an answer of the real AI carries the tag)
     E.logAdd(m.ok ? 'ok' : 'bad', m.text, m.lines, m.sug, 1, m.ai); if (!E.panelOn) xwFeed('🤖 ' + esc(String(m.text || '')), m.ok ? 'me' : 'bad');
     if (!m.ok) xwSfx('xoops'); E.hudInfo();
   },
@@ -27696,8 +28347,687 @@ Object.assign(XFP, {
   rainbowarch: { nat: [1, 1, 1], s(b) { const cols = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']; for (let c = 0; c < cols.length; c++) { const R = 6.4 - c * .42; for (let i = 0; i < 16; i++) { const a0 = i / 16 * 3.1416, a1 = (i + 1) / 16 * 3.1416; b.line(Math.cos(a0) * R, Math.sin(a0) * R * .95, 0, Math.cos(a1) * R, Math.sin(a1) * R * .95, 0, .5, cols[c], { g: true }); } } for (const sx of [-1, 1]) { b.sph(sx * 5.4, .2, 0, 1.4, 'white'); b.sph(sx * 5.9, .15, .1, 1.1, 'white'); b.sph(sx * 4.9, .1, .1, 1.0, 'white'); } } }
 });
 /* v18.7: the idea buttons of the Empty Room (a few of them are shown, picked at random every time the room opens) */
-const XF_CHIP_POOL = [['🏖️', 'a pirate island'], ['🦁', 'a zoo'], ['🏰', 'a castle yard'], ['🎪', 'a circus'], ['🚀', 'an alien planet'], ['🎄', 'a christmas village'], ['👻', 'a halloween party'], ['🐠', 'an aquarium'], ['🦖', 'a dinosaur park'], ['🧙', 'a wizard land'], ['🐉', 'a dragon lair'], ['🏫', 'a classroom'], ['🍭', 'a candy land'], ['🎢', 'a water park'], ['🌋', 'a volcano island'], ['🎤', 'a concert'],
+const XF_CHIP_POOL = [['🏖️', 'a pirate island'], ['🦁', 'a zoo'], ['🏰', 'a castle yard'], ['🎪', 'a circus'], ['🚀', 'an alien planet'], ['🎄', 'a christmas village'], ['👻', 'a halloween party'], ['🐠', 'an aquarium'], ['🦖', 'a dinosaur park'], ['🧙', 'a wizard land'], ['🐉', 'a dragon lair'], ['🏫', 'a classroom'], ['🍭', 'a candy land'], ['🎢', 'a water park'], ['🌋', 'a volcano island'], ['🎤', 'a concert'], ['⚾', 'make a baseball game'], ['🏏', 'make a cricket game'], ['🥎', 'make a softball game'], ['🏀', 'make a basketball game'], ['⚽', 'make a penalty shootout'], ['🏹', 'make an archery game'], ['🎯', 'play darts'], ['🏃', 'make a race game'], ['🚧', 'make an obstacle race'], ['🌀', 'make a maze race'], ['☄️', 'make a meteor game'], ['🏐', 'make a dodgeball game'],
   ['🛝', 'a playground'], ['🚂', 'a train station'], ['⛳', 'a mini golf course'], ['🥊', 'a boxing arena'], ['🍕', 'a restaurant'], ['🎂', 'a birthday party'], ['🐘', 'show me all animals'], ['🖼️', 'gallery'], ['🌙', 'make it night'], ['❄️', 'make it winter'], ['😂', 'tell me a joke'], ['🧠', 'quiz me'], ['🔢', 'what is 12 times 15?'], ['🌍', 'what is the capital of France?'], ['🐾', 'tell me about the pets in this game'], ['🎲', 'surprise me']];
+
+/* ---------- v18.15: the owner's box for the key of the real AI (ADMIN tab, owners only). The key goes to the server once and is never shown again: only ••••1234 comes back. ---------- */
+const FunAi = {
+  s: null, note: '', err: '', sent: 0, arm: 0,
+  ago(t) { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? s + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; },
+  ask() { if (!S.me || !S.me.owner) return; const n = Date.now(); if (n - this.sent < 4000) return; this.sent = n; Net.send({ t: 'faikey', a: 'status' }); },
+  box() {
+    if (!S.me || !S.me.owner) return '';
+    const s = this.s, n = x => Number(x || 0).toLocaleString('en-US'); let cls = '', head;
+    if (!s) head = '… asking the server';
+    else if (!s.mask) head = '⚪ <b>OFF</b> — no key yet. The Builder Bot is the built-in helper: it follows rules and is <b>not</b> an online AI.';
+    else if (s.badKey) { cls = 'bad'; head = '🔴 <b>The key does not look right.</b> The built-in helper answers. Paste it again.'; }
+    else if (s.off) { cls = 'warn'; head = '🟠 <b>Switched off</b> by the FUN_AI=0 setting of the server. The built-in helper answers.'; }
+    else if (!s.urlOk) { cls = 'warn'; head = '🟠 The address of the AI service is not usable. The built-in helper answers.'; }
+    else if (!s.live) { cls = 'warn'; head = `🟠 <b>On a short break</b> — the AI service did not answer well. The built-in helper answers for ${s.wait > 90 ? Math.round(s.wait / 60) + ' min' : s.wait + ' s'}, then the AI tries again. Press TEST to check the key now.`; }
+    else { cls = 'on'; head = '🟢 <b>ON</b> — the Builder Bot answers with the real Claude AI (Anthropic). Its answers carry an “AI” tag.'; }
+    const key = s && s.mask ? `<div class="aik-k">Key in use: <b>${esc(s.mask)}</b> · ${s.src === 'box' ? 'saved from this box' + (s.saved ? '' : ' (⚠ NOT saved on the disk: it is lost when the server restarts)') : 'from the ANTHROPIC_API_KEY setting of the server'} · model ${esc(s.model)}</div>` : '';
+    const t = s && s.test ? `<div class="aik-t ${s.test.ok ? 'ok' : 'no'}">${s.test.ok ? '✅' : '❌'} Test ${this.ago(s.test.at)}: ${esc(s.test.msg)}</div>` : '';
+    const st = s && s.mask ? `<div class="aik-k">Since the server started: ${n(s.ok)} answers by the AI · ${n(s.fb)} by the helper · ${n((s.tin || 0) + (s.tcr || 0) + (s.tcw || 0))} tokens in, ${n(s.tout)} out · ${n(s.day)} answers by the AI today</div>` : '';
+    const lim = s && s.lim ? s.lim : [0, 0], none = !lim[0] && !lim[1];
+    const lm = s ? `<div class="aik-k aik-lim ${none ? 'free' : 'prot'}">${none ? '♾️ <b>UNLIMITED</b> — everybody can use the AI as much as they like' + (Number(s.bud) > 0 ? ', until the daily budget below is used up.' : '. You pay for every answer.') : `🛡️ <b>PROTECTED</b> — limits: ${lim[0] ? lim[0] + ' answers per player per hour' : 'none per hour'}, ${lim[1] ? lim[1] + ' per day for everybody together' : 'none per day'}. After that the built-in helper answers.`}${s.limEnv ? ' <i>(These limits come from the server settings FUN_AI_USER_HOUR and FUN_AI_DAILY: they can only be changed where the server is hosted.)</i>' : ''}</div>` : '';
+    const bd = this.budLine(s, n);
+    const msg = this.err ? `<div class="aik-t no">${esc(this.err)}</div>` : this.note ? `<div class="aik-t">${esc(this.note)}</div>` : '';
+    const own = s && s.src === 'server' && !s.saved;
+    return `<h4>🤖 FUN ROOM AI · THE BUILDER BOT</h4>
+      <div class="aik-st ${cls}">${head}</div>${key}${t}${st}${lm}${bd}${msg}
+      <input type="password" id="a2aik" placeholder="paste your key here (it starts with sk-ant-…)" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" value="${a2v('a2aik')}">
+      <div class="row wrap" style="margin-top:8px"><button class="btn sm lime" data-a="aikSave" ${s && s.testing ? 'disabled' : ''}>💾 SAVE &amp; TEST</button><button class="btn sm" data-a="aikTest" ${!s || !s.mask || s.testing ? 'disabled' : ''}>🧪 TEST</button><button class="btn sm coral" data-a="aikRemove" ${!s || !s.mask || own ? 'disabled' : ''}>${this.arm > Date.now() ? '⚠ TAP AGAIN: REMOVE THE KEY' : '🗑 REMOVE KEY'}</button><button class="btn sm ghost" data-a="aikProt" ${!s || s.limEnv ? 'disabled' : ''} title="Protect: 30 AI answers per player per hour and 800 a day. Unlimited: no limits.">${s && s.prot ? '♾️ GO UNLIMITED' : '🛡️ PROTECT MY KEY'}</button></div>
+      <div class="mut" style="font-size:11px;margin-top:8px">Get a key at <b>console.anthropic.com</b> (API keys). The service charges for what the bot uses. The daily budget above stops the AI when the estimated cost of today reaches it (then the free built-in helper answers), and PROTECT MY KEY limits how much each player may use. The estimate is not a bill, so also set a monthly spend limit in your account there (look for “Spend limits” in the Claude Console). The key stays on the server in its own file: it is never sent to players, never put into the page or your save file, and never shown here again (only the last 4 characters). While the AI is ON, what players type in the Builder Bot goes to the AI service. Without a key (or while it is refused) the built-in helper answers and says so.</div>`;
+  },
+  usd(x) { x = Number(x || 0); return x <= 0 ? '$0' : '$' + (x >= 0.1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x.toFixed(4)); },   // (what was spent: small amounts with more decimals)
+  usdB(x) { return '$' + Number(x || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },   // (a budget: dollars and cents)
+  budLine(s, n) {   // v18.18: what today's answers have cost so far (an ESTIMATE from the tokens the AI service reports) and the daily budget the owner chose
+    if (!s || !s.mask) return '';
+    const b = Number(s.bud || 0), c = Number(s.cost || 0), over = !!s.over, pct = b > 0 ? Math.min(100, Math.round(100 * c / b)) : 0, fit = b > 0 ? n(Math.floor(b / (s.norm || 0.0005))) : '';
+    const head = b > 0
+      ? `💵 <b>Today: about ${this.usd(c)} of your ${this.usdB(b)} budget</b> (a normal answer costs about ${this.usd(s.norm)}, so about ${fit} fit in it)` + (over ? ' — <b>USED UP: the built-in helper answers until tomorrow</b> (a day ends at midnight UTC)' : '')
+      : `💵 <b>No daily budget.</b> Today the AI has cost about ${this.usd(c)}. You pay for every answer, however many there are.`;
+    const bar = b > 0 ? `<div class="aik-bar ${over ? 'over' : pct >= 80 ? 'warn' : ''}"><i style="width:${Math.max(over ? 100 : pct, c > 0 ? 2 : 0)}%"></i></div>` : '';
+    const chips = [0.25, 1, 5, 20, 0].map(v => `<button class="btn sm ${b === v ? 'lime' : 'ghost'}" data-a="aikBud" data-v="${v}" ${s.budEnv ? 'disabled' : ''}>${v ? '$' + v : 'NO BUDGET'}</button>`).join('');
+    const own = s.budEnv ? '<i>The budget comes from the server setting FUN_AI_BUDGET: it can only be changed where the server is hosted.</i>' : `<input type="number" id="a2aikb" min="0" step="0.25" inputmode="decimal" placeholder="other $ a day" value="${a2v('a2aikb')}"><button class="btn sm" data-a="aikBudSet">SET</button>`;
+    const pr = s.pr ? ` Counted with $${s.pr[0]} per million tokens in and $${s.pr[1]} out for ${esc(s.model)}.` : '';
+    return `<div class="aik-k aik-bud ${over ? 'over' : ''}">${head}${bar}<div class="row wrap aik-bc">${chips}${own}</div><span class="aik-fine">This is my estimate from the tokens the AI service reports, not your bill.${pr} Since the server started: about ${this.usd(s.costTot)}.</span></div>`;
+  },
+  refresh() { const b = $('#a2ai'); if (b) b.innerHTML = this.box(); },
+  onMsg(m) { this.s = m; this.err = m.err || ''; this.note = m.note || ''; this.refresh(); if (m.testing || (m.note && /Testing/.test(m.note))) setTimeout(() => { if (this.s && this.s.testing) Net.send({ t: 'faikey', a: 'status' }); }, 2500); }
+};
+Net.on('faik', m => FunAi.onMsg(m));
+Object.assign(ACT, {
+  aikSave: () => { const i = $('#a2aik'), k = i ? i.value.trim() : ''; if (!k) { FunAi.err = 'Paste the key into the box first.'; FunAi.note = ''; return FunAi.refresh(); } Net.send({ t: 'faikey', a: 'set', key: k }); if (i) i.value = ''; A2.v.a2aik = ''; FunAi.err = ''; FunAi.note = 'Sending the key …'; FunAi.refresh(); },
+  aikBud: d => { FunAi.err = ''; FunAi.note = ''; Net.send({ t: 'faikey', a: 'budget', usd: Number(d.v) }); },
+  aikBudSet: () => { const i = $('#a2aikb'), v = i ? i.value.trim() : ''; A2.v.a2aikb = v; if (v === '' || !Number.isFinite(Number(v)) || Number(v) < 0) { FunAi.err = 'Type an amount of dollars, like 1 or 0.50 (0 means no budget).'; FunAi.note = ''; return FunAi.refresh(); } Net.send({ t: 'faikey', a: 'budget', usd: Number(v) }); FunAi.err = ''; FunAi.note = ''; A2.v.a2aikb = ''; },
+  aikProt: () => { FunAi.err = ''; FunAi.note = ''; Net.send({ t: 'faikey', a: 'protect', on: !(FunAi.s && FunAi.s.prot) }); },
+  aikTest: () => { FunAi.err = ''; FunAi.note = 'Testing …'; Net.send({ t: 'faikey', a: 'test' }); FunAi.refresh(); },
+  aikRemove: () => { if (FunAi.arm < Date.now()) { FunAi.arm = Date.now() + 5000; FunAi.refresh(); setTimeout(() => FunAi.refresh(), 5100); return; } FunAi.arm = 0; Net.send({ t: 'faikey', a: 'remove' }); FunAi.err = ''; FunAi.note = ''; }
+});
+/* =====================================================================
+   v18.15 — WORLDS part 9: the GAME MAKER on the screen.
+   "Make a baseball game": the Builder Bot builds the place, the server runs the rules (xw_l_games.js) and this file shows it:
+   the things of the places (infield, bleachers, scoreboard, dugout, cricket pitch, stumps), a pitcher, the flying ball, a bat that swings,
+   the SWING button (a key, a button on the screen, a round button on phones), the scoreboard and the results.
+   The screen never decides who wins: it says "I swung at this moment" and the server decides what that meant.
+   ===================================================================== */
+/* ---------- the new things (the same order as the end of XR_PROPS) ---------- */
+const XGD = { dirt: [.76, .55, .34], dirt2: [.68, .48, .3], grass: [.3, .62, .28], chalk: [.97, .97, .95], straw: [.84, .74, .48] };
+Object.assign(XFP, {
+  infield: { nat: [.76, .55, .34], s(b) {   // a baseball infield: the grass diamond, the dirt paths, the bases, home plate, the mound and the foul lines (16 m between the bases)
+    const D = XGD.dirt, G = XGD.grass, W = XGD.chalk, R = .7854, h = 11.31, mz = -1.31, rect = (cx, cz, w, d) => { b.box(cx - w / 2, .075, cz, .05, .02, d, W); b.box(cx + w / 2, .075, cz, .05, .02, d, W); b.box(cx, .075, cz + d / 2, w, .02, .05, W); b.box(cx, .075, cz - d / 2, w, .02, .05, W); };
+    b.put('box', 0, 0, 0, 14.2, .05, 14.2, G, { ry: R });
+    for (const [mx, mz2, yw] of [[5.657, -5.657, R], [5.657, 5.657, -R], [-5.657, 5.657, R], [-5.657, -5.657, -R]]) b.put('box', mx, 0, mz2, 1.8, .06, 17.8, D, { ry: yw });
+    b.cyl(0, 0, -h, 7.4, .07, D); b.cyl(0, 0, mz, 5.2, .07, D); for (const [x, z] of [[h, 0], [0, h], [-h, 0]]) b.cyl(x, 0, z, 3.6, .07, D);
+    b.dome(0, .06, mz, 3.2, .3, XGD.dirt2); b.box(0, .35, mz, .75, .05, .14, W);
+    for (const [x, z] of [[h, 0], [0, h], [-h, 0]]) b.put('box', x, .07, z, .9, .1, .9, W, { ry: R });
+    b.box(0, .07, -h - .1, .85, .1, .45, W); b.put('box', 0, .07, -h + .25, .6, .1, .6, W, { ry: R });
+    for (const s of [-1, 1]) { b.put('box', s * 6.4, .09, -h + 6.4, .14, .04, 18.1, W, { ry: s * R }); rect(s * 1.4, -h, 1.2, 1.9); }
+  } },
+  bleachers: { nat: [.62, .66, .74], s(b) {   // stands with a little cheering crowd (the crowd is drawn from the number of the thing, so it stays the same)
+    const rr = xwRng(b.K.id * 19 + 5), cs = [[.9, .25, .25], [.25, .5, .95], [.95, .8, .2], [.3, .75, .4], [.95, .55, .15], [.7, .35, .85], [.95, .95, .95]], sk = [[.96, .78, .62], [.82, .6, .42], [.6, .42, .28], [.98, .85, .72]];
+    for (let i = 0; i < 4; i++) {
+      const z = 1.35 - i * .9, y = .55 + i * .7; b.box(0, 0, z, 7, y, .9, 'm2'); b.box(0, y, z + .12, 7, .06, .6, 'M');
+      for (let k = 0; k < 6; k++) if (rr() < .66) { const x = -3 + k * 1.2 + (rr() - .5) * .3; b.cube(x, y + .06, z - .1, .4, .44, .3, cs[Math.floor(rr() * cs.length)]); b.sph(x, y + .7, z - .1, .3, sk[Math.floor(rr() * sk.length)]); }
+    }
+    for (const s of [-1, 1]) b.box(s * 3.55, 0, 0, .1, 3.1, 3.7, 'm3'); b.box(0, 3.1, -1.78, 7.1, .08, .1, 'metal');
+  } },
+  scoreboard: { nat: [.9, .92, .96], s(b) {   // a big board on two posts (the live scores are on your screen, at the top)
+    for (const x of [-2.4, 2.4]) b.box(x, 0, 0, .3, 3.2, .3, 'metal');
+    b.box(0, 2.2, -.12, 6, 2.9, .5, 'dark'); b.box(0, 2.34, .14, 5.6, 2.6, .06, [.05, .16, .1]); b.box(0, 5.02, -.1, 6.2, .22, .6, 'M');
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) b.box(-2.2 + k * .88, 3.7 - r * 1.1, .2, .6, .72, .04, k % 3 === 2 ? [1, .85, .2] : [.96, .96, .9], { g: true });
+    b.cube(0, 5.45, -.05, .8, .5, .3, 'red'); b.cyl(0, 5.2, -.05, .1, .3, 'metal');
+  } },
+  dugout: { nat: [.55, .62, .78], s(b) {   // the team bench: a roof, a back wall and a bench with helmets
+    b.box(0, 0, -.8, 4.6, 1.9, .14, 'm2'); for (const s of [-1, 1]) b.box(s * 2.25, 0, 0, .14, 1.9, 1.7, 'm2'); b.box(0, 1.9, 0, 4.8, .14, 2.2, 'M'); b.box(0, 0, -.4, 4.2, .45, .5, 'wood');
+    for (const s of [-1.9, 1.9]) b.box(s, 0, .85, .12, 1.9, .12, 'metal');
+    for (let k = 0; k < 3; k++) b.sph(-1.2 + k * 1.2, .62, -.4, .32, [[.9, .25, .25], [.25, .5, .95], [.95, .8, .2]][k]);
+  } },
+  cpitch: { nat: [.84, .74, .48], s(b) {   // a cricket pitch: a pale strip with white lines at both ends
+    const W = XGD.chalk; b.box(0, 0, 0, 3.2, .06, 22, XGD.straw);
+    for (const s of [-1, 1]) { b.box(0, .06, s * 9.2, 2.9, .02, .07, W); b.box(0, .06, s * 10.4, 3.1, .02, .06, W); for (const x of [-1.3, 1.3]) b.box(x, .06, s * 9.8, .06, .02, 1.3, W); }
+  } },
+  stumps: { nat: [.9, .8, .55], s(b) { for (const i of [-1, 0, 1]) b.cyl(i * .19, 0, 0, .06, .72, 'cream'); b.box(-.095, .72, 0, .2, .03, .035, 'wood'); b.box(.095, .72, 0, .2, .03, .035, 'wood'); } }
+});
+
+/* ---------- the games' screens (one small table for each engine) ---------- */
+const XFG = Object.create(null);
+const xgRM = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const XGB_LEAD = 130;   // ms: the bat needs this long from the press to the ball, so the best moment to press is a little BEFORE the ball reaches you (the same number is in the server)
+const xgEase = u => u * u * (3 - 2 * u);
+const xgBatPos = (g, h, tau) => {   // where a ball that was hit is (tau 0 = leaves the bat, 1 = lands): along the line it was sent, in a high arc
+  const c = g.cfg, D = c.dir, sd = [-D[1], D[0]], cs = Math.cos(h.ang), sn = Math.sin(h.ang), vx = D[0] * cs + sd[0] * sn, vz = D[1] * cs + sd[1] * sn, apex = 4 + .35 * h.d, q = Math.max(0, Math.min(1, tau));
+  return [c.plate[0] + vx * h.d * q, (1 - q) + apex * 4 * q * (1 - q), c.plate[1] + vz * h.d * q, vx, vz];
+};
+XFG.bat = {
+  init() { return { batter: -1, ph: 0, left: 0, pitch: null, hit: null, pit: { i: -7, x: 0, y: 0, z: 0, f: 0, hue: 18, skin: 2, sp: 0, ph: 0, tm: -1, fl: 0, pit: 0, alive: true, dead: false, gun: 'ball', me: false } }; },
+  view(E, g, v) { if (!v) return; const s = g.s; s.batter = v.b; s.ph = v.ph; s.left = v.lf; },
+  label(E, g) { return g.th.act || 'SWING'; },
+  canAct(E, g) { const s = g.s; return s.batter === E.P.i && s.pitch && !s.pitch.swung && performance.now() < s.pitch.t0 + s.pitch.dur + 400; },
+  act(E, g, now) {
+    const s = g.s, P = E.P; if (s.batter !== P.i) return;
+    if (!s.pitch || s.pitch.swung || now > s.pitch.t0 + s.pitch.dur + 400) { return; }
+    s.pitch.swung = true; const e = Math.round(now - (s.pitch.t0 + s.pitch.dur) + XGB_LEAD);
+    Net.send({ t: 'xwfact', a: 'swing', e }); if (E.me) E.me.swT = XC.t; xwSfx('swing');
+  },
+  ev(E, g, m, now) {
+    const s = g.s, c = g.cfg, th = g.th, P = E.P, nm = i => esc(xfShort(xwName(i)));
+    if (m.e === 'turn') {
+      s.batter = m.i; s.left = m.left; s.pitch = null; s.hit = null;
+      if (m.i === P.i) { xwBanner(g.def.e + ' YOUR TURN!', `Press ${XC.touch ? 'the ' + (th.act || 'SWING') + ' button' : 'F or the ' + (th.act || 'SWING') + ' button'} when the ball reaches you`, '#7dffb0', 2200); xwSfx('ready'); }
+      else xwFeed(`${th.gear === 'cricket' ? '🏏' : '⚾'} <b>${nm(m.i)}</b> is up!`, '');
+    } else if (m.e === 'pitch') {
+      s.pitch = { id: m.id, t0: now, dur: m.dur, kind: m.kind, cv: m.cv || 0, n: m.n, of: m.of, swung: false }; s.hit = null; s.pit.thr = now; s.ph = 1; s.left = Math.max(0, (m.of | 0) - (m.n | 0) + 1);
+    } else if (m.e === 'res') {
+      const pl = XC.pl.get(m.i); if (pl && m.i !== P.i) pl.swT = XC.t;
+      const sw = m.how !== 'look', pt = s.pitch; if (pt && pt.id === m.id) pt.swung = true; s.left = m.left; s.ph = 2;
+      const mine = m.i === P.i, hr = !!m.hr, dist = Math.round(m.d || 0);
+      let h1 = '', h2 = '', cls = '';
+      if (m.r === 'miss') { h1 = sw ? 'SWING AND A MISS' : 'STRIKE'; cls = 'bad'; } else if (m.r === 'strike') { h1 = 'STRIKE — NO SWING'; cls = 'bad'; }
+      else if (m.r === 'foul') { h1 = 'FOUL BALL'; cls = 'bad'; }
+      else { h1 = m.r === 'perfect' ? 'PERFECT!' : m.r === 'great' ? 'GREAT HIT!' : m.r === 'good' ? 'GOOD HIT' : 'WEAK HIT'; if (hr) { h1 = th.hit || 'HOME RUN!'; cls = 'hr'; } h2 = `${dist} ${th.unit || 'm'}${m.pts ? ' · +' + m.pts : ''}`; }
+      if (m.fair || m.r === 'foul') s.hit = { t0: Math.max(now, pt ? pt.t0 + pt.dur : now), d: Math.max(1, m.d || 1), ang: m.ang || 0, hr, fair: !!m.fair, r: m.r, T: .9 + Math.max(1, m.d || 1) / 22, land: 0 };   // the ball leaves the bat when it reaches home plate
+      else s.hit = null;
+      if (mine || (c && Math.hypot(P.x - c.plate[0], P.z - c.plate[1]) < 70)) E.gxPop(h1, h2, cls);
+      if (m.r === 'miss' || m.r === 'strike') xwSfx(mine ? 'groan' : 'xoops'); else if (m.r === 'foul') xwSfx('bonk'); else { xwSfx(m.r === 'perfect' || hr ? 'crit' : 'hit'); if (hr) { setTimeout(() => xwSfx('cheer'), 450); } }
+      if (m.r === 'perfect' && !xgRM()) XC.shake = Math.max(XC.shake || 0, .8);
+      if (c && (m.fair || m.r === 'foul')) XC.spark(c.plate[0], 1, c.plate[1], m.r === 'perfect' ? 16 : 8, hr ? [1, .85, .3] : [1, 1, 1], 4, .5);
+    } else if (m.e === 'skip') { xwFeed(`<b>${nm(m.i)}</b> did not swing — turn over`, ''); }
+  },
+  /* the picture: the pitcher, the strike zone, the ball on its way, the ball after a hit */
+  draw(E, g, X, t, dt, now, FY) {
+    const s = g.s, c = g.cfg, th = g.th, P = E.P, pit = s.pit, D = c.dir, sd = [-D[1], D[0]], yawD = Math.atan2(D[0], D[1]);
+    const mx = c.mound[0], mz = c.mound[1], px = c.plate[0], pz = c.plate[1], mh = c.md < 13 ? .3 : 0;
+    // the pitcher (the game's own bot): stands on the mound facing home plate, holds the ball until the throw
+    pit.x = mx; pit.z = mz; pit.y = mh; pit.f = yawD + Math.PI; pit.gun = s.ph === 1 ? null : 'ball';   // the ball leaves the hand when the pitch starts
+    pit.me = false; XC.avatar(X, Object.assign(pit, { y: mh + XAFY }), t, {}); pit.y = mh; X.begin(0, 0, 0, 0, 1);
+    const ballCol = th.ball || [1, 1, 1], seam = th.seam || [.85, .15, .15];
+    const ball = (x, y, z, sc) => { const d = .34 * (sc || 1); X.T(x, FY + y, z).part('sph', d, d, d, ballCol, null, 0, 1); X.T(x, FY + y, z).RY(t * 8).T(d * .47, 0, 0).part('sph', d * .3, d * .3, d * .3, seam, null, 0, 1); X.T(x, FY + .03, z).part('cyl', d * 1.4, .01, d * 1.4, [.1, .12, .1], null, 0, 0); };
+    const pt = s.pitch;
+    // the strike zone: a frame at home plate (only when it is my turn)
+    if (s.batter === P.i && (s.ph === 1 || s.ph === 3 || s.ph === 2)) {
+      const k = .6 + .4 * Math.sin(t * 6), col = [1, .85, .2], em = [k, k * .8, 0], zy = FY + .95;
+      for (const dy of [-.5, .5]) X.T(px, zy + dy, pz).RY(yawD).part('cube', .95, .05, .05, col, em, 0, 12);
+      for (const dx of [-.475, .475]) X.T(px + sd[0] * dx, zy, pz + sd[1] * dx).RY(yawD).part('cube', .05, 1.05, .05, col, em, 0, 12);
+    }
+    if (pt && !(s.hit && now >= s.hit.t0)) {   // the pitch: from the mound to home plate (and past it, when nobody hit it)
+      const tau = (now - pt.t0) / pt.dur;
+      if (tau > -.02 && tau < 1.5) {
+        const k = Math.min(tau, 1.5), off = pt.cv * Math.sin(Math.PI * Math.min(1, k)), arc = pt.kind === 'slow' ? .9 * Math.sin(Math.PI * Math.min(1, k)) : 0;
+        let x = mx + (px - mx) * k + sd[0] * off, z = mz + (pz - mz) * k + sd[1] * off, y = 1.95 - .95 * Math.min(1, k) + arc; if (k > 1) { const q = k - 1; x += D[0] * q * 9; z += D[1] * q * 9; y = Math.max(.2, 1 - q * 2.5); }
+        ball(x, y, z, 1);
+      }
+    }
+    const h = s.hit;
+    if (h && now >= h.t0) {   // the ball after a hit: a high arc over the field
+      const T = h.T * 1000, tau = (now - h.t0) / T, B0 = xgBatPos(g, h, 1), vx = B0[3], vz = B0[4];
+      if (tau < 1) {
+        const [x, y, z] = xgBatPos(g, h, tau), bs = 1.2 + tau * 1.3; ball(x, y, z, bs);
+        for (let k = 1; k <= 4; k++) { const q = tau - k * .022; if (q <= 0) break; const [tx, ty, tz] = xgBatPos(g, h, q), dd = .3 * bs * (1 - k * .18); X.T(tx, FY + ty, tz).part('sph', dd, dd, dd, [1, 1, 1], [.6, .6, .6], 0, 12); }   // a short white trail
+      } else {
+        const lx = B0[0], lz = B0[2];
+        if (!h.land) { h.land = now; if (h.hr) { XC.spark(lx, 1.5, lz, 34, [1, .85, .3], 7, 1.1); XC.ring(lx, .2, lz, 3, [1, .85, .3], .9); xwSfx('xflag'); } else XC.spark(lx, .3, lz, 8, [.8, .6, .35], 2.6, .5); }
+        const q = (now - h.land) / 380; if (!h.hr && q < 1) ball(lx + vx * 2.2 * q, .55 * 4 * q * (1 - q), lz + vz * 2.2 * q, 2.4);
+      }
+    }
+  },
+  hud(E, g, now) {
+    const s = g.s, P = E.P, th = g.th, def = g.def, left = Math.max(0, Math.ceil((E.gmEnd - now) / 1000)), tm = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    const sc = (E.gm.sc || []).slice().sort((a, b) => b[1] - a[1]), top = sc.slice(0, 3).map((r, i) => `${['🥇', '🥈', '🥉'][i]} ${esc(xfShort(xwName(r[0])))} <b>${r[1]}</b>`).join(' · '), me = sc.findIndex(r => r[0] === P.i);
+    const who = s.batter < 0 ? 'get ready…' : s.batter === P.i ? '<b class="xf-red">YOUR TURN!</b>' : `${th.who || 'Batter'}: <b>${esc(xfShort(xwName(s.batter)))}</b>`;
+    return `${def.e} <b>${esc(def.n.toUpperCase())}</b> · ${tm} · ${who}${s.batter >= 0 ? ` · ${s.left} left` : ''} · ${top || 'go!'}${me > 2 ? ` · you <b>${sc[me][1]}</b>` : ''}`;
+  },
+  follow(E, g, now) {   // the camera of the batter goes after the ball once it has been hit
+    const h = g.s.hit; if (!h || g.s.batter !== E.P.i) return null;
+    const T = h.T * 1000; if (now < h.t0 - 150 || now > h.t0 + T + 1300) return null;
+    return { p: xgBatPos(g, h, (now - h.t0) / T), w: Math.min(1, Math.max(0, (now - h.t0) / 500)) * (1 - Math.min(1, Math.max(0, (now - h.t0 - T) / 1000))) * .72 };
+  },
+  rowText(m, r) { return `${r.pts} pts${r.x ? ' · ' + esc(r.x) : ''}`; }
+};
+
+/* ---------- the Fun Room's window on the games ---------- */
+{
+  const gameStart0 = XFE.gameStart, gameEnd0 = XFE.gameEnd, snapExtra0 = XFE.snapExtra, info0 = XFE.info, draw0 = XFE.draw, cam0 = XFE.cam, gmPaint0 = XFE.gmPaint, key0 = XFE.key, ev0 = XFE.ev, stop0 = XFE.stop, start0 = XFE.start, gamesModal0 = XFE.gamesModal;
+  Object.assign(XFE, {
+    gx: null,
+    start(m) { this.gx = null; start0.call(this, m); },
+    gxSync() {   // make sure the screen knows about the game that is running (also for somebody who joins in the middle)
+      const E = this, gm = E.gm;
+      if (!gm || !XFG[gm.k]) { if (E.gx) E.gxClear(); return; }
+      const def = xgById(gm.gid); if (!def) return;
+      if (!E.gx || E.gx.gid !== gm.gid) { E.gx = { k: gm.k, gid: gm.gid, def, th: def.th, cfg: gm.cfg || null, s: XFG[gm.k].init(E) }; E.gxBtns(); }
+      if (gm.cfg && !E.gx.cfg) E.gx.cfg = gm.cfg;
+      if (gm.v) XFG[gm.k].view(E, E.gx, gm.v);
+    },
+    gxClear() { const E = this; if (!E.gx) return; E.gx = null; E.gxBtns(); const a = $('#xgPop'), b = $('#xgSw'), c = $('#xgPw'), d = $('#xgHurt'); if (a) a.remove(); if (b) b.remove(); if (c) c.remove(); if (d) d.remove(); },
+    gxMeter() {   // the power meter of an engine that charges a shot: only while it is my try
+      const E = this, g = E.gx; let el = $('#xgPw'); const show = !!g && E.P && XFG[g.k].hold && g.s.batter === E.P.i && g.s.ph === 1;
+      if (!show) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('div'); el.id = 'xgPw'; el.className = 'xg-pw'; el.innerHTML = '<small>POWER</small><div class="bar"><i></i></div>'; const hd = $('#xcHud'); if (!hd) return; hd.appendChild(el); }
+      const f = el.querySelector('i'), w = Math.round(g.s.pw * 100) + '%'; if (f && f.style.width !== w) f.style.width = w; el.classList.toggle('on', !!g.s.ch); el.classList.toggle('t', !!XC.touch);
+    },
+    gxBtns() { const E = this; if (XC.touch && E.P) XC.btnBuild(E.btnList()); },
+    btnList() { const E = this, l = [['jump', 'JUMP']]; if (E.gx && XFG[E.gx.k].act) l.push(['gact', `${E.gx.def.e}<br>${esc(XFG[E.gx.k].label(E, E.gx))}`, 'fire']); return l; },
+    btn(n, down) { if (n === 'gact') { this.gxAct(!!down); return; } return XAC.btn.call(this, n, down); },
+    gxAct(down) {   // a press (down = true) and a release (false): an engine with hold = true (charging a shot) gets both, the others only the press
+      const E = this, g = E.gx; if (!g || !E.P) return; const eng = XFG[g.k]; if (!eng.act) return;
+      if (eng.hold) eng.act(E, g, performance.now(), down !== false); else if (down !== false) eng.act(E, g, performance.now(), true);
+    },
+    gxPop(h1, h2, cls) {   // the big words in the middle of the screen
+      const E = this; let el = $('#xgPop'); if (!el) { el = document.createElement('div'); el.id = 'xgPop'; const hd = $('#xcHud'); if (!hd) return; hd.appendChild(el); }
+      el.className = 'xg-pop ' + (cls || ''); el.innerHTML = `<b>${esc(h1)}</b>${h2 ? `<small>${esc(h2)}</small>` : ''}`; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+      clearTimeout(E._xgPT); E._xgPT = setTimeout(() => { const q = $('#xgPop'); if (q) q.classList.remove('go'); }, 1800);
+    },
+    gxSwBtn(now) {   // computers: a big button under the middle of the screen while it is my turn
+      const E = this, g = E.gx; let el = $('#xgSw');
+      const show = !!g && !XC.touch && XFG[g.k].act && g.s.batter === E.P.i;
+      if (!show) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement('button'); el.id = 'xgSw'; el.className = 'xg-sw'; el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } E.gxAct(true); }); const up = () => E.gxAct(false); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); const hd = $('#xcHud'); if (!hd) return; hd.appendChild(el); }
+      const lab = `${g.def.e} ${esc(XFG[g.k].label(E, g))} <small>(${XFG[g.k].hold ? 'hold F' : 'F'})</small>`; if (el._l !== lab) { el._l = lab; el.innerHTML = lab; }
+      el.classList.toggle('rdy', !!XFG[g.k].canAct(E, g));
+    },
+    gameStart(m) {
+      const E = this; if (!XFG[m.g]) { E.gxClear(); return gameStart0.call(E, m); }
+      const def = xgById(m.gid), who = esc(xwName(m.by).replace(/ 🤖$/, '')); E.gmEnd = performance.now() + (m.dur || 60) * 1000; E.gmAt = performance.now(); E.coins = new Map();
+      E.gm = { k: m.g, l: m.dur, sc: [], gid: m.gid, cfg: m.cfg, v: null }; E.gx = null; E.gxSync(); E._gmk = '\u0001';
+      xwBanner(`${def ? def.e : '🎮'} ${esc(def ? def.n.toUpperCase() : 'GAME')}!`, (XFG[m.g].startText ? XFG[m.g].startText(def, who, m.cfg) : `${who} started it — take turns, best total wins`), '#ffd23f', 2600); xwSfx('whistle'); xwPanelClose(); if (XC.touch && E.panelOn) E.panel(false); E.hudInfo();   // on a phone the helper panel would cover the field: fold it away (the BUILD button brings it back)
+    },
+    gameEnd(m) {
+      const E = this; if (!XFG[m.g]) { E.gxClear(); return gameEnd0.call(E, m); }
+      const P = E.P, def = xgById(m.gid), eng = XFG[m.g]; E.gm = null; E.gmEnd = 0; E.coins = new Map(); const win = m.win === P.i; E.gxClear();
+      const rows = (m.rows || []).map((r, k) => `<div class="${r.i === P.i ? 'me' : ''}"><span>${k + 1}. ${esc(String(r.n || '?'))}${k === 0 && r.pts > 0 ? ' 🏆' : ''}</span><span>${eng.rowText(m, r)}${r.pay ? ' · +' + r.pay + ' play coins' : ''}</span></div>`).join('');
+      xwBanner(m.stopped ? 'GAME STOPPED' : win ? 'YOU WIN!' : 'GAME OVER', '', win ? '#ffd23f' : '#9ad', 2200); if (win && !m.stopped) Snd.sfx('win');
+      if (!m.stopped && rows) { xwPanel(`<div class="xa-res"><div class="big">${def ? def.e : '🎮'}</div><h2 class="disp">${esc(def ? def.n.toUpperCase() : 'GAME')} RESULTS</h2><div class="rows">${rows}</div><div class="sub">Winners can earn a few play coins (small, and limited every couple of minutes).</div><div class="btns"><button class="btn lime" data-a="xaclose">OK</button></div></div>`, 'top'); clearTimeout(E._rt); E._rt = setTimeout(() => { if (S.inXw && XWS.eng === E) xwPanelClose(); }, 14000); }
+      E.hudInfo();
+    },
+    info(m) { info0.call(this, m); this.gxSync(); },
+    snapExtra(m) { const E = this, old = E.gm && E.gm.cfg; snapExtra0.call(E, m); if (E.gm && old && !E.gm.cfg) E.gm.cfg = old; E.gxSync(); },
+    ev(m) { if (m.k === 'gx') { const E = this, g = E.gx; if (g && XFG[g.k].ev) XFG[g.k].ev(E, g, m, performance.now()); return; } return ev0.call(this, m); },
+    cam() {   // the camera of the player whose turn it is follows the ball after the hit or the kick (and glides back)
+      const E = this, c = cam0.call(E), g = E.gx; if (!g || !g.s || !E.P || xgRM() || E.bird) return c;
+      const f = XFG[g.k].follow && XFG[g.k].follow(E, g, performance.now()); if (!f || !(f.w > 0)) return c;
+      c.tg = [c.tg[0] + (f.p[0] - c.tg[0]) * f.w, c.tg[1] + (Math.max(1, f.p[1]) - c.tg[1]) * f.w, c.tg[2] + (f.p[2] - c.tg[2]) * f.w]; if (E.camV) E.camV.tg = c.tg; return c;
+    },
+    gunOf(p) { const g = this.gx; if (!g || !g.th || !g.th.gear || g.s.batter !== p.i) return null; const eng = XFG[g.k]; return eng.gear ? eng.gear(this, g, p) : g.th.gear; },
+    draw(X, t, dt) {   // the shot games draw their own things after the room; the power meter moves with every picture, not only with the slow HUD refresh
+      const E = this, g0 = E.gx; if (g0 && g0.cfg && E.P && XFG[g0.k].pre) XFG[g0.k].pre(E, g0, t); draw0.call(E, X, t, dt);
+      const g = E.gx; if (g && g.cfg && E.P) { try { XFG[g.k].draw(E, g, X, t, dt, performance.now(), XAFY); } catch (err) { if (!E._gxW) { E._gxW = 1; console.warn('game draw', err); } } if (XFG[g.k].hold) E.gxMeter(); }
+    },
+    gmPaint(now) {
+      const E = this, g = E.gx, el = $('#xfGm'); if (E.gm && XFG[E.gm.k] && !g) return;   // a game this page does not know: say nothing rather than something wrong
+      if (!(g && E.gm && XFG[g.k]) || !el || !E.P) return gmPaint0.call(E, now);
+      const tx = XFG[g.k].hud(E, g, now); if (E._gmk !== tx) { E._gmk = tx; el.innerHTML = tx; el.classList.remove('hidden'); }
+      E.gxSwBtn(now); E.gxMeter();
+    },
+    key(e) { const E = this; if (e.code === 'KeyF' && E.gx && !e.repeat) { E.gxAct(true); return; } return key0.call(E, e); },
+    keyup(e) { if (e.code === 'KeyF' && this.gx) this.gxAct(false); },
+    stop() { const E = this; E.gxClear(); stop0.call(E); },
+    gamesModal() {   // the GAMES window: the two old games and every game of the Game Maker
+      const E = this, run = !!E.gm; E.tbDone();
+      modal(`<h2 class="disp">🎮 Games in this room</h2><div class="xf-gl">
+        <button class="xf-gb" data-a="xfgame" data-g="coin" data-close><b>🪙 Coin Grab</b><small>1 minute · gold coins pop up all over the room — grab the most</small></button>
+        <button class="xf-gb" data-a="xfgame" data-g="tag" data-close><b>🏃 Tag</b><small>2 or more people · the one who is IT passes it on by touching · the least time as tagger wins</small></button>
+        ${XG_GAMES.map(d => `<button class="xf-gb" data-a="xfgame" data-g="${d.id}" data-close><b>${d.e} ${esc(d.n)}</b><small>The Builder Bot builds the place and starts it · ${esc(d.d.split('. ')[0])}.</small></button>`).join('')}
+        ${run ? '<button class="xf-gb stop" data-a="xfgame" data-g="stop" data-close><b>⏹ Stop the game</b></button>' : ''}
+      </div><p class="xf-note">Winners can earn a few play coins: small amounts, and only every couple of minutes. You can also just tell the Builder Bot: “make a baseball game”.</p><div class="row"><button class="btn ghost" data-close>CLOSE</button></div>`);
+    }
+  });
+  ACT.xfgame = d => { const id = String(d.g || ''); Net.send({ t: 'xwfgame', g: id === 'tag' ? 'tag' : id === 'stop' ? 'stop' : xgById(id) ? id : 'coin' }); };
+}
+/* =====================================================================
+   v18.15 — WORLDS part 10: the games with an AIM on the screen (engine "shoot"):
+   basketball, penalty kicks, field goals, archery, darts.
+   You turn to aim (the way you face is the aim) and HOLD the button: a ring (or a cross on the target) shows where the ball would go, and it moves while you hold.
+   Let go to shoot. The server judges the shot with the same maths (xgShot / xgJudge in the shared code), so what the ring shows is what counts.
+   ===================================================================== */
+Object.assign(XFP, {
+  gridiron: { nat: [.3, .62, .3], s(b) {   // an American football field: 56 m long, with two coloured end zones, yard lines and hash marks
+    const W = XGD.chalk;
+    b.box(0, 0, 0, 56, .08, 26, [.26, .58, .27]);
+    for (let i = 0; i < 9; i++) if (i % 2) b.box(-22 + 2.75 + i * 4.9 - 2.45 + 2.45, .08, 0, 4.9, .01, 26, [.32, .66, .31]);
+    b.box(-25, .09, 0, 6, .01, 26, [.2, .36, .78]); b.box(25, .09, 0, 6, .01, 26, [.78, .22, .22]);
+    for (const s of [-1, 1]) { b.box(s * 22, .1, 0, .22, .02, 26, W); b.box(0, .1, s * 12.9, 56, .02, .2, W); b.box(s * 27.9, .1, 0, .2, .02, 26, W); }
+    for (let i = -4; i <= 4; i++) { b.box(i * 4.4, .1, 0, .14, .02, 25.8, W); for (const z of [-3.2, 3.2]) b.box(i * 4.4 + 2.2, .1, z, .08, .02, .9, W); }
+    b.box(-25, .1, 0, 3.6, .02, .5, W); b.box(25, .1, 0, 3.6, .02, .5, W);
+  } },
+  uprights: { nat: [1, .85, .2], s(b) {   // field goal posts: one post in the ground, a cross bar at 3 m and two tall uprights 5.6 m apart
+    const Y = [1, .84, .15];
+    b.cyl(0, 0, 0, .34, 1.4, 'metal'); b.cyl(0, 1.4, 0, .22, 1.65, Y); b.box(0, 3.05, 0, 5.8, .16, .16, Y);
+    for (const x of [-2.8, 2.8]) { b.cyl(x, 3.05, 0, .13, 6, Y); b.cube(x, 8.55, 0, .02, .5, .3, [1, .3, .3]); }
+  } }
+});
+const xgShOver = (fl, tau) => {   // where the ball of a high kick is (tau 0 = leaves the foot, 1 = comes down)
+  const q = fl.g, fx = Math.sin(fl.m.yaw), fz = Math.cos(fl.m.yaw), sx = q.S[0] + fx * .85, sz = q.S[1] + fz * .85, dsh = Math.hypot(q.E[0] - sx, q.E[1] - sz), apex = 6 + .12 * dsh;
+  return [sx + (q.E[0] - sx) * tau, .22 + .08 * tau + apex * 4 * tau * (1 - tau), sz + (q.E[1] - sz) * tau];
+};
+const XGSH = {   // the big words after a shot, by the kind of target
+  hoop: { perfect: 'SWISH!', great: 'NICE SHOT!', good: 'IN OFF THE RIM', close: 'RIM OUT!', short: 'AIRBALL', miss: 'MISS' },
+  goal: { perfect: 'TOP CORNER!', great: 'GOAL!', good: 'GOAL!', saved: 'SAVED!', close: 'OFF THE POST!', wide: 'WIDE', over: 'OVER THE BAR' },
+  over: { perfect: 'RIGHT DOWN THE MIDDLE!', great: 'IT IS GOOD!', good: 'IT IS GOOD!', close: 'OFF THE POST!', short: 'SHORT!', miss: 'WIDE' },
+  board: { perfect: 'BULLSEYE!', great: 'GREAT SHOT!', good: 'ON THE BOARD', miss: 'MISSED' }
+};
+const xgShOk = r => r === 'perfect' || r === 'great' || r === 'good';
+const xgSh = (g, m) => {   // where a shot ends, from what the server said: { S: start, E: the end of the flight, L: [lat axis], kind }
+  const c = g.cfg, th = g.th, sh = th.sh, T = c.tgt, F = c.dir, S = [m.sx, m.sz];
+  if (sh.m === 'land') {
+    const dx = T[0] - S[0], dz = T[1] - S[1], d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, rx = -uz, rz = ux;
+    return { S, E: [T[0] + rx * m.lat + ux * m.v, T[1] + rz * m.lat + uz * m.v], u: [ux, uz] };
+  }
+  const rx = -F[1], rz = F[0]; return { S, E: [T[0] + rx * m.lat, T[1] + rz * m.lat], u: F.slice(), h: m.v };
+};
+XFG.shoot = {
+  hold: true,
+  init() { return { batter: -1, ph: 0, lf: 0, k: 0, of: 5, wind: 0, ch: 0, pw: 0, fl: null, stick: [], kpr: { i: -8, x: 0, y: 0, z: 0, f: 0, hue: 205, skin: 1, sp: 0, ph: 0, tm: -1, fl: 0, pit: 0, alive: true, dead: false, gun: 'keeper', me: false, roll: 0 } }; },
+  view(E, g, v) { if (!v) return; const s = g.s; s.batter = v.b; s.ph = v.ph; s.lf = v.lf; s.k = v.k; s.wind = v.w || 0; },
+  label(E, g) { return g.th.act || 'SHOOT'; },
+  canAct(E, g) { const s = g.s; return s.batter === E.P.i && s.ph === 1; },
+  pre(E, g) { const s = g.s, P = E.P; if (P && s.batter === P.i && (s.ph === 1 || s.ph === 3)) P.f = P.yaw; },   // the body faces where you aim (in the third-person view the camera turns on its own)
+  gear(E, g, p) { const s = g.s, th = g.th; if (th.gear === 'kick') return 'kick'; return s.fl && performance.now() < s.fl.t0 + 500 ? null : th.gear; },
+  act(E, g, now, down) {   // hold = charge, let go = shoot
+    const s = g.s, P = E.P, mine = s.batter === P.i && s.ph === 1;
+    if (down) { if (mine && !s.ch) { s.ch = now; xwSfx('ui'); } return; }
+    if (!s.ch) return; const pw = Math.min(1, (now - s.ch) / (XGS_CHARGE * 1000)); s.ch = 0; s.pw = 0;
+    if (!mine || pw < .05) return;   // a tap is not a shot
+    Net.send({ t: 'xwfact', a: 'shoot', p: Math.round(pw * 1000) / 1000, y: Math.round(P.yaw * 1000) / 1000 }); s.ph = 2;
+    if (E.me) E.me.swT = XC.t; xwSfx('swing');
+  },
+  ev(E, g, m, now) {
+    const s = g.s, c = g.cfg, th = g.th, P = E.P, nm = i => esc(xfShort(xwName(i))), mine = m.i === P.i;
+    if (m.e === 'turn') {
+      s.batter = m.i; s.lf = m.left; s.fl = null; s.stick = []; s.ph = 3; s.ch = 0; s.pw = 0; s.kpr.roll = 0;
+      if (mine) { xwBanner(g.def.e + ' YOUR TURN!', XC.touch ? `Turn to aim · HOLD ${th.act} · let go to shoot` : `Aim with the mouse · HOLD ${th.act} (or F) · let go to shoot`, '#7dffb0', 2600); xwSfx('ready'); }
+      else xwFeed(`${g.def.e} <b>${nm(m.i)}</b> is up!`, '');
+    } else if (m.e === 'ready') {
+      s.batter = m.i; s.ph = 1; s.k = m.n - 1; s.of = m.of; s.wind = m.wind || 0; s.ch = 0; s.pw = 0; s.fl = null; s.kd = null; s.kpr.roll = 0;
+      if (mine) { xwSfx('go'); if (th.wind) xwFeed(`🌬️ Wind: ${Math.abs(m.wind) < .3 ? 'calm' : (m.wind > 0 ? 'to the RIGHT ' : 'to the LEFT ') + Math.abs(m.wind).toFixed(1)}`, ''); }
+    } else if (m.e === 'res') {
+      const pl = XC.pl.get(m.i); if (pl && !mine) pl.swT = XC.t;
+      s.ph = 2; s.lf = m.left; s.ch = 0;
+      const look = m.how === 'look', kind = th.sh.k, words = XGSH[kind] || {};
+      let h1 = look ? 'TOO SLOW' : (words[m.r] || m.r.toUpperCase()), h2 = m.pts ? '+' + m.pts : '', cls = xgShOk(m.r) ? (m.r === 'perfect' ? 'hr' : '') : 'bad';
+      if (!look && m.r === 'perfect' && th.hit && kind !== 'goal') h1 = words.perfect || th.hit;
+      if (kind === 'board' && !look) h2 = `${m.pts ? '+' + m.pts : ''}`;
+      if (kind === 'over' && !look) h2 = `${Math.round(m.d)} m${m.pts ? ' · +' + m.pts : ''}`;
+      if (!look) {
+        s.fl = { t0: now, dur: m.ft, m, g: xgSh(g, m) }; if (m.kp !== 9) s.kd = { t0: now + m.ft * .12, kp: m.kp, dur: Math.max(300, m.ft * .55), saved: m.r === 'saved' };
+        if (kind === 'board') { const q = s.fl.g, F = c.dir, h = Math.max(.15, m.v); if (m.r !== 'miss' || Math.abs(m.lat) < th.sh.rad * 1.2) s.stick.push({ at: now + m.ft, x: q.E[0], y: h, z: q.E[1], dx: F[0], dz: F[1], dy: 0, ok: true }); else s.stick.push({ at: now + m.ft, x: q.E[0] + F[0] * 3.5, y: .12, z: q.E[1] + F[1] * 3.5, dx: F[0], dz: F[1], dy: -.55, ok: false }); }
+      }
+      const at = look ? 0 : Math.round(m.ft * .9);
+      setTimeout(() => {
+        if (E.gx !== g) return; if (mine || (c && Math.hypot(P.x - c.tgt[0], P.z - c.tgt[1]) < 90)) E.gxPop(h1, h2, cls);
+        if (xgShOk(m.r)) { xwSfx(m.r === 'perfect' ? 'crit' : 'hit'); setTimeout(() => xwSfx('cheer'), 200); if (m.r === 'perfect' && !xgRM()) XC.shake = Math.max(XC.shake || 0, .55); }
+        else if (m.r === 'close') xwSfx('bonk'); else xwSfx(mine ? 'groan' : 'xoops');
+        const q = s.fl && s.fl.g; if (q && xgShOk(m.r)) { const y = kind === 'hoop' ? th.sh.hy : kind === 'board' ? m.v : 1.2; XC.spark(q.E[0], y, q.E[1], m.r === 'perfect' ? 22 : 12, [1, .85, .3], 4.5, .8); XC.ring(q.E[0], Math.max(.1, y - .3), q.E[1], 1.6, [1, .85, .3], .7); }
+      }, at);
+    } else if (m.e === 'skip') xwFeed(`<b>${nm(m.i)}</b> did not shoot — turn over`, '');
+  },
+  draw(E, g, X, t, dt, now, FY) {
+    const s = g.s, c = g.cfg, th = g.th, sh = th.sh, P = E.P, T = c.tgt, F = c.dir, rF = [-F[1], F[0]], yawF = Math.atan2(F[0], F[1]), kind = sh.k;
+    const ballCol = th.ball || [1, 1, 1], seam = th.seam || [.2, .2, .2];
+    const ball = (x, y, z, sc) => { const d = (th.gear === 'kick' ? .44 : .36) * (sc || 1); X.T(x, FY + y, z).part('sph', d, d, d, ballCol, null, 0, 1); X.T(x, FY + y, z).RY(t * 6).T(d * .47, 0, 0).part('sph', d * .3, d * .3, d * .3, seam, null, 0, 1); if (y > .5) X.T(x, FY + .03, z).part('cyl', d * 1.4, .01, d * 1.4, [.1, .12, .1], null, 0, 0); };
+    const shaft = (x, y, z, dx, dy, dz) => {   // an arrow or a dart: the tip at (x,y,z), pointing along (dx,dy,dz)
+      const L = th.proj === 'dart' ? .3 : 1.05, n = Math.hypot(dx, dy, dz) || 1, ux = dx / n, uy = dy / n, uz = dz / n, yw = Math.atan2(ux, uz), pt = Math.asin(Math.max(-1, Math.min(1, uy)));
+      X.T(x - ux * L / 2, FY + y - uy * L / 2, z - uz * L / 2).RY(yw).RX(-pt).part('cube', .035, .035, L, [.82, .7, .45], null, 0, 1);
+      X.T(x - ux * .02, FY + y - uy * .02, z - uz * .02).RY(yw).RX(-pt).part('cube', .06, .06, .12, [.75, .78, .85], null, 0, 1);
+      X.T(x - ux * (L - .06), FY + y - uy * (L - .06), z - uz * (L - .06)).RY(yw).RX(-pt).part('cube', .22, .012, .14, [.85, .15, .15], null, 0, 1);
+      X.T(x - ux * (L - .06), FY + y - uy * (L - .06), z - uz * (L - .06)).RY(yw).RX(-pt).part('cube', .012, .22, .14, [.95, .95, .95], null, 0, 1);
+    };
+    X.begin(0, 0, 0, 0, 1);   // the avatars drawn before have moved the pen: start from the middle of the world again
+    const shooter = s.batter === P.i ? P : XC.pl.get(s.batter), mine = s.batter === P.i, ready = mine && s.ph === 1;
+    if (s.ch) s.pw = Math.min(1, (now - s.ch) / (XGS_CHARGE * 1000));
+    // the spots: round marks on the floor, the one for this try is bright
+    for (let i = 0; i < c.spots.length; i++) { const sp = c.spots[i], cur = i === s.k && s.batter >= 0; X.T(sp[0], FY + .2, sp[1]).part('cyl', 1.3, .02, 1.3, cur ? [1, .85, .2] : [.85, .88, .95], cur ? [.9, .7, 0] : null, 0, 12); }
+    // a ball that lies on the ground before a kick
+    if (th.gear === 'kick' && shooter && s.ph === 1 && !(s.fl && now < s.fl.t0 + s.fl.dur + 400)) ball(shooter.x + Math.sin(P === shooter ? P.yaw : shooter.f) * .85, .22, shooter.z + Math.cos(P === shooter ? P.yaw : shooter.f) * .85, 1);
+    // the goal keeper
+    if (th.keeper) {
+      const k = s.kpr, kd = s.kd; let lx = 0, hop = 0; k.roll = 0;
+      if (kd && now >= kd.t0) { const u = Math.min(1, (now - kd.t0) / kd.dur), e = u * u * (3 - 2 * u); lx = kd.kp * 2.2 * e; hop = .55 * Math.sin(Math.PI * Math.min(1, u * 1.1)); k.roll = -kd.kp * 1.2 * Math.min(1, u * 1.6); }
+      if (s.ph === 1 || s.ph === 3) { lx = Math.sin(t * 1.7) * .5; hop = 0; k.roll = 0; }   // he sways on his line while he waits
+      k.x = T[0] + rF[0] * lx + F[0] * -.5; k.z = T[1] + rF[1] * lx + F[1] * -.5; k.y = hop; k.f = yawF + Math.PI; k.me = false; k.gun = 'keeper';
+      XC.avatar(X, Object.assign(k, { y: hop + XAFY }), t, {}); k.y = hop; X.begin(0, 0, 0, 0, 1);
+    }
+    // the aim: a ring (or a cross on the face of the target) that moves while you hold the button
+    if (ready) {
+      const pw = s.pw, shot = xgShot(th, [P.x, P.z], P.yaw, pw, T, F), r = xgJudge(th, shot), col = xgShOk(r) ? [.3, 1, .45] : r === 'close' ? [1, .9, .3] : [1, 1, 1], em = col.map(v => v * .8);
+      const bead = (x, y, z, d) => X.T(x, FY + y, z).part('sph', d, d, d, col, em, 0, 12);
+      if (sh.m === 'land') {
+        // the ring is the same size as the zone the server counts: its edge is where "good" ends, the little inner ring is where "perfect" starts
+        const y = kind === 'hoop' ? sh.hy : .12, dd = Math.hypot(shot.px - P.x, shot.pz - P.z), bd = .1 + dd * .011, TT = Math.hypot(T[0] - P.x, T[1] - P.z) || 1, ux = (T[0] - P.x) / TT, uz = (T[1] - P.z) / TT;
+        const A = kind === 'hoop' ? sh.tl : sh.tl, B = kind === 'hoop' ? sh.td : Math.min(2.2, sh.tl * .8);
+        const ell = (k, n, bs) => { for (let q = 0; q < n; q++) { const a = q / n * 6.2832 + t * 1.2, lx = Math.cos(a) * A * k, ly = Math.sin(a) * B * k; bead(shot.px + ux * ly - uz * lx, y, shot.pz + uz * ly + ux * lx, bs); } };
+        ell(1, 18, bd); ell(.33, 8, bd * .7);
+        for (let q = 1.6; q < dd - B - .4; q += Math.max(1.3, dd / 14)) bead(P.x + Math.sin(P.yaw) * q, .1 + (kind === 'hoop' ? (q / dd) * (y - .1) * .5 : 0), P.z + Math.cos(P.yaw) * q, .07 + dd * .004);
+      } else {
+        const R = kind === 'goal' ? .24 : Math.max(.1, sh.rad * .1 + .06), hx = shot.px, hy = shot.v, hz = shot.pz;
+        for (let q = 0; q < 14; q++) { const a = q / 14 * 6.2832 + t * 1.2, ca = Math.cos(a) * R, sa = Math.sin(a) * R; bead(hx + rF[0] * ca, hy + sa, hz + rF[1] * ca, kind === 'goal' ? .1 : .07); }
+        bead(hx, hy, hz, kind === 'goal' ? .12 : .08);
+        for (let q = .12; q < .96; q += .12) bead(P.x + (hx - P.x) * q, 1.45 + (hy - 1.45) * q, P.z + (hz - P.z) * q, .06);
+      }
+    }
+    // arrows and darts that stick in the target
+    for (const a of s.stick) if (now >= a.at) shaft(a.x, a.y, a.z, a.dx, a.dy, a.dz);
+    // the flight
+    const fl = s.fl;
+    if (fl && now - fl.t0 < fl.dur + 2200) {
+      const m = fl.m, q = fl.g, tau = (now - fl.t0) / fl.dur, S = q.S, E2 = q.E, fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), y0 = th.gear === 'kick' ? .22 : 1.6;
+      const sx = th.gear === 'kick' ? S[0] + fx * .85 : S[0] + fx * .4, sz = th.gear === 'kick' ? S[1] + fz * .85 : S[1] + fz * .4, ok = xgShOk(m.r), dsh = Math.hypot(E2[0] - sx, E2[1] - sz);
+      const proj = th.proj ? (x, y, z, dx, dy, dz) => shaft(x, y, z, dx, dy, dz) : (x, y, z) => ball(x, y, z, 1);
+      if (kind === 'hoop') {   // an arc to the ring; in = through the net, out = off the rim, short or long = down on the floor
+        const hy = sh.hy, inN = ok, rimOut = m.r === 'close', yE = (inN || rimOut) ? hy : .28, apex = Math.max(1.3, .2 * dsh + 1.5), ex = inN ? T[0] : E2[0], ez = inN ? T[1] : E2[1];
+        if (tau < 1) { const k = tau; ball(sx + (ex - sx) * k, y0 + (yE - y0) * k + apex * 4 * k * (1 - k), sz + (ez - sz) * k, 1); }
+        else { const u = (now - fl.t0 - fl.dur) / 1000; if (inN) { ball(ex, Math.max(.3, hy - 4.2 * u * u), ez, 1); if (u < .12 && !fl.fx) { fl.fx = 1; } } else if (rimOut) { const bx = ex + Math.sin(m.yaw + 2) * 1.6 * u, bz = ez + Math.cos(m.yaw + 2) * 1.6 * u; ball(bx, Math.max(.3, hy - 4.2 * u * u + 1.2 * u), bz, 1); } else { const b = Math.abs(Math.sin(u * 5)) * Math.exp(-u * 1.8) * .9; ball(ex + F[0] * u * 1.4, .28 + b, ez + F[1] * u * 1.4, 1); } }
+      } else if (kind === 'over') {   // a high kick down the field
+        if (tau < 1) { const B = xgShOver(fl, tau); ball(B[0], B[1], B[2], 1 + (1 - Math.abs(tau * 2 - 1)) * .5); }
+        else { const u = (now - fl.t0 - fl.dur) / 1000, b = Math.abs(Math.sin(u * 4)) * Math.exp(-u * 2) * 1.2; ball(E2[0] + F[0] * u * 3, .3 + b, E2[1] + F[1] * u * 3, 1); }
+      } else if (kind === 'goal') {   // a fast low kick to the place on the goal; then net, keeper's hands, post or away
+        const h = Math.max(.15, m.v), kd = s.kd; let k = tau; const lowArc = .35 * Math.sin(Math.PI * Math.min(1, k));
+        if (tau < 1) ball(sx + (E2[0] - sx) * k, y0 + (h - y0) * k + lowArc, sz + (E2[1] - sz) * k, 1);
+        else {
+          const u = (now - fl.t0 - fl.dur) / 1000;
+          if (ok) ball(E2[0] + F[0] * Math.min(1.5, u * 4), Math.max(.2, h - 3.2 * u * u), E2[1] + F[1] * Math.min(1.5, u * 4), 1);
+          else if (m.r === 'saved') { const lx = (kd ? kd.kp : 0) * 2.2; ball(T[0] + rF[0] * lx - F[0] * .5, Math.max(.4, 1 - 2.5 * u * u), T[1] + rF[1] * lx - F[1] * .5, 1); }
+          else if (m.r === 'close') ball(E2[0] - F[0] * 2.2 * u, Math.max(.22, h - 4 * u * u + 2 * u), E2[1] - F[1] * 2.2 * u, 1);
+          else ball(E2[0] + F[0] * u * 8, Math.max(.22, h - 3 * u * u + (m.r === 'over' ? 2 : 0) * u), E2[1] + F[1] * u * 8, 1);
+        }
+      } else if (tau < 1) {   // arrows and darts fly almost straight: they leave the hand, an arrow or a dart sticks in the board
+        const h = Math.max(.15, m.v), k = tau, x = sx + (E2[0] - sx) * k, z = sz + (E2[1] - sz) * k, y = y0 + (h - y0) * k + (.2 + .02 * dsh) * 4 * k * (1 - k);
+        const dx = E2[0] - sx, dz = E2[1] - sz, dy = (h - y0) + (.2 + .02 * dsh) * 4 * (1 - 2 * k); proj(x, y, z, dx, dy, dz);
+      }
+    }
+  },
+  follow(E, g, now) {   // a high kick is followed by the camera of the kicker (the other shots happen right in front of the player)
+    const s = g.s, fl = s.fl; if (!fl || g.th.sh.k !== 'over' || s.batter !== E.P.i || now < fl.t0 - 100 || now > fl.t0 + fl.dur + 1500) return null;
+    const tau = Math.min(1, Math.max(0, (now - fl.t0) / fl.dur));
+    return { p: xgShOver(fl, tau), w: Math.min(1, Math.max(0, (now - fl.t0 + 100) / 500)) * (1 - Math.min(1, Math.max(0, (now - fl.t0 - fl.dur - 400) / 1100))) * .6 };
+  },
+  hud(E, g, now) {
+    const s = g.s, P = E.P, th = g.th, def = g.def, left = Math.max(0, Math.ceil((E.gmEnd - now) / 1000)), tm = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+    const sc = (E.gm.sc || []).slice().sort((a, b) => b[1] - a[1]), top = sc.slice(0, 3).map((r, i) => `${['🥇', '🥈', '🥉'][i]} ${esc(xfShort(xwName(r[0])))} <b>${r[1]}</b>`).join(' · '), me = sc.findIndex(r => r[0] === P.i);
+    const who = s.batter < 0 ? 'get ready…' : s.batter === P.i ? '<b class="xf-red">YOUR TURN!</b>' : `${th.who || 'Shooter'}: <b>${esc(xfShort(xwName(s.batter)))}</b>`;
+    const wind = th.wind && s.batter >= 0 ? ` · 🌬️ ${Math.abs(s.wind) < .3 ? 'calm' : (s.wind > 0 ? '→ ' : '← ') + Math.abs(s.wind).toFixed(1)}` : '';
+    return `${def.e} <b>${esc(def.n.toUpperCase())}</b> · ${tm} · ${who}${s.batter >= 0 ? ` · ${Math.min(s.of, s.k + 1)}/${s.of}` : ''}${wind} · ${top || 'go!'}${me > 2 ? ` · you <b>${sc[me][1]}</b>` : ''}`;
+  },
+  rowText(m, r) { return `${r.pts} pts${r.x ? ' · ' + esc(r.x) : ''}`; }
+};
+/* =====================================================================================================
+   v18.15 — the screen of the RACE games (sprint, obstacle dash, maze rush): the start line, the gates, the finish, the countdown and the little scoreboard.
+   The server decides who passed which gate (xw_l_race.js); this file only draws what it says.
+   ===================================================================================================== */
+const xrOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
+XFG.race = {
+  startText(def, who, cfg) { return cfg && cfg.maze ? `${who} started it — wait for GO, then find the way out of the maze!` : `${who} started it — wait for GO, then run through the gates in order!`; },
+  init(E) { const c = E.gm && E.gm.cfg; return { batter: -1, ph: 1, goAt: performance.now() + ((c && c.cd) || 4800), t0: 0, nx: {}, fin: {}, tm: {}, k3: 0 }; },
+  view(E, g, v) {
+    if (!v) return; const s = g.s; s.ph = v.ph;
+    if (v.ph === 1) s.goAt = performance.now() + v.cd; else if (!s.t0) s.t0 = performance.now() - (v.t || 0);
+    for (const q of v.p || []) { s.nx[q[0]] = q[1]; if (q[2]) s.fin[q[0]] = q[2]; }
+  },
+  ev(E, g, m, now) {
+    const s = g.s, c = g.cfg, P = E.P, mine = m.i === P.i, nm = i => esc(xfShort(xwName(i)));
+    if (m.e === 'go') { s.ph = 2; s.t0 = now; E.gxPop('GO!', '', 'hr'); xwSfx('go'); }
+    else if (m.e === 'cp') {
+      s.nx[m.i] = m.n;
+      if (mine) { xwSfx('ui'); E.gxPop(`GATE ${m.n} / ${m.of}`, '', ''); const gp = c && c.pts[m.n - 1]; if (gp && !xgRM()) XC.ring(gp[0], .3, gp[1], 3, [.4, 1, .55], .7); }
+    } else if (m.e === 'fin') {
+      s.fin[m.i] = m.place; s.nx[m.i] = (c ? c.pts.length : 99); s.tm[m.i] = m.ms;
+      const fp = c && c.pts[c.pts.length - 1];
+      if (mine) { E.gxPop(`${xrOrd(m.place)} PLACE!`, `${(m.ms / 1000).toFixed(1)} seconds`, m.place === 1 ? 'hr' : ''); xwSfx(m.place === 1 ? 'cheer' : 'hit'); if (fp && !xgRM()) { XC.spark(fp[0], 1.5, fp[1], m.place === 1 ? 26 : 12, [1, .85, .3], 5, .9); XC.ring(fp[0], .3, fp[1], 4, [1, .85, .3], .8); } }
+      else xwFeed(`🏁 <b>${nm(m.i)}</b> finished ${xrOrd(m.place)}!`, '');
+    }
+  },
+  draw(E, g, X, t, dt, now, FY) {
+    const s = g.s, c = g.cfg, P = E.P; if (!c || !P) return; X.begin(0, 0, 0, 0, 1);
+    const n = c.pts.length, my = s.nx[P.i] | 0, yaw = Math.atan2(c.dir[0], c.dir[1]), pulse = .65 + .35 * Math.sin(t * 6);
+    if (s.ph === 1) { const k = Math.ceil((s.goAt - now) / 1000); if (k >= 1 && k <= 3 && k !== s.k3) { s.k3 = k; E.gxPop(String(k), '', ''); xwSfx(k === 1 ? 'ready' : 'ui'); } }
+    if (!c.maze) X.T(c.start[0] + c.dir[0] * .8, FY + .06, c.start[1] + c.dir[1] * .8).RY(yaw).part('cube', c.cols * c.ls + 1.2, .04, .4, [1, 1, 1], [.55, .55, .55], 0, 12);   // the start line
+    c.pts.forEach((p, k) => {
+      const lastG = k === n - 1, st = k < my ? 2 : k === my ? 1 : 0;
+      const col = st === 1 ? [.3, 1, .45] : st === 2 ? [.45, .6, .8] : [1, .82, .25], em = col.map(v => v * (st === 1 ? pulse : st === 2 ? .15 : .35));
+      if (p[2] === 1) {   // a gate across the course
+        const hw = p[3], H = lastG ? 5.4 : 4.2;
+        for (const sd of [-1, 1]) X.T(p[0], FY + H / 2, p[1]).RY(yaw).T(sd * hw, 0, 0).part('cyl', .55, H, .55, lastG ? [.95, .95, .95] : col, lastG ? [.3, .3, .3] : em, 0, 0);
+        X.T(p[0], FY + H, p[1]).RY(yaw).part('cube', hw * 2 + .6, .5, .55, lastG ? [.1, .1, .12] : col, lastG ? [.2, .2, .2] : em, 0, 0);
+        if (lastG) {   // the finish: a black and white line on the floor and a checkered top
+          const q = Math.floor(hw * 2 / .9), w = hw * 2 / q;
+          for (let i = 0; i < q; i++) for (let j = 0; j < 2; j++) X.T(p[0], FY + .06, p[1]).RY(yaw).T(-hw + (i + .5) * w, 0, (j - .5) * .9).part('cube', w, .04, .9, (i + j) % 2 ? [.08, .08, .1] : [1, 1, 1], null, 0, 4);
+          for (let i = 0; i < q; i++) X.T(p[0], FY + H + .1, p[1]).RY(yaw).T(-hw + (i + .5) * w, 0, .3).part('cube', w, .3, .1, i % 2 ? [.08, .08, .1] : [1, 1, 1], null, 0, 4);
+        }
+        if (st === 1) X.T(p[0], FY + 14, p[1]).part('cyl', .28, 28, .28, [.4, 1, .5], [.4, 1, .5], 0, 12);   // a tall beam: this is the next one
+      } else {   // the way out of a maze: a pad, a tall beam that shows over the walls, a turning gem
+        X.T(p[0], FY + .07, p[1]).part('cyl', c.r * 2, .06, c.r * 2, [1, .9, .35], [.8, .65, .15], 0, 12);
+        X.T(p[0], FY + 17, p[1]).part('cyl', .6, 34, .6, [1, .9, .35], [1, .85, .25], 0, 12);
+        X.T(p[0], FY + 3.2 + Math.sin(t * 3) * .3, p[1]).RY(t * 2).part('octa', 1, 1.4, 1, [1, .85, .2], [.9, .7, .1], 0, 12);
+      }
+    });
+  },
+  hud(E, g, now) {
+    const s = g.s, c = g.cfg, P = E.P, def = g.def, n = c.pts.length, last = n - 1, my = s.nx[P.i] | 0, fin = s.fin[P.i];
+    const key = i => s.fin[i] ? s.fin[i] : 1000 - (s.nx[i] | 0), ids = Object.keys(s.nx).map(Number), me = key(P.i), pos = 1 + ids.filter(i => i !== P.i && key(i) < me).length;
+    const tm = s.ph === 1 ? 'get ready…' : ((s.t0 ? (now - s.t0) / 1000 : 0).toFixed(1) + ' s');
+    const where = fin ? `🏁 you finished <b>${xrOrd(fin)}</b>` : s.ph === 1 ? '' : (last > 0 ? `gate <b>${Math.min(my, last)}/${last}</b>` : 'find the way out') + (ids.length > 1 ? ` · you are <b>${xrOrd(pos)}</b> of ${ids.length}` : '');
+    return `${def.e} <b>${esc(def.n.toUpperCase())}</b> · ${tm}${where ? ' · ' + where : ''}`;
+  },
+  rowText(m, r) { return `${r.pts} pts${r.x ? ' · ' + esc(r.x) : ''}`; }
+};
+
+/* =====================================================================================================
+   v18.15 — the screen of the DODGE games (meteor dodge, dodgeball dash): the edge of the arena, the red warnings, the falling rocks and rolling balls, your hearts.
+   The server decides every hit (xw_l_dodge.js); this file only draws the dangers it is told about, from the moment they were told.
+   ===================================================================================================== */
+function xdHurt() {   // a red glow around the screen when I am hit (it fades out by itself; with reduced motion it just shows for a moment)
+  const hd = $('#xcHud'); if (!hd) return; let el = $('#xgHurt'); if (!el) { el = document.createElement('div'); el.id = 'xgHurt'; el.className = 'xg-hurt'; hd.appendChild(el); }
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('go'), 700);
+}
+XFG.dodge = {
+  startText(def, who, cfg) { return cfg && cfg.kind === 'roll' ? `${who} started it — wait for GO, then stay out of the red stripes: step aside or jump over the ball!` : `${who} started it — wait for GO, then run out of every red circle!`; },
+  init(E) { const c = E.gm && E.gm.cfg; return { batter: -1, ph: 1, goAt: performance.now() + ((c && c.cd) || 4500), t0: 0, lv: {}, out: {}, hz: [], cr: [], inv: 0, k3: 0, sfxAt: 0 }; },
+  view(E, g, v) {
+    if (!v) return; const s = g.s; s.ph = v.ph;
+    if (v.ph === 1) s.goAt = performance.now() + v.cd; else if (!s.t0) s.t0 = performance.now() - (v.t || 0);
+    for (const q of v.p || []) { s.lv[q[0]] = q[1]; s.out[q[0]] = q[2]; }
+  },
+  ev(E, g, m, now) {
+    const s = g.s, P = E.P, mine = m.i === P.i, nm = i => esc(xfShort(xwName(i)));
+    if (m.e === 'go') { s.ph = 2; s.t0 = now; E.gxPop('DODGE!', '', 'hr'); xwSfx('go'); }
+    else if (m.e === 'hz') { s.hz.push({ id: m.id, kd: m.kd, x: m.x, z: m.z, x2: m.x2, z2: m.z2, te: m.te, du: m.du || 0, at: now }); if (s.hz.length > 40) s.hz.shift(); }
+    else if (m.e === 'hit') {
+      s.lv[m.i] = m.lives;
+      if (mine) { s.inv = now + 1600; xwSfx('xhit'); if (!xgRM()) XC.shake = Math.max(XC.shake || 0, .7); xdHurt(); if (m.lives > 0) E.gxPop('OUCH!', `${m.lives} ${m.lives === 1 ? 'life' : 'lives'} left`, ''); }
+    } else if (m.e === 'out') {
+      s.out[m.i] = 1; s.lv[m.i] = 0;
+      if (mine) { E.gxPop('YOU ARE OUT', 'watch from the side: the others play on', ''); xwSfx('lose'); }
+      else xwFeed(`💥 <b>${nm(m.i)}</b> is out!`, '');
+    }
+  },
+  draw(E, g, X, t, dt, now, FY) {
+    const s = g.s, c = g.cfg, P = E.P; if (!c || !P) return; X.begin(0, 0, 0, 0, 1);
+    const rm = xgRM(), R = c.R, cx = c.ctr[0], cz = c.ctr[1], pul = .6 + .4 * Math.sin(t * 6);
+    if (s.ph === 1) { const k = Math.ceil((s.goAt - now) / 1000); if (k >= 1 && k <= 3 && k !== s.k3) { s.k3 = k; E.gxPop(String(k), '', ''); xwSfx(k === 1 ? 'ready' : 'ui'); } }
+    const N = 48, seg = Math.PI * 2 * R / N * 1.04;   // the edge of the arena: a glowing ring
+    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; X.T(cx + Math.cos(a) * R, FY + .07, cz + Math.sin(a) * R).RY(-a).part('cube', .34, .05, seg, [1, .35 + .2 * pul, .1], [.9 * pul, .3 * pul, .05], 0, 12); }
+    if (c.kind === 'roll') for (const A of c.la || []) X.T(A[0], FY + .07, A[1]).part('cyl', 1.5, .05, 1.5, [.9, .15, .1], [.6, .1, .05], 0, 12);   // under each ball machine
+    if (now < s.inv) X.T(P.x, FY + .1, P.z).part('cyl', 2.4 + .25 * Math.sin(t * 14), .04, 2.4 + .25 * Math.sin(t * 14), [.35, .9, 1], [.25, .7, 1], 0, 12);   // a moment of safety after a hit
+    for (let k = s.hz.length - 1; k >= 0; k--) {
+      const h = s.hz[k], el = now - h.at;
+      if (h.kd === 'f') {   // a rock: a red circle fills up, the rock comes down faster and faster, and it lands where the circle is
+        const u = Math.min(1, el / h.te), RR = 2.0;
+        if (el >= h.te) {   // it landed
+          if (!h.done) {
+            h.done = 1; s.cr.push({ x: h.x, z: h.z, at: now });
+            if (!rm) { XC.spark(h.x, .6, h.z, 16, [1, .6, .2], 6, .8); XC.ring(h.x, .2, h.z, 3.2, [1, .5, .1], .6); }
+            const d = Math.hypot(P.x - h.x, P.z - h.z); if (d < 16 && now - s.sfxAt > 140) { s.sfxAt = now; xwSfx('xland'); } if (!rm && d < 6) XC.shake = Math.max(XC.shake || 0, .35);
+          }
+          if (el > h.te + 120) s.hz.splice(k, 1); continue;
+        }
+        X.T(h.x, FY + .08, h.z).part('cyl', RR * 2, .03, RR * 2, [.45, .04, .04], [.25, .02, .02], 0, 12);
+        X.T(h.x, FY + .1, h.z).part('cyl', RR * 2 * (.08 + .92 * u), .03, RR * 2 * (.08 + .92 * u), [1, .12 + .2 * pul, .08], [.9 * pul, .1, .05], 0, 12);
+        const hy = 1 + 34 * (1 - u * u);
+        X.T(h.x, FY + hy + 3.6, h.z).part('cone', 1.7, 6.6, 1.7, [1, .5, .1], [1, .4, .06], 0, 12);   // the flame behind it
+        X.T(h.x, FY + hy + 2.7, h.z).part('cone', .9, 4.6, .9, [1, .9, .45], [1, .85, .35], 0, 12);
+        X.T(h.x, FY + hy, h.z).RY(t * 3 + h.id).part('octa', 1.9, 1.7, 1.9, [.3, .25, .22], [.22, .07, .02], 0, 0);
+      } else {   // a ball: a red stripe along its path, then the ball rolls along it
+        const dx = h.x2 - h.x, dz = h.z2 - h.z, L = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, dz), mx = (h.x + h.x2) / 2, mz = (h.z + h.z2) / 2;
+        const tt = (el - h.te) / h.du; if (tt >= 1) { s.hz.splice(k, 1); continue; }
+        const live = tt >= 0, w = 1.9;
+        X.T(mx, FY + .08, mz).RY(yaw).part('cube', w, .03, L, live ? [.5, .05, .05] : [.45, .04, .04], live ? [.3, .03, .03] : [.25, .02, .02], 0, 12);
+        if (!live) X.T(mx, FY + .1, mz).RY(yaw).part('cube', w * (.1 + .9 * (el / h.te)), .03, L, [1, .12 + .2 * pul, .08], [.9 * pul, .1, .05], 0, 12);
+        else {
+          const bx = h.x + dx * tt, bz = h.z + dz * tt, roll = (tt * L) / .55;
+          X.T(bx, FY + .09, bz).part('cyl', 1.3, .02, 1.3, [.05, .03, .03], null, 0, 12);   // its shadow
+          X.T(bx, FY + .56, bz).RY(yaw).RX(roll).part('sph', 1.12, 1.12, 1.12, [1, .38, .12], [.45, .14, .03], 0, 0);
+          X.T(bx, FY + .56, bz).RY(yaw).RX(roll).part('cyl', .2, 1.16, 1.16, [.98, .95, .9], null, 0, 4);   // a white band that shows it turning
+        }
+      }
+    }
+    for (let k = s.cr.length - 1; k >= 0; k--) { const q = s.cr[k], a = now - q.at; if (a > 2600) { s.cr.splice(k, 1); continue; } const f = 1 - a / 2600; X.T(q.x, FY + .06, q.z).part('cyl', 3.4 * (.6 + .4 * f), .02, 3.4 * (.6 + .4 * f), [.14, .09, .07], null, 0, 12); }
+  },
+  hud(E, g, now) {
+    const s = g.s, c = g.cfg, P = E.P, def = g.def, me = P.i, lv = s.lv[me] == null ? 3 : s.lv[me], out = s.out[me];
+    const ids = Object.keys(s.lv).map(Number), left = ids.filter(i => !s.out[i]).length;
+    const tm = s.ph === 1 ? 'get ready…' : (Math.max(0, Math.floor((now - s.t0) / 1000)) + ' / ' + c.lim + ' s');
+    const hearts = out ? '💥 you are out' : '❤️'.repeat(Math.max(0, lv)) + '🖤'.repeat(Math.max(0, 3 - lv));
+    return `${def.e} <b>${esc(def.n.toUpperCase())}</b> · ${tm} · ${hearts}${ids.length > 1 ? ` · <b>${left}</b> of ${ids.length} still in` : ''}`;
+  },
+  rowText(m, r) { return `${r.pts} pts${r.x ? ' · ' + esc(r.x) : ''}`; }
+};
+
+/* =====================================================================================================
+   v18.15 — the screen of the COLLECT games (egg hunt, treasure hunt, star catcher, candy grab, gem rush, snowflake chase, ghost catch, apple picking).
+   The server says which thing appeared where and who took it; this file draws the things (they bob and turn), the golden ones with a beam, and the little scoreboard.
+   ===================================================================================================== */
+const XD_PAL = {
+  egg: [[1, .55, .75], [1, .9, .35], [.45, .7, 1], [.55, .9, .55]], candy: [[1, .3, .4], [.4, .8, 1], [.7, .4, 1], [1, .65, .2]], gem: [[.95, .2, .3], [.25, .6, 1], [.3, .9, .45], [.75, .4, 1]],
+  apple: [[.9, .15, .15], [.95, .3, .2], [.55, .85, .25], [.9, .2, .3]]
+};
+const XD_GOLD = [1, .82, .25];
+function xdItemCol(item, kd, gold) {
+  if (gold) return item === 'flake' || item === 'ghost' ? [1, .97, .8] : XD_GOLD;
+  if (XD_PAL[item]) return XD_PAL[item][kd % XD_PAL[item].length];
+  return item === 'coin' ? XD_GOLD : item === 'star' ? [1, .9, .25] : item === 'flake' ? [.8, .95, 1] : [.97, .97, 1];
+}
+function xdDrawItem(X, th, it, t, FY, now, P) {
+  const gold = it.v > 1, sc = gold ? 1.6 : 1, bob = Math.sin(t * 2.4 + it.ph) * .14, x = it.x, z = it.z, y = FY + (gold ? 1.5 : .95) + bob, spin = t * 2 + it.ph, cc = xdItemCol(th.item, it.kd, gold), em = cc.map(v => v * .32);
+  X.T(x, FY + .07, z).part('cyl', 1.25 * sc, .02, 1.25 * sc, [.05, .05, .07], null, 0, 12); X.T(x, FY + .09, z).part('cyl', .98 * sc, .02, .98 * sc, cc.map(v => .45 + v * .55), cc.map(v => .25 + v * .45), 0, 12);   // a dark shadow with a bright pad on it, so things show up in busy places
+  switch (th.item) {
+    case 'egg': X.T(x, y, z).RY(spin * .4).part('sph', .6 * sc, .82 * sc, .6 * sc, cc, em, 0, 2); X.T(x, y + .08 * sc, z).part('cyl', .62 * sc, .13 * sc, .62 * sc, [1, 1, 1], null, 0, 4); X.T(x, y - .2 * sc, z).part('cyl', .5 * sc, .09 * sc, .5 * sc, gold ? [1, .6, .1] : [.35, .7, 1], null, 0, 4); break;
+    case 'coin':
+      if (gold) { X.T(x, y - .15, z).RY(spin * .35).part('cube', 1.3, .75, .85, [.5, .3, .12], null, 0, 0); X.T(x, y + .32, z).RY(spin * .35).part('cube', 1.34, .22, .9, XD_GOLD, [.5, .38, .08], 0, 2); X.T(x, y - .05, z).RY(spin * .35).T(0, 0, .44).part('cube', .22, .3, .08, XD_GOLD, [.5, .38, .08], 0, 2); }
+      else { X.T(x, y, z).RY(spin).RX(1.5708).part('cyl', .85, .14, .85, XD_GOLD, [.45, .33, .05], 0, 2); X.T(x, y, z).RY(spin).RX(1.5708).part('cyl', .6, .17, .6, [.9, .65, .12], null, 0, 4); }
+      break;
+    case 'star': X.T(x, y, z).RY(spin).part('octa', 1.05 * sc, 1.05 * sc, .42 * sc, cc, [.5, .45, .1], 0, 2); X.T(x, y, z).RY(spin).RZ(.7854).part('octa', 1.05 * sc, 1.05 * sc, .42 * sc, cc, [.5, .45, .1], 0, 2); break;
+    case 'candy': X.T(x, y - .45 * sc, z).part('cyl', .09 * sc, .8 * sc, .09 * sc, [.97, .97, .97], null, 0, 4); X.T(x, y + .1 * sc, z).RY(spin * .5).part('sph', .75 * sc, .75 * sc, .75 * sc, cc, em, 0, 2); X.T(x, y + .1 * sc, z).RY(spin * .5).part('cyl', .79 * sc, .14 * sc, .79 * sc, [1, 1, 1], null, 0, 4); break;
+    case 'gem': X.T(x, y, z).RY(spin).part('octa', .75 * sc, 1.05 * sc, .75 * sc, cc, em, 0, 2); break;
+    case 'flake': for (let k = 0; k < 3; k++) X.T(x, y, z).RY(spin * .6 + k * 1.0472).part('cube', 1.9 * sc, .12, .2 * sc, gold ? cc : [.5, .85, 1], [.2, .4, .6], 0, 4); X.T(x, y, z).RY(spin * .6).part('octa', .5 * sc, .3 * sc, .5 * sc, [.75, .95, 1], [.25, .45, .6], 0, 2); break;
+    case 'ghost': {
+      const yaw = P ? Math.atan2(P.x - x, P.z - z) : 0, c2 = gold ? [1, .93, .55] : [.97, .97, 1];
+      X.T(x, y + .1, z).RY(yaw).part('sph', .8 * sc, .9 * sc, .8 * sc, c2, [.25, .25, .3], 0, 2); X.T(x, y - .38 * sc, z).RY(yaw).part('cone', .8 * sc, .55 * sc, .8 * sc, c2, [.2, .2, .25], 0, 0);
+      X.T(x, y + .18 * sc, z).RY(yaw).T(-.15 * sc, 0, .34 * sc).part('sph', .12 * sc, .16 * sc, .1 * sc, [.05, .05, .1], null, 0, 4); X.T(x, y + .18 * sc, z).RY(yaw).T(.15 * sc, 0, .34 * sc).part('sph', .12 * sc, .16 * sc, .1 * sc, [.05, .05, .1], null, 0, 4); break;
+    }
+    case 'apple': X.T(x, y, z).RY(spin * .4).part('sph', .72 * sc, .66 * sc, .72 * sc, cc, em, 0, 2); X.T(x, y + .38 * sc, z).part('cube', .06 * sc, .2 * sc, .06 * sc, [.4, .26, .12], null, 0, 4); X.T(x + .12 * sc, y + .42 * sc, z).RZ(-.5).part('cube', .22 * sc, .05 * sc, .12 * sc, [.3, .75, .25], null, 0, 4); break;
+    default: X.T(x, y, z).RY(spin).part('octa', .7 * sc, .9 * sc, .7 * sc, cc, em, 0, 2);
+  }
+  if (gold) { const pl = .6 + .4 * Math.sin(t * 5 + it.ph); X.T(x, FY + 7, z).part('cyl', .3, 14, .3, XD_GOLD, [pl, pl * .85, pl * .3], 0, 12); X.T(x, FY + .09, z).part('cyl', 2.2 + .2 * pl, .03, 2.2 + .2 * pl, XD_GOLD, [pl * .8, pl * .65, .1], 0, 12); }   // a beam and a gold ring on the floor: this one is worth 5
+}
+XFG.collect = {
+  startText(def, who) { return `${who} started it — wait for GO, then run into the ${def.th.noun} to take them!`; },
+  init(E) { const c = E.gm && E.gm.cfg; return { batter: -1, ph: 1, goAt: performance.now() + ((c && c.cd) || 3500), t0: 0, it: new Map(), val: {}, n: {}, k3: 0 }; },
+  view(E, g, v) {
+    if (!v) return; const s = g.s, now = performance.now(); s.ph = v.ph;
+    if (v.ph === 1) s.goAt = now + v.cd; else if (!s.t0) s.t0 = now - (v.t || 0);
+    for (const q of v.p || []) { s.val[q[0]] = q[1]; s.n[q[0]] = q[2]; }
+    const seen = new Set();
+    for (const a of v.it || []) { seen.add(a[0]); if (!s.it.has(a[0])) s.it.set(a[0], { id: a[0], x: a[1], z: a[2], v: a[3], kd: a[4], at: now - a[5], born: now, ph: Math.random() * 6 }); }
+    for (const [id, it] of s.it) if (!seen.has(id) && now - it.born > 1500) s.it.delete(id);   // one that the server no longer lists has been taken or has gone
+  },
+  ev(E, g, m, now) {
+    const s = g.s, P = E.P, th = g.th;
+    if (m.e === 'go') { s.ph = 2; s.t0 = now; E.gxPop('GO!', '', 'hr'); xwSfx('go'); }
+    else if (m.e === 'it') s.it.set(m.id, { id: m.id, x: m.x, z: m.z, v: m.v, kd: m.kd, at: now, born: now, ph: Math.random() * 6 });
+    else if (m.e === 'gone') s.it.delete(m.id);
+    else if (m.e === 'got') {
+      const it = s.it.get(m.id); s.it.delete(m.id); s.val[m.i] = m.tot; s.n[m.i] = m.n;
+      if (it && !xgRM()) XC.spark(it.x, 1, it.z, m.v > 1 ? 18 : 7, m.v > 1 ? XD_GOLD : xdItemCol(th.item, it.kd, false), 4, .6);
+      if (m.i === P.i) { xwSfx(m.v > 1 ? 'cheer' : 'xcollect'); if (m.v > 1) E.gxPop(`+${m.v}!`, th.gold, 'hr'); }
+    }
+  },
+  draw(E, g, X, t, dt, now, FY) {
+    const s = g.s, c = g.cfg, th = g.th, P = E.P; if (!c || !P) return; X.begin(0, 0, 0, 0, 1);
+    if (s.ph === 1) { const k = Math.ceil((s.goAt - now) / 1000); if (k >= 1 && k <= 3 && k !== s.k3) { s.k3 = k; E.gxPop(String(k), '', ''); xwSfx(k === 1 ? 'ready' : 'ui'); } }
+    for (const it of s.it.values()) {
+      if (c.life - (now - it.at) < 3000 && Math.floor(now / 150) % 2) continue;   // about to go: blinks
+      xdDrawItem(X, th, it, t, FY, now, P);
+    }
+  },
+  hud(E, g, now) {
+    const s = g.s, c = g.cfg, P = E.P, def = g.def, th = g.th, me = P.i, v = s.val[me] | 0, n = s.n[me] | 0;
+    const ids = Object.keys(s.val).map(Number), pos = 1 + ids.filter(i => i !== me && (s.val[i] | 0) > v).length;
+    const tm = s.ph === 1 ? 'get ready…' : Math.max(0, c.lim - Math.floor((now - s.t0) / 1000)) + ' s left';
+    return `${def.e} <b>${esc(def.n.toUpperCase())}</b> · ${tm} · <b>${n}</b> ${n === 1 ? th.one : th.noun}${v !== n ? ' (' + v + ' points)' : ''}${ids.length > 1 ? ` · you are <b>${xrOrd(pos)}</b> of ${ids.length}` : ''}`;
+  },
+  rowText(m, r) { return `${r.pts} pts${r.x ? ' · ' + esc(r.x) : ''}`; }
+};
 /* =====================================================================
    v17 — SPORTS part 1: the SPORTS page (a tab, a slide and a row on the front screen), the options of a table tennis match, the code box and the board.
    Five sports to play against bots, friends or whoever is online. Table tennis is new (its match screen is in sport2.js); soccer, penalty shootouts,
@@ -27712,7 +29042,7 @@ const XSPCAT = (() => {
     { id: 'pen', go: 'pen', em: '🥅', name: 'Penalty Shootout', h1: 18, h2: 52, tag: '3D · SHOOT AND DIVE', sh: 'Five kicks each, then sudden death',
       d: 'Five kicks each, then sudden death. Take on a goalkeeper legend, or face another player: you shoot, they dive, then you swap.', kw: 'penalty penalties shootout keeper goalkeeper football soccer legend duel' },
     { id: 'bw', go: 'arc', ar: 'bw', em: '🎳', name: 'Bowling', h1: 330, h2: 24, tag: '3D · REAL PHYSICS', sh: 'Strikes, spares and gutter balls',
-      d: 'A real 3D lane: pick where you stand, aim, hook the ball and throw. The pins really knock each other over. Strikes, spares and gutter balls — alone, with friends, or with whoever is at the alley.', kw: 'bowling alley strike spare pins lane' },
+      d: 'A real 3D lane: press the ball and swipe it up the lane, like a real bowling ball (where you let go, your swipe direction, speed and curve decide where you stand, aim, how hard and how much it hooks). Or use the four sliders. The pins really knock each other over. Strikes, spares and gutter balls — alone, with friends, or with whoever is at the alley.', kw: 'bowling alley strike spare pins lane' },
     { id: 'dt', go: 'arc', ar: 'dt', em: '🎯', name: 'Darts', h1: 120, h2: 175, tag: '3D · REAL PHYSICS', sh: 'Aim, steady your hand, throw',
       d: 'A real 3D dartboard: aim, steady your hand and throw. The dart flies in an arc, can clip a wire or bounce off another dart. Count down from 101, 201, 301 or 501 and finish on a double.', kw: 'darts dart bullseye 501 301 checkout board' }
   ];
