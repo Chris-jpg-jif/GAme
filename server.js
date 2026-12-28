@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v18.18 — by Chris and Adam
+  EXPLODED UNIVERSE v18.20 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved) or DATA_DIR (a folder for it), PASSPORT_KEY (optional), NO_MIRROR=1
@@ -3154,8 +3154,11 @@ function stats(r, u) { return { dealt: u.dealt, taken: u.taken, crits: u.crit, p
 /* ============================ PENALTY SHOOTOUT vs SOCCER LEGENDS ============================
    v12: you aim ANYWHERE in the goal (aim x / y), pick the power (a moving meter) and a curve; the keeper reads you according to how strong you are,
    and when YOU keep goal the legend's body language gives a "tell" (not always true). Everything is decided here; the 3D client replays exactly what
-   happened. Old clients (dir 0-2 + high / low) still work. Goal coordinates: x -1..1 = post to post (7.32 m), y 0..1 = grass to crossbar (2.44 m). */
+   happened. Old clients (dir 0-2 + high / low) still work. Goal coordinates: x -1..1 = post to post, y 0..1 = grass to crossbar.
+   v18.19: the result of a kick is no longer rolled: PNP.resolve() plays the kick with a ball simulation (flight, curl, bounces, posts, bar, net, the keeper's body and gloves) and the answer carries
+   the finished flight (last.tr) that every screen replays. The four numbers of a kick (ax, ay, pow, cv) and the dive (dx, dy) are the same as before. */
 const PEN_ZX = [-0.7, 0, 0.7];
+const PEN_SC = [1.2, 1.25, 1.2, 1.3, 1.4];       // v18.19: how big each legend is as a keeper (the browser draws them this big): the size is part of the keeper's reach in the physics (PNP, srcxw/xw_g_penp.js)
 const penZone = x => (x < -0.34 ? 0 : x > 0.34 ? 2 : 1);
 const gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) * 1.2247; };   // roughly N(0, 1)
 // The stronger your hero, the sharper the legend plays: keeper reads and shot accuracy scale with your power.
@@ -3207,8 +3210,8 @@ function penOppShot(P) {
   let zone;
   if (Math.random() < sk * 0.8) { const min = Math.min(...hist); zone = pick([0, 1, 2].filter(d => hist[d] === min)); } else zone = Math.floor(Math.random() * 3);
   const hi = Math.random() < 0.45;
-  const ax = zone === 0 ? -(0.52 + 0.42 * Math.random()) : zone === 2 ? 0.52 + 0.42 * Math.random() : (Math.random() - 0.5) * 0.5;
-  const ay = hi ? 0.6 + 0.34 * Math.random() : 0.1 + 0.34 * Math.random();
+  const ax = zone === 0 ? -(0.5 + 0.36 * Math.random()) : zone === 2 ? 0.5 + 0.36 * Math.random() : (Math.random() - 0.5) * 0.5;
+  const ay = hi ? 0.55 + 0.22 * Math.random() : 0.1 + 0.32 * Math.random();
   const pw = clampF(0.58 + 0.28 * Math.random() + L.base * 0.9, 0.4, 0.97);
   const trueTell = clampF(0.8 - 0.55 * sk, 0.22, 0.7);
   const tell = Math.random() < trueTell ? zone - 1 : pick([-1, 0, 1].filter(d => d !== zone - 1));
@@ -3222,29 +3225,16 @@ function penShot(P, m) {
   const sk = P.skill;
   let ax, ay;
   if (Number.isFinite(Number(m.ax))) { ax = clampF(Number(m.ax), -1.6, 1.6); ay = clampF(Number(m.ay), -0.25, 1.6); }
-  else { const dir = clampN(m.dir, 0, 2); ax = PEN_ZX[dir] * 1.1; ay = m.h ? 0.78 : 0.28; }
+  else { const dir = clampN(m.dir, 0, 2); ax = PEN_ZX[dir] * 1.1; ay = m.h ? 0.68 : 0.28; }
   const pw = clampF(Number(m.pow) || 0, 0, 1), cv = clampF(Number(m.cv) || 0, -1, 1);
   const pressure = (P.round > 5 || (P.kicks[0] >= 4 && P.score[0] <= P.score[1])) ? 1.18 : 1;       // sudden death and last kicks shake the hand a little
-  const wild = pw > 0.9 ? (pw - 0.9) * 10 : 0;                                                      // 0..1 above the sweet spot of the meter
-  const sg = (0.04 + 0.28 * wild * wild + 0.045 * Math.abs(cv) + (pw < 0.3 ? 0.04 : 0)) * pressure;
-  const bx = ax + gauss() * sg, by = clampF(ay + gauss() * sg * 0.8, 0.02, 2);
-  const read = Math.random() < sk * 0.82;
-  let kx, ky;
-  if (read) { const e = 0.2 * (1 - sk) + 0.08; kx = bx + gauss() * e * 1.2; ky = by + gauss() * e; }
-  else { kx = Math.random() * 1.7 - 0.85; ky = 0.12 + Math.random() * 0.7; }
-  kx = clampF(kx, -0.95, 0.95); ky = clampF(ky, 0.05, 0.9);
-  const tb = Math.abs(bx) > 0.74 && by > 0.66;                                                      // the top bins: very hard to save
-  const rx = (0.3 + 0.22 * sk) * (pw < 0.32 ? 1.5 : pw > 0.8 ? 0.9 : 1) * (tb ? 0.55 : 1), ry = (0.38 + 0.15 * sk) * (tb ? 0.6 : 1);
-  let res, goal = false;
-  if (by > 1.08) res = 'over';
-  else if (Math.abs(bx) > 1.07) res = 'wide';
-  else if (Math.abs(bx) > 0.965 || by > 0.95) { res = Math.abs(bx) > 0.965 ? 'post' : 'bar'; goal = Math.random() < 0.38; }
-  else { const sv = Math.abs(kx - bx) < rx && Math.abs(ky - by) < ry && Math.random() < 0.97 - 0.2 * Math.max(0, pw - 0.55); res = sv ? 'save' : 'goal'; goal = !sv; }
+  const X = PNP.resolve({ ax, ay, pw, cv, pressure }, { sk, s: PEN_SC[P.i] || 1.25 });     // the ball is played (its flight, the keeper, the woodwork): see PNP
+  const bx = X.bx, by = X.by, kx = X.kx, ky = X.ky, res = X.res, goal = X.goal, tb = X.tb;
   const perfect = goal && res === 'goal' && pw >= 0.66 && pw <= 0.9;
   P.kicks[0] += 1; P.stats.shots += 1;
   if (goal) { P.score[0] += 1; P.stats.goals += 1; P.streak += 1; P.best = Math.max(P.best, P.streak); if (tb && res === 'goal') P.stats.tops += 1; if (perfect) P.stats.perfect += 1; } else P.streak = 0;
   if (res === 'save') P.stats.savedBy += 1;
-  P.last = { who: 'you', dir: penZone(bx), h: by > 0.55 ? 1 : 0, kdir: penZone(kx), goal, saved: res === 'save', miss: res === 'over' || res === 'wide' || ((res === 'post' || res === 'bar') && !goal), res, bx: r2(bx), by: r2(by), kx: r2(kx), ky: r2(ky), pw: r2(pw), cv: r2(cv), tb, pf: perfect };
+  P.last = { who: 'you', dir: penZone(bx), h: by > 0.55 ? 1 : 0, kdir: penZone(kx), goal, saved: res === 'save', miss: res === 'over' || res === 'wide' || ((res === 'post' || res === 'bar') && !goal), res, bx: r2(bx), by: r2(by), kx: r2(kx), ky: r2(ky), pw: r2(pw), cv: r2(cv), tb, pf: perfect, ht: X.ht, held: X.held, v: r2(X.v), tr: X.tr };
   P.log.push(goal ? (res === 'goal' ? (tb ? '⚽ TOP BINS!' : '⚽ GOAL!') : '⚽ OFF THE WOODWORK AND IN!') : res === 'save' ? '🧤 Saved by ' + P.L.n : res === 'post' || res === 'bar' ? '🥅 Hit the ' + (res === 'post' ? 'post' : 'bar') + '!' : '💨 ' + (res === 'over' ? 'Over the bar!' : 'Wide!'));
   P.phase = 'save';
   P.next = penOppShot(P);
@@ -3252,20 +3242,22 @@ function penShot(P, m) {
 }
 // the legend's kick: YOU dive
 function penDive(P, m) {
-  const sk = P.skill, nx = P.next || penOppShot(P);
+  const nx = P.next || penOppShot(P);
   let dx, dy;
   if (Number.isFinite(Number(m.dx))) { dx = clampF(Number(m.dx), -1.2, 1.2); dy = clampF(Number(m.dy), 0, 1.2); }
   else { dx = PEN_ZX[clampN(m.dir, 0, 2)] * 1.1; dy = 0.42; }
   P.dives[penZone(dx)] += 1;
-  const reach = Math.abs(dx - nx.ax) < 0.52 && Math.abs(dy - nx.ay) < 0.58;
-  let res, goal = false;
-  if (nx.miss === 'wide' || nx.miss === 'over') res = nx.miss;
-  else if (nx.miss === 'post') { res = Math.random() < 0.5 ? 'post' : 'bar'; goal = nx.postIn; }
-  else { const sv = reach && Math.random() < clampF(0.9 - 0.55 * sk, 0.28, 0.82); res = sv ? 'save' : 'goal'; goal = !sv; }
+  // the legend's plan (rolled when the phase started: where, how hard, how much curl, and whether he is going to miss) becomes a real kick: a miss is an aim that is not in the goal, a "post" is an aim at the post or the bar
+  let ax = nx.ax, ay = nx.ay;
+  if (nx.miss === 'wide') ax = (ax < 0 ? -1 : 1) * (1.12 + 0.25 * Math.random());
+  else if (nx.miss === 'over') ay = 1.15 + 0.3 * Math.random();
+  else if (nx.miss === 'post') { if (Math.random() < 0.5) ax = (ax < 0 ? -1 : 1) * (0.93 + 0.09 * Math.random()); else ay = 0.8 + 0.14 * Math.random(); }
+  const X = PNP.resolve({ ax, ay, pw: nx.pw, cv: nx.cv, pressure: 1 }, { dx, dy, s: 1.2 });
+  const res = X.res, goal = X.goal;
   P.kicks[1] += 1;
   if (goal) P.score[1] += 1;
   if (res === 'save') P.stats.saves += 1;
-  P.last = { who: 'opp', dir: penZone(nx.ax), h: nx.ay > 0.55 ? 1 : 0, kdir: penZone(dx), goal, saved: res === 'save', miss: res === 'over' || res === 'wide' || ((res === 'post' || res === 'bar') && !goal), res, bx: r2(nx.ax), by: r2(nx.ay), kx: r2(dx), ky: r2(dy), pw: r2(nx.pw), cv: r2(nx.cv) };
+  P.last = { who: 'opp', dir: penZone(X.bx), h: X.by > 0.55 ? 1 : 0, kdir: penZone(dx), goal, saved: res === 'save', miss: res === 'over' || res === 'wide' || ((res === 'post' || res === 'bar') && !goal), res, bx: r2(X.bx), by: r2(X.by), kx: r2(dx), ky: r2(dy), pw: r2(nx.pw), cv: r2(nx.cv), ht: X.ht, held: X.held, v: r2(X.v), tr: X.tr };
   P.log.push(goal ? '😬 ' + P.L.n + ' scores!' : res === 'save' ? '🧤 YOU SAVED IT!' : res === 'post' || res === 'bar' ? '🥅 It hits the ' + (res === 'post' ? 'post' : 'bar') + '!' : '🎉 ' + P.L.n + ' missed!');
   P.round = P.kicks[1] + 1;
   P.phase = 'shoot'; P.next = null;
@@ -14029,28 +14021,19 @@ function pdStart(D) {
 }
 function pdStep(D) { D.pick = [null, null]; D.dl = Date.now() + (D.kicks[0] + D.kicks[1] === 0 ? PD.FIRST : PD.WAIT + PD.ANIM); }   // (after a kick the screens need a few seconds to play it)
 /* ---------- the kick: the server decides everything once both choices are in ---------- */
-function pdKickCalc(D, kk, sh, dv) {
+function pdKickCalc(D, kk, sh, dv) {      // v18.19: the kick is played by the ball physics (PNP in xw_g_penp.js); the keeper is a person, so his dive (dx, dy) is where his gloves go
   const pw = pdNum(sh.pow, 0, 1, 0.6), cv = pdNum(sh.cv, -1, 1, 0), ax = pdNum(sh.ax, -1.6, 1.6, 0), ay = pdNum(sh.ay, -0.25, 1.6, 0.5);
   const dx = pdNum(dv.dx, -1.2, 1.2, 0), dy = pdNum(dv.dy, 0, 1.2, 0.42);
   const pressure = (D.round > 5 || (D.kicks[kk] >= 4 && D.score[kk] <= D.score[1 - kk])) ? 1.18 : 1;
-  const wild = pw > 0.9 ? (pw - 0.9) * 10 : 0;
-  const sg = (0.04 + 0.28 * wild * wild + 0.045 * Math.abs(cv) + (pw < 0.3 ? 0.04 : 0)) * pressure;
-  const bx = ax + gauss() * sg, by = clampF(ay + gauss() * sg * 0.8, 0.02, 2);
-  const tb = Math.abs(bx) > 0.74 && by > 0.66;                                   // the top bins: very hard to reach
-  const rx = 0.44 * (pw < 0.32 ? 1.5 : pw > 0.8 ? 0.9 : 1) * (tb ? 0.55 : 1), ry = 0.5 * (tb ? 0.6 : 1);
-  let res, goal = false;
-  if (by > 1.08) res = 'over';
-  else if (Math.abs(bx) > 1.07) res = 'wide';
-  else if (Math.abs(bx) > 0.965 || by > 0.95) { res = Math.abs(bx) > 0.965 ? 'post' : 'bar'; goal = Math.random() < 0.38; }
-  else { const sv = Math.abs(dx - bx) < rx && Math.abs(dy - by) < ry && Math.random() < 0.97 - 0.2 * Math.max(0, pw - 0.55); res = sv ? 'save' : 'goal'; goal = !sv; }
-  return { res, goal, tb, perfect: goal && res === 'goal' && pw >= 0.66 && pw <= 0.9, bx, by, dx, dy, pw, cv };
+  const X = PNP.resolve({ ax, ay, pw, cv, pressure }, { dx, dy, s: 1.2 });
+  return { res: X.res, goal: X.goal, tb: X.tb, perfect: X.goal && X.res === 'goal' && pw >= 0.66 && pw <= 0.9, bx: X.bx, by: X.by, dx, dy, pw, cv, ht: X.ht, held: X.held, v: X.v, tr: X.tr };
 }
 function pdResolve(D) {
   const kk = pdKicker(D), ko = 1 - kk, x = pdKickCalc(D, kk, D.pick[kk] || {}, D.pick[ko] || {});
   D.kicks[kk] += 1; D.seq += 1; D.st[kk].shots += 1;
   if (x.goal) { D.score[kk] += 1; D.st[kk].goals += 1; D.streak[kk] += 1; D.best[kk] = Math.max(D.best[kk], D.streak[kk]); if (x.tb && x.res === 'goal') D.st[kk].tops += 1; if (x.perfect) D.st[kk].perfect += 1; } else D.streak[kk] = 0;
   if (x.res === 'save') { D.st[ko].saves += 1; D.st[kk].savedBy += 1; }
-  const base = { dir: penZone(x.bx), h: x.by > 0.55 ? 1 : 0, kdir: penZone(x.dx), goal: x.goal, saved: x.res === 'save', miss: x.res === 'over' || x.res === 'wide' || ((x.res === 'post' || x.res === 'bar') && !x.goal), res: x.res, bx: r2(x.bx), by: r2(x.by), kx: r2(x.dx), ky: r2(x.dy), pw: r2(x.pw), cv: r2(x.cv), tb: x.tb, pf: x.perfect };
+  const base = { dir: penZone(x.bx), h: x.by > 0.55 ? 1 : 0, kdir: penZone(x.dx), goal: x.goal, saved: x.res === 'save', miss: x.res === 'over' || x.res === 'wide' || ((x.res === 'post' || x.res === 'bar') && !x.goal), res: x.res, bx: r2(x.bx), by: r2(x.by), kx: r2(x.dx), ky: r2(x.dy), pw: r2(x.pw), cv: r2(x.cv), tb: x.tb, pf: x.perfect, ht: x.ht, held: x.held, v: r2(x.v), tr: x.tr };
   D.lastFor = [null, null]; D.lastFor[kk] = Object.assign({ who: 'you' }, base); D.lastFor[ko] = Object.assign({ who: 'opp' }, base);
   D.round = Math.floor((D.kicks[0] + D.kicks[1]) / 2) + 1;
   const e = penCheckEnd(D);
@@ -14133,6 +14116,244 @@ function pdTick() {
     }
   }
 }
+/* =====================================================================================================
+   v18.19 — PENALTY PHYSICS (server part 6): the penalty kick is played by a real ball simulation.
+   Before, the server rolled dice for the result (saved, post, bar, wide …) and the 3D screen replayed a made-up flight. Now the ball is a body:
+   gravity, air drag, the Magnus force of its spin (a curled shot really bends), bounces on the grass, hits on the posts and the crossbar, the net,
+   the boards, and the keeper (a body, two arms and two gloves that really move while he dives). The result of the kick is whatever happens:
+   a ball that hits the post and rolls in is a goal, a parry that falls into the goal is a goal, a ball the keeper only touched with a finger is still saved or not by the simulation.
+   The server runs the simulation (so nobody can cheat) and sends the finished flight (a "trace": the ball's place 60 times a second, the sounds to play and how the keeper moved)
+   so every screen shows exactly the same kick. Units are metres in the stadium of the soccer game: the goal line is x = 28, the posts are at z = ±4.2 and the bar at y = 2.9.
+   The numbers a player gives are still the same four: where (ax, ay: -1..1 post to post, 0..1 grass to bar), how hard (pw 0..1) and how much curl (cv -1..1).
+   A swipe on the screen, the old aiming + meter and the legends' own choices all end here. Test: srcxw tests pen19.js (the PNP part is between the PNP markers).
+   ===================================================================================================== */
+/*PNP:BEGIN*/
+const PNP = (() => {
+  const L = 28, GW = 4.2, GH = 2.9, GD = 3.6, SPOT = 10, PR = .16, R = .3, BARY = GH - .17;     // the stadium (as in the browser's SK): goal line, half width, height, net depth, penalty spot, post radius, ball radius, the bar's middle
+  const G = 9.81, KD = .0085, KM = .0175, WMAX = 70, DT = 1 / 240, SUB = 4, TMAX = 3.3, KX = L - .55;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const fin = (v, d) => { v = Number(v); return Number.isFinite(v) ? v : d; };
+  const smooth = u => { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); };
+  const gauss = rng => { let s = 0; for (let i = 0; i < 4; i++) s += rng(); return (s - 2) * 1.2247; };
+  const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
+
+  /* ---------- the flight with nothing in the way, up to the goal line (the aiming works on this; the real kick uses the same forces) ---------- */
+  function fly(v0, az, el, wy) {
+    const ce = Math.cos(el);
+    let x = L - SPOT, y = R, z = 0, vx = v0 * ce * Math.cos(az), vy = v0 * Math.sin(el), vz = v0 * ce * Math.sin(az), t = 0, w = wy;
+    for (let i = 0; i < 720; i++) {
+      const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      vx += (-KD * sp * vx + KM * w * vz) * DT; vy += (-G - KD * sp * vy) * DT; vz += (-KD * sp * vz - KM * w * vx) * DT;
+      const nx = x + vx * DT, ny = y + vy * DT, nz = z + vz * DT;
+      if (nx >= L) { const k = (L - x) / (nx - x); return { z: z + (nz - z) * k, y: y + (ny - y) * k, t: t + DT * k, vx, vy, vz }; }
+      x = nx; y = ny; z = nz; t += DT; w *= 1 - .06 * DT;
+    }
+    return { z, y: -99, t, vx, vy, vz };
+  }
+  /* which launch angles make the ball cross the goal line at (zt, yt)? (azimuth: sideways, elevation: up). The curl is part of the flight, so a curled shot is aimed off to one side and bends back */
+  function solve(zt, yt, v0, wy) {
+    yt = Math.max(yt, R + .02);
+    let az = Math.atan2(zt, SPOT), el = .05;
+    for (let it = 0; it < 3; it++) {
+      let lo = -.25, hi = .75;
+      for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (fly(v0, az, m, wy).y < yt) lo = m; else hi = m; }
+      el = (lo + hi) / 2;
+      lo = -1; hi = 1;
+      for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (fly(v0, m, el, wy).z < zt) lo = m; else hi = m; }
+      az = (lo + hi) / 2;
+    }
+    return { az, el };
+  }
+
+  /* ---------- the keeper: a plan (when he jumps, how far, how high, how he leans) and where his body is at any moment ---------- */
+  // plan: s = his size, ts = when he starts (seconds after the boot hits the ball), td = how long the dive takes, hold = how long he stays stretched, up = how long he needs to get up,
+  //       dz = how far his middle moves sideways, lift = how high his middle goes, roll = how far he leans (negative = towards +z), jump = 1 for a jump straight up
+  function dive(kx, ky, s, o) {
+    o = o || {};
+    const zt = clamp(fin(kx, 0), -1.2, 1.2) * GW, yt = clamp(fin(ky, .4), 0, 1.2) * GH, side = zt < 0 ? -1 : 1, az = Math.abs(zt);
+    const jump = az < .55 * s;
+    let tilt = 0, dz, lift;
+    if (jump) { dz = zt * .55; lift = clamp(yt - 1.9 * s, 0, 1.5); }
+    else {
+      tilt = clamp(az / GW * 1.5 + (yt > .55 * GH ? .35 : .1), .2, 1.4);
+      const reach = 1.27 * s * Math.sin(tilt) + .68 * s * Math.cos(tilt);
+      dz = side * clamp(az - reach, 0, .95 * GW);
+      lift = clamp(yt - (.9 * s + 1.27 * s * Math.cos(tilt)), -.6 * s, 1.5);
+    }
+    const td = clamp(.16 + .08 * Math.abs(dz) + .08 * Math.abs(lift) + .06 * tilt, .2, .62);
+    return { s, ts: o.ts != null ? o.ts : -.04, td, hold: .55, up: .5, dz, lift, roll: jump ? 0 : -side * tilt, jump: jump ? 1 : 0 };
+  }
+  function pose(p, t) {
+    const e = smooth((t - p.ts) / p.td), t1 = p.ts + p.td + p.hold, gu = 1 - smooth((t - t1) / p.up);
+    const lift = p.jump ? p.lift * Math.sin(Math.PI * clamp((t - p.ts) / (p.td + p.hold), 0, 1)) : p.lift * e;
+    return { z: p.dz * e, lift: lift * gu, roll: p.roll * e * gu, dv: t >= p.ts && (t - t1) / p.up < .5 ? 1 : 0 };
+  }
+  // the keeper's parts at time t: spheres (k 'h' glove, 'H' head) and capsules (k 'a' arm, 'b' body, 'l' legs)
+  function shapes(p, t) {
+    const q = pose(p, t), s = p.s, ta = -q.roll, ca = Math.cos(ta), sa = Math.sin(ta), py = .9 * s + q.lift;
+    const P = (u, w) => [KX, Math.max(.05, py + u * ca - w * sa), q.z + u * sa + w * ca];
+    const out = [];
+    for (const sd of [-1, 1]) {
+      const sh = P(.72 * s, sd * .56 * s), h = q.dv ? P(1.27 * s, sd * .68 * s) : P(.17 * s, sd * .6 * s);
+      out.push({ k: 'h', a: h, b: h, r: .3 * s });
+      out.push({ k: 'a', a: sh, b: h, r: .22 * s });
+    }
+    out.push({ k: 'H', a: P(1.08 * s, 0), b: P(1.08 * s, 0), r: .45 * s });
+    out.push({ k: 'b', a: P(-.1 * s, 0), b: P(.72 * s, 0), r: .44 * s });
+    out.push({ k: 'l', a: P(-.9 * s, 0), b: P(-.1 * s, 0), r: .36 * s });
+    return out;
+  }
+  const closest = (a, b, c) => {     // the point of the segment a-b nearest to c (and how far along it is, 0..1)
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l2 = dx * dx + dy * dy + dz * dz;
+    const u = l2 < 1e-9 ? 0 : clamp(((c[0] - a[0]) * dx + (c[1] - a[1]) * dy + (c[2] - a[2]) * dz) / l2, 0, 1);
+    return [[a[0] + dx * u, a[1] + dy * u, a[2] + dz * u], u];
+  };
+
+  /* ---------- the kick: step the ball 240 times a second, remember where it is 60 times a second ---------- */
+  function sim(la, plan, o) {
+    o = o || {};
+    const vCatch = fin(o.vCatch, 20);
+    const ce = Math.cos(la.el);
+    let x = L - SPOT, y = R, z = 0, vx = la.v * ce * Math.cos(la.az), vy = la.v * Math.sin(la.el), vz = la.v * ce * Math.sin(la.az), w = la.wy || 0;
+    const frames = [], ev = [];
+    let t = 0, sub = 0, wood = '', kTouch = 0, kFirst = 0, goal = false, inNet = false, goalT = -1, out = '', held = null, restT = 0, ti = -1, nNet = 0, woodHit = 0;
+    const rec = () => frames.push(Math.round((x - L) * 100), Math.round(y * 100), Math.round(z * 100));
+    const evt = (code, aux, head) => {
+      const f = Math.max(0, Math.ceil(t * 60 - 1e-9));
+      const lastEv = ev[ev.length - 1];
+      if (code === 1 && lastEv && lastEv[1] === 1 && f - lastEv[0] < 3) return;
+      if (ev.length < 28) ev.push([f, code, Math.round(aux)]);
+      if (head && ti < 0) ti = f;
+    };
+    const touchBall = (cn, nrm, e, tangDamp) => {     // the ball bounces off something that does not move
+      const vn = vx * nrm[0] + vy * nrm[1] + vz * nrm[2];
+      if (vn < 0) { vx -= (1 + e) * vn * nrm[0]; vy -= (1 + e) * vn * nrm[1]; vz -= (1 + e) * vn * nrm[2]; }
+      vx *= tangDamp; vy *= tangDamp; vz *= tangDamp;
+      void cn;
+    };
+    rec();
+    let prev = plan ? shapes(plan, -.04 - DT) : null;
+    for (let i = 0; i < Math.round(TMAX / DT); i++) {
+      const px = x, pz = z;
+      t = (i + 1) * DT;
+      let kv = null, cur = null;
+      if (plan) { cur = shapes(plan, t); kv = (j, pt) => { const a = prev[j], b = cur[j], ua = closest(a.a, a.b, pt)[1]; const va = [(b.a[0] - a.a[0]) / DT, (b.a[1] - a.a[1]) / DT, (b.a[2] - a.a[2]) / DT], vb = [(b.b[0] - a.b[0]) / DT, (b.b[1] - a.b[1]) / DT, (b.b[2] - a.b[2]) / DT]; return [va[0] + (vb[0] - va[0]) * ua, va[1] + (vb[1] - va[1]) * ua, va[2] + (vb[2] - va[2]) * ua]; }; }
+      if (held) {   // the ball is in the keeper's glove
+        const h = cur[held.j].a, ph = prev[held.j].a;
+        x = h[0] + held.o[0]; y = Math.max(R, h[1] + held.o[1]); z = h[2] + held.o[2];
+        vx = (h[0] - ph[0]) / DT; vy = (h[1] - ph[1]) / DT; vz = (h[2] - ph[2]) / DT;
+        if (t >= held.until) { held = null; vx *= .4; vy *= .4; vz *= .4; }
+      } else {
+        const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        vx += (-KD * sp * vx + KM * w * vz) * DT; vy += (-G - KD * sp * vy) * DT; vz += (-KD * sp * vz - KM * w * vx) * DT;
+        if (inNet) { const f = Math.max(0, 1 - 5 * DT); vx *= f; vz *= f; vy *= Math.max(0, 1 - 1.5 * DT); }
+        x += vx * DT; y += vy * DT; z += vz * DT; w *= 1 - .06 * DT;
+        // the grass
+        if (y < R) {
+          y = R;
+          if (vy < -1.3) { evt(1, -vy * 10); vy = -vy * .62; vx *= .9; vz *= .9; w *= .7; } else { vy = 0; const f = Math.max(0, 1 - 1.6 * DT); vx *= f; vz *= f; w *= Math.max(0, 1 - 3 * DT); }
+        }
+        // the woodwork: two posts and the bar
+        for (const c of [[L, clamp(y, 0, GH), -GW], [L, clamp(y, 0, GH), GW], [L, BARY, clamp(z, -GW, GW)]]) {
+          const dx = x - c[0], dy = y - c[1], dz = z - c[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d < R + PR && d > 1e-6) {
+            const n = [dx / d, dy / d, dz / d], vn = vx * n[0] + vy * n[1] + vz * n[2];
+            x = c[0] + n[0] * (R + PR); y = c[1] + n[1] * (R + PR); z = c[2] + n[2] * (R + PR);
+            if (vn < -.5) {
+              const bar = c[2] !== -GW && c[2] !== GW;
+              if (!wood) wood = bar ? 'bar' : 'post';
+              woodHit++; evt(bar ? 3 : 2, -vn * 10, true); touchBall(c, n, .6, .97);
+            } else touchBall(c, n, .6, .99);
+          }
+        }
+        // the keeper
+        if (plan && !held) {
+          for (let j = 0; j < cur.length; j++) {
+            const sh = cur[j], [q, u] = closest(sh.a, sh.b, [x, y, z]), dx = x - q[0], dy = y - q[1], dz = z - q[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < R + sh.r && d > 1e-6) {
+              const n = [dx / d, dy / d, dz / d], kw = kv(j, q), rv = [vx - kw[0], vy - kw[1], vz - kw[2]], vn = rv[0] * n[0] + rv[1] * n[1] + rv[2] * n[2];
+              x = q[0] + n[0] * (R + sh.r); y = Math.max(R, q[1] + n[1] * (R + sh.r)); z = q[2] + n[2] * (R + sh.r);
+              if (vn >= 0) continue;
+              const rs = Math.sqrt(rv[0] * rv[0] + rv[1] * rv[1] + rv[2] * rv[2]), hand = sh.k === 'h' || (sh.k === 'a' && u > .55);
+              if (!kTouch) { kTouch = 1; kFirst = wood ? 0 : 1; }
+              if (hand && rs < vCatch && !goal) {   // slow enough: he holds it
+                const hj = sh.k === 'h' ? j : (j % 4 < 2 ? 0 : 2);
+                held = { j: hj, o: [clamp(x - cur[hj].a[0], -.25, .25), clamp(y - cur[hj].a[1], -.25, .25), clamp(z - cur[hj].a[2], -.25, .25)], until: t + .55 };
+                evt(5, rs * 10, true); break;
+              }
+              evt(4, rs * 10, true);
+              const e = hand ? .32 : .42;
+              vx = kw[0] + rv[0] - (1 + e) * vn * n[0]; vy = kw[1] + rv[1] - (1 + e) * vn * n[1]; vz = kw[2] + rv[2] - (1 + e) * vn * n[2];
+              vx *= .96; vy *= .96; vz *= .96;
+              break;
+            }
+          }
+        }
+        // the goal line, the net and the boards
+        if (px < L && x >= L && !out && !goal) {
+          const k = (L - px) / (x - px), zc = pz + (z - pz) * k, yc = y;
+          if (Math.abs(zc) < GW && yc < BARY) { goal = true; inNet = true; goalT = t; evt(8, Math.sqrt(vx * vx + vy * vy + vz * vz) * 10, true); }
+          else { out = yc >= BARY ? 'over' : 'wide'; evt(9, out === 'over' ? 1 : 0, true); }
+        }
+        if (inNet) {
+          if (!nNet && Math.sqrt(vx * vx + vy * vy + vz * vz) > 5 && x > L + .6) { nNet = 1; evt(6, Math.sqrt(vx * vx + vy * vy + vz * vz) * 10); }
+          if (x > L + GD - R) { x = L + GD - R; vx = -Math.abs(vx) * .12; }
+          if (Math.abs(z) > GW - R) { z = Math.sign(z) * (GW - R); vz *= -.2; }
+          if (y > GH - R) { y = GH - R; vy = -Math.abs(vy) * .1; }
+        } else if (!goal) {
+          const bx = L + .1 + R;
+          if (px < bx && x >= bx && y < 1.25 && !(Math.abs(z) < GW - R * .3 && y < GH)) { x = bx; vx = -Math.abs(vx) * .38; vz *= .85; evt(7, 40); }
+        }
+      }
+      if (++sub % SUB === 0) {
+        rec();
+        const spd = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (spd < .35 && y <= R + .02 && !held) restT += 4 * DT; else restT = 0;
+        if (restT > .3 && t > .6) break;
+        if (goal && t - goalT > 1.1) break;
+        if (x > L + 14 || Math.abs(z) > 24 || y > 16 || x < L - SPOT - 8) break;
+      }
+      prev = cur || prev;
+    }
+    if (frames.length < 6) rec();
+    const n = frames.length / 3;
+    if (ti < 0) ti = Math.max(0, n - 1);
+    return { frames, ev, ti, goal, wood, kTouch, kFirst, out, held: held ? 1 : ev.some(e => e[1] === 5) ? 1 : 0, n, tEnd: t };
+  }
+
+  /* ---------- a whole penalty: the numbers of the player (or of a legend) → the result ---------- */
+  // inp: { ax, ay, pw, cv, pressure, rng }  ·  kp: { sk (skill of a computer keeper) | dx, dy (where a person dives), s (size of the keeper) }
+  function resolve(inp, kp) {
+    const rng = inp.rng || Math.random;
+    const ax = clamp(fin(inp.ax, 0), -1.6, 1.6), ay = clamp(fin(inp.ay, .5), -.25, 1.6), pw = clamp(fin(inp.pw, .6), 0, 1), cv = clamp(fin(inp.cv, 0), -1, 1);
+    const v0 = 12 + 18 * pw, wy = -cv * WMAX, sol = solve(ax * GW, ay * GH, v0, wy);
+    const wild = pw > .9 ? (pw - .9) * 10 : 0;     // too wild a strike: the foot shakes
+    const sg = (.04 + .28 * wild * wild + .045 * Math.abs(cv) + (pw < .3 ? .04 : 0)) * fin(inp.pressure, 1);
+    const la = { v: v0 * (1 + gauss(rng) * .012), az: sol.az + gauss(rng) * sg * GW / SPOT, el: sol.el + gauss(rng) * sg * .8 * GH / SPOT, wy };
+    const cr = fly(la.v, la.az, la.el, wy), bx = cr.z / GW, by = clamp(cr.y / GH, .02, 2);
+    const s = fin(kp.s, 1.2);
+    let kx, ky, plan = null, vCatch = 20, sk = null;
+    if (kp.sk != null) {   // a computer keeper: sometimes he reads the shooter, sometimes he guesses
+      sk = clamp(fin(kp.sk, .5), .1, 1); vCatch = 15 + 10 * sk;
+      if (rng() < clamp(sk * .82 + .12, 0, .97)) { const e = .2 * (1 - sk) + .08; kx = bx + gauss(rng) * e * 1.2; ky = by + gauss(rng) * e; }
+      else { kx = rng() * 1.7 - .85; ky = .12 + rng() * .7; }
+      kx = clamp(kx, -.95, .95); ky = clamp(ky, .05, .9);
+    } else { kx = clamp(fin(kp.dx, 0), -1.2, 1.2); ky = clamp(fin(kp.dy, .42), 0, 1.2); }
+    if (!kp.none) plan = dive(kx, ky, s);
+    const r = sim(la, plan, { vCatch });
+    let res;
+    if (r.goal) res = r.wood || 'goal';
+    else if (r.kTouch && (r.kFirst || !r.wood)) res = 'save';
+    else if (r.wood) res = r.wood;
+    else res = r.out === 'over' ? 'over' : r.out === 'wide' ? 'wide' : r.kTouch ? 'save' : 'wide';
+    const goal = r.goal, tb = goal && res === 'goal' && Math.abs(bx) > .74 && by > .66;
+    const tr = { n: r.n, f: 60, b: r.frames, ev: r.ev, ti: r.ti, w: r1(wy), v: r1(la.v), ks: s, kp: plan ? { s, ts: r3(plan.ts), td: r3(plan.td), hold: plan.hold, up: plan.up, dz: r3(plan.dz), lift: r3(plan.lift), roll: r3(plan.roll), jump: plan.jump } : null };
+    return { res, goal, ht: r.kTouch ? 1 : 0, held: r.held, tb, bx, by, kx, ky, v: la.v, tr, sk };
+  }
+
+  return { K: { L, GW, GH, GD, SPOT, PR, R, G, KD, KM, WMAX, BARY, KX }, fly, solve, dive, pose, shapes, sim, resolve, gauss };
+})();
+/*PNP:END*/
 /* =====================================================================================================
    v18 — WORLDS (server part 5): the room worlds — laser rooms (lr), escape rooms (er), three monkeys (tm) and the fun server (fs).
    Where you stand is told by your own screen (the server only lets you move as fast as a person can); what a puzzle needs, who may see or hear what,
@@ -20710,7 +20931,7 @@ server.on('upgrade', (req, socket) => {
 server.keepAliveTimeout = 125000; server.headersTimeout = 126000;   // longer than a hosting proxy keeps a connection open (the Node default of 5 s makes random 502 errors there)
 server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v18.18 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v18.20 listening on port ${PORT}`);
   console.log(faiStatusLine());
   console.log(`Node ${process.version} · page: ${HTML_FILE}${fs.existsSync(HTML_FILE) ? '' : '   ⚠️ NOT FOUND: put index.html in the same folder as server.js'}`);
   if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn('ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts. Players can still get their hero back (their browser keeps a signed copy) while PASSPORT_KEY (or ADMIN_CODE) stays the same. For a permanent save add a Render Disk and set DATA_DIR to its mount path (for example /var/data).');
