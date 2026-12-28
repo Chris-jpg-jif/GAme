@@ -911,6 +911,10 @@ body.insteal #bcast{top:calc(64px + var(--sat))}
 .sp-fire b{font-weight:400}
 .sp-ctl.save .sp-fire{background:linear-gradient(180deg,#3be8ff,#1a7a98);color:#012a33}
 .sp-fire:active{transform:translateY(4px);box-shadow:0 2px 0 #000}
+.sp-fh{display:none;padding:6px 14px;border-radius:12px;background:rgba(10,9,24,.92);border:3px solid var(--orange);box-shadow:0 4px 0 #000;font-weight:800;font-size:14px;text-align:center;max-width:min(440px,92vw)}
+.sp-fh.on{display:block}
+.sp-ctl.flick .sp-row{display:none}
+.sp-ctl.flick .sp-meter{margin-top:0}
 /* above the game */
 body.insoc .toasts{top:calc(130px + var(--sat))}
 body.insoc #bcast{top:calc(76px + var(--sat))}
@@ -14490,6 +14494,7 @@ function sxWire() {   // the buttons of the match screen (they are rebuilt every
     if ($$('.modal').length && e.code !== 'Escape') return;
     if (SX.mode === 'pen') {
       if (!SP.P) return;
+      if (SP.P.phase === 'shoot' && SPF.mode() === 'swipe' && /^(Space|Enter|Arrow(Left|Right|Up|Down)|Key[WASDQE])$/.test(e.code)) { e.preventDefault(); SPF.setMode('aim', true); if (e.code === 'Space' || e.code === 'Enter') return; }      // (the keys are for aiming: switch to aim mode for now)
       if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) spFire(); return; }
       const st = .07, kx = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code], ky = { ArrowUp: 1, KeyW: 1, ArrowDown: -1, KeyS: -1 }[e.code];
       if (kx || ky) { e.preventDefault(); if (!SP.busy) { SP.ax = spClamp(SP.ax + (kx || 0) * st, -1.2, 1.2); SP.ay = spClamp(SP.ay + (ky || 0) * st * 1.2, 0, 1.22); } return; }
@@ -14514,12 +14519,18 @@ function sxWire() {   // the buttons of the match screen (they are rebuilt every
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') SIN.sp = 0;
     if (e.code === 'Space' || e.code === 'KeyE') smKickEnd();
   });
-  addEventListener('blur', () => { if (S.inSoc && SX.mode === 'match') { sxKeysReset(); if (SM.inited) Net.send({ t: 'socin', x: 0, z: 0, sp: 0 }); } });
+  addEventListener('blur', () => { if (S.inSoc && SX.mode === 'match') { sxKeysReset(); if (SM.inited) Net.send({ t: 'socin', x: 0, z: 0, sp: 0 }); } if (SX.mode === 'pen') SPF.cancel(); });
   const root = $('#soccer');
   let jp = null;
   root.addEventListener('pointerdown', e => {
     if (!S.inSoc || e.target.closest('button,.modal,#sxEnd,#spEnd,input')) return;
     if (SX.mode === 'pen') {
+      if (SPF.on()) {   // v18.19: the swipe kick (press here, swipe at the goal, let go)
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const [x, y] = spLocal(e);
+        if (SPF.down(x, y, e.timeStamp, e.pointerId)) { SP.drag = e.pointerId; try { root.setPointerCapture(e.pointerId); } catch (_) { /* old browser */ } e.preventDefault(); }
+        return;
+      }
       if (spAim(e)) { SP.drag = e.pointerId; try { root.setPointerCapture(e.pointerId); } catch (_) { /* old browser */ } if (SP.P && SP.P.phase === 'save') spFire(); }
       return;
     }
@@ -14532,7 +14543,15 @@ function sxWire() {   // the buttons of the match screen (they are rebuilt every
     try { root.setPointerCapture(e.pointerId); } catch (_) { /* old browser */ }
   });
   root.addEventListener('pointermove', e => {
-    if (SX.mode === 'pen') { if (S.inSoc && (SP.drag === e.pointerId || e.pointerType === 'mouse')) spAim(e); return; }
+    if (SX.mode === 'pen') {
+      if (SPF.fs && SPF.fs.pid === e.pointerId) {
+        const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+        for (const c of (list && list.length ? list : [e])) { if (!SPF.fs) break; const [x, y] = spLocal(c); SPF.move(x, y, c.timeStamp || e.timeStamp); }
+        return;
+      }
+      if (S.inSoc && (SP.drag === e.pointerId || e.pointerType === 'mouse') && !SPF.on()) spAim(e);
+      return;
+    }
     if (!jp || e.pointerId !== jp.id) return;
     const knob = $('#sxJoy').firstElementChild;
     let dx = e.clientX - jp.x, dy = e.clientY - jp.y; const R = 54, l = Math.hypot(dx, dy);
@@ -14541,7 +14560,7 @@ function sxWire() {   // the buttons of the match screen (they are rebuilt every
     const m = Math.min(1, Math.hypot(dx, dy) / R); const dead = m < .18 ? 0 : (m - .18) / .82;
     SIN.jx = l > 1 ? dx / Math.hypot(dx, dy) * dead : 0; SIN.jy = l > 1 ? -dy / Math.hypot(dx, dy) * dead : 0;
   });
-  const jend = e => { if (SX.mode === 'pen') { if (SP.drag === e.pointerId) SP.drag = null; return; } if (!jp || e.pointerId !== jp.id) return; jp = null; SIN.jx = SIN.jy = 0; const j = $('#sxJoy'); if (j) j.classList.remove('on'); };
+  const jend = e => { if (SX.mode === 'pen') { if (SPF.fs && SPF.fs.pid === e.pointerId) { if (e.type === 'pointercancel') SPF.cancel(); else { const [x, y] = spLocal(e); SPF.up(x, y, e.timeStamp); } } if (SP.drag === e.pointerId) SP.drag = null; return; } if (!jp || e.pointerId !== jp.id) return; jp = null; SIN.jx = SIN.jy = 0; const j = $('#sxJoy'); if (j) j.classList.remove('on'); };
   root.addEventListener('pointerup', jend); root.addEventListener('pointercancel', jend);
   root.addEventListener('wheel', e => { if (!S.inSoc || SX.mode !== 'match') return; SX.zoom = Math.max(.65, Math.min(1.5, SX.zoom * (e.deltaY > 0 ? 1.08 : .92))); e.preventDefault(); }, { passive: false });
   root.addEventListener('contextmenu', e => e.preventDefault());
@@ -14672,6 +14691,8 @@ AFTER.play = () => { if (_sxAfterPlay) _sxAfterPlay(); Net.send({ t: 'soclist' }
 /* =====================================================================
    PENALTY SHOOTOUT in 3D (v12). You aim ANYWHERE in the goal, time the power meter and add curve; then you swap: you stand in goal and read the legend's body language.
    The server decides every kick (parts of this file only REPLAY what it says: where the ball ended up, where the keeper went, post / bar / save / wide).
+   v18.19: the server plays each kick with a real ball simulation and sends the whole flight (last.tr); soc3f.js replays it (SPP) and adds the swipe kick (SPF).
+   The old canned flight below (spBallAt / spImpact / spBallFree / spKeeperDive) is only used when an answer comes without a flight.
    ===================================================================== */
 const SPL = [   // how each of the five made-up legends looks in 3D
   { hat: 'hat_wizard', cape: 'cape_magic', skin: 1, hair: 4, sc: 1.2, look: 'day' },
@@ -14680,14 +14701,14 @@ const SPL = [   // how each of the five made-up legends looks in 3D
   { hat: 'hat_pirate', cape: 'cape_cannon', skin: 2, hair: 0, sc: 1.3, look: 'night' },
   { hat: 'hat_goldglove', cape: '', skin: 3, hair: 4, sc: 1.4, look: 'night' }
 ];
-const SP_BR = .46;
+const SP_BR = .30;   // v18.19: the ball is as big in the picture as it is for the physics (0.30 m): what you see is what hits the post
 const spClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const spR3 = v => Math.round(v * 1000) / 1000;
 const spLerp = (a, b, k) => a + (b - a) * k;
 const spEase = k => 1 - Math.pow(1 - spClamp(k, 0, 1), 3);
 const spSpot = () => SK.L - SK.SPOT;
 const spHex = h => { const n = parseInt(String(h || '#888888').replace('#', ''), 16) || 0x888888; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-const SP = { P: null, you: null, opp: null, kicker: null, keeper: null, ball: null, hist: { you: [], opp: [] }, ax: 0, ay: .52, cv: 0, meter: 0, mdir: 1, busy: false, an: null, seqSeen: -1, shake: 0, fade: 0, camZ: 0, camDol: 0, camY: 0, flash: 0, banner: null, endAt: 0, ready: false, aimAt: 0, started: 0 };
+const SP = { P: null, you: null, opp: null, kicker: null, keeper: null, ball: null, hist: { you: [], opp: [] }, ax: 0, ay: .52, cv: 0, meter: 0, mdir: 1, busy: false, an: null, seqSeen: -1, mode: (lsGet('eu_pen_mode', 'swipe') === 'aim' ? 'aim' : 'swipe'), swiped: 0, shake: 0, fade: 0, camZ: 0, camDol: 0, camY: 0, flash: 0, banner: null, endAt: 0, ready: false, aimAt: 0, started: 0 };
 
 function spScreenHtml() {
   return `<canvas id="sx3d"></canvas><canvas id="sx2d"></canvas>
@@ -14695,12 +14716,13 @@ function spScreenHtml() {
   <div class="sx-hud sp-hud" id="spHud">
     <div class="sp-score" id="spScore"></div>
     <div class="sx-tl"><button class="sx-ib bad" id="spLeave">✖<span class="lt"> LEAVE</span></button></div>
-    <div class="sx-tr"><button class="sx-ib" id="spCastB" title="Commentator voice">🗣️</button><button class="sx-ib" id="spHelp" title="How to play">❓</button><button class="sx-ib" id="spSnd" title="Sound">🔊</button></div>
+    <div class="sx-tr"><button class="sx-ib" id="spMode" title="Swipe to kick, or aim with the power meter" aria-label="Kick mode">👆</button><button class="sx-ib" id="spCastB" title="Commentator voice">🗣️</button><button class="sx-ib" id="spHelp" title="How to play">❓</button><button class="sx-ib" id="spSnd" title="Sound">🔊</button></div>
     <div id="sxBanner"></div>
     <div id="sxCap"></div>
     <div id="spCtl" class="sp-ctl">
       <div id="spMsg"></div>
       <div id="spTell"></div>
+      <div id="spFh" class="sp-fh" role="status"></div>
       <div id="spMeter" class="sp-meter"><i class="sweet"></i><i class="needle"></i><span class="lbl l">WEAK</span><span class="lbl m">PERFECT</span><span class="lbl r">WILD</span></div>
       <div class="sp-row"><div id="spCurve" class="sp-curve"><button data-cv="-1" aria-label="Curve left">↰</button><input id="spCv" type="range" min="-100" max="100" value="0" aria-label="Curve"><button data-cv="1" aria-label="Curve right">↱</button></div>
       <button class="sp-fire" id="spFire"><span>⚽</span><b>SHOOT!</b></button></div>
@@ -14744,12 +14766,14 @@ function spStart(m) {
   SP.dlAt = m.pvp && m.tl ? performance.now() + m.tl : 0;
   { const end = $('#spEnd'); if (end) { end.classList.remove('on'); end.innerHTML = ''; } }
   SP.ax = 0; SP.ay = .5; SP.cv = 0; SP.meter = 0; SP.mdir = 1; SP.banner = null;
+  SP.mode = lsGet('eu_pen_mode', 'swipe') === 'aim' ? 'aim' : 'swipe'; SP.swiped = Number(lsGet('eu_pen_swiped', '0')) | 0; SPF.cancel();
   const L = SPL[m.i] || SPL[0], nm = S.me.name || 'You', on = String(m.legend.n || 'Opponent');
   SP.you = { id: 1, n: nm, team: 0, role: 'att', skin: sxHash(nm) % 5, hair: (sxHash(nm) >>> 3) % 6, lk: S.me.look || {}, x: 0, z: 0, f: 0, sp: 0, ph: 0, kick: 0, fl: 0, anim: 0, phase: 0 };
   SP.opp = m.pvp   // against a person: they look like their own hero (the legends look like themselves)
     ? { id: 2, n: on, team: 1, role: 'att', skin: sxHash(on) % 5, hair: (sxHash(on) >>> 3) % 6, lk: m.legend.lk || {}, kc: spHex(m.legend.kit), sc: 1.05, x: 0, z: 0, f: 0, sp: 0, ph: 1, kick: 0, fl: 0, anim: 0, phase: 2 }
     : { id: 2, n: m.legend.n, team: 1, role: 'att', skin: L.skin, hair: L.hair, lk: { hat: L.hat, cape: L.cape }, kc: spHex(m.legend.kit), sc: L.sc, x: 0, z: 0, f: 0, sp: 0, ph: 1, kick: 0, fl: 0, anim: 0, phase: 2 };
   SP.opp.kc2 = sxMix(SP.opp.kc, [0, 0, 0], .5);
+  SP.you.bsc = 1; SP.opp.bsc = SP.opp.sc || 1;   // (how big each looks as a kicker; as a keeper both are 1.2 or the legend's own size: spLayout)
   SX.look = m.pvp ? 'dusk' : L.look; SX.view = 'pen'; SX.ex = .5;
   const cv = $('#spCv'); if (cv) cv.value = 0;
   spLayout();
@@ -14763,6 +14787,7 @@ function spLayout() {   // put both characters where the next kick needs them
   const P = SP.P, shoot = P.phase !== 'save', sx = spSpot(), L = SK.L;      // (while we wait for a duel opponent we stand at the spot)
   const kick = shoot ? SP.you : SP.opp, keep = shoot ? SP.opp : SP.you;
   kick.role = 'att'; keep.role = 'gk';
+  kick.sc = kick.bsc || 1; keep.sc = keep === SP.opp && !P.pvp ? ((SPL[P.i] || SPL[0]).sc || 1.2) : 1.2;      // the keeper is as big as the server's keeper (PEN_SC): his gloves are where the physics has them
   Object.assign(kick, { x: sx - 3.4, z: -1.5, f: 1.15, sp: 0, kick: 0, fl: 0, anim: 0, roll: 0, lift: 0, hy: 0, hx: 0, bz: 0, dv: 0 });
   Object.assign(keep, { x: L - .55, z: 0, f: -Math.PI / 2, sp: 0, kick: 0, fl: 0, anim: 0, roll: 0, lift: 0, hy: 0, hx: 0, bz: 0, dv: 0 });
   SP.kicker = kick; SP.keeper = keep;
@@ -14779,6 +14804,7 @@ function spFire() {
   const P = SP.P;
   if (!P || SP.busy || P.over || !SP.ready || !SP.kicker || P.phase === 'wait') return;
   SP.busy = true; SP.an = spNewAnim();
+  if (P.phase === 'shoot' && SPF.mode() === 'swipe') SP.an.kickAt = .5;     // (the finger has already done the aiming: no long wait)
   if (P.phase === 'shoot') { Net.send({ t: 'pen', a: 'shoot', ax: spR3(SP.ax), ay: spR3(SP.ay), pow: spR3(SP.meter), cv: spR3(SP.cv) }); Snd.sfx('swing'); }
   else { Net.send({ t: 'pen', a: 'dive', dx: spR3(spClamp(SP.ax, -1.2, 1.2)), dy: spR3(spClamp(SP.ay, 0, 1.2)) }); Snd.sfx('dodge'); }
   SP.an.aim = [SP.ax, SP.ay]; SP.an.pw = SP.meter;
@@ -14796,6 +14822,7 @@ function spPrepShot(an, last) {   // we know the result: work out the flight of 
   an.path = { T, sx, tx, tz, ty, cvA, arc: .25 + (1 - pw) * .5 + (ty > 1.5 ? .4 : 0), side: last.bx < 0 ? -1 : 1 };
   an.you = you;
   an.dive = { z: spClamp(last.kx, -1.1, 1.1) * GW, y: spClamp(last.ky, .05, 1) * GH, kx: last.kx, ky: last.ky };
+  SPP.prep(an, last);      // v18.19: with the server's finished flight in the answer, that flight is played instead of the canned one above
 }
 function spBallAt(an, t) {   // t seconds after the kick → the flight (before it reaches the goal plane)
   const p = an.path, k = spClamp(t / p.T, 0, 1);
@@ -14822,6 +14849,11 @@ function spImpact(an) {   // the ball reaches the goal: what happens next depend
     else { b.vx = -(4 + 3 * rnd()); b.vz = bar ? (rnd() - .5) * 4 : sg * (1.4 + 3 * rnd()); b.vy = bar ? -2.5 : 2.5 + 2 * rnd(); }
     sxBurst(b.x, b.y, b.z, [1, 1, .85], 14, 4, 3);
   } else { b.vx = vx * .8; b.vy = vy * .7; b.vz = vz * .8; }       // wide / over: the ball just keeps going
+  spVerdict(an);
+}
+function spVerdict(an) {   // the kick is decided (the ball at the goal line, the glove, the post...): the words, the sounds, the crowd and how the two players react
+  const l = an.last, b = SP.ball, gx = SK.L, GH = SK.GH, res = l.res, goal = l.goal, you = l.who === 'you';
+  an.impacted = true;
   // sound, crowd and words
   const cheerFor = goal ? you : (!goal && !you);        // the crowd is on YOUR side
   let txt = '', kind = 'big';
@@ -14834,11 +14866,11 @@ function spImpact(an) {   // the ball reaches the goal: what happens next depend
   spBanner(txt, kind, 2300);
   if (goal) {
     Snd.sfx('net'); setTimeout(() => Snd.sfx(you ? 'cheer' : 'groan'), 140); if (you) setTimeout(() => Snd.sfx('horn'), 320);
-    SP.flash = 1.6; SX.shake = Math.max(SX.shake, .55); SX.ex = you ? 1.6 : .6;
+    SP.flash = 1.6; spShake(.55); SX.ex = you ? 1.6 : .6;
     sxBurst(b.x + .5, b.y, b.z, [1, 1, 1], 24, 6, 5);
     if (you) sxConfetti(gx - 4, b.z * .5, 70);
-  } else if (res === 'save') { Snd.sfx('parry'); setTimeout(() => Snd.sfx(you ? 'groan' : 'cheer'), 120); SX.shake = Math.max(SX.shake, .3); SX.ex = you ? .5 : 1.4; }
-  else if (res === 'post' || res === 'bar') { Snd.sfx('post'); setTimeout(() => Snd.sfx('groan'), 150); SX.shake = Math.max(SX.shake, .4); SX.ex = 1; }
+  } else if (res === 'save') { Snd.sfx('parry'); setTimeout(() => Snd.sfx(you ? 'groan' : 'cheer'), 120); spShake(.3); SX.ex = you ? .5 : 1.4; }
+  else if (res === 'post' || res === 'bar') { Snd.sfx('post'); setTimeout(() => Snd.sfx('groan'), 150); spShake(.4); SX.ex = 1; }
   else { Snd.sfx('groan'); SX.ex = you ? .45 : 1.3; if (!you) setTimeout(() => Snd.sfx('cheer'), 120); }
   void cheerFor; void GH;
   if (window.Cast) Cast.event('penres', { who: l.who, res, goal, tb: l.tb, pf: l.pf, you: an.view ? an.view.you : 0, opp: an.view ? an.view.opp : 0, streak: an.view ? an.view.streak : 0, over: an.view ? an.view.over : 0, win: an.view ? an.view.win : 0, legend: SP.P.legend.n, sd: an.view ? an.view.sd : 0 });
@@ -14872,13 +14904,14 @@ function spStepAnim(dt) {
     kick.f = sxTurn(kick.f, Math.atan2(nx - kick.x, nz - kick.z + .0001), Math.min(1, dt * 14));
     const mv = Math.hypot(nx - kick.x, nz - kick.z) / Math.max(dt, .001);
     kick.x = nx; kick.z = nz; kick.sp = Math.min(9, mv); kick.ph += dt * (6 + mv * 1.3);
-    keep.f = -Math.PI / 2;
-    if (k >= 1 && an.last) { an.state = 'fly'; an.kt = 0; kick.sp = 0; kick.kick = .01; kick.f = Math.PI / 2; Snd.sfx('kick', an.path ? 1 - an.path.T / 1 : .7); if (window.Cast) Cast.event('penkick', { who: an.last.who, pw: an.last.pw }); }
+    keep.f = -Math.PI / 2; keep.z *= 1 - Math.min(1, dt * 5); keep.sp *= 1 - Math.min(1, dt * 6);      // (the keeper takes the middle of the line)
+    if (k >= 1 && an.last) { an.state = 'fly'; an.kt = 0; kick.sp = 0; kick.kick = .01; kick.f = Math.PI / 2; Snd.sfx('kick', an.tr ? .45 + .55 * spClamp(an.last.pw, 0, 1) : an.path ? 1 - an.path.T / 1 : .7); if (window.Cast) Cast.event('penkick', { who: an.last.who, pw: an.last.pw }); }
     else if (k >= 1) { kick.sp = 0; if (an.t > 4.5 && !an.stuck && !(SP.P && SP.P.pvp)) { an.stuck = 1; UI.toast('The server is slow… hang on.', 'bad'); } }
   } else {
     an.kt += dt;
     if (kick.kick > 0) { kick.kick += dt / .36; if (kick.kick >= 1) kick.kick = 0; }
-    if (an.state === 'fly') {
+    if (an.tr) SPP.step(an, dt);      // v18.19: the server's finished flight (ball, keeper, what they touch, the big moment, the end)
+    else if (an.state === 'fly') {
       const t = an.kt - .09;      // the ball leaves the boot a moment into the swing
       if (t < 0) { b.x = sx; b.y = SP_BR; b.z = 0; }
       else {
@@ -14928,7 +14961,7 @@ function spStep(dt) {
   if (SP.flash > 0) SP.flash = Math.max(0, SP.flash - dt);
   if (SP.fade > 0) SP.fade = Math.max(0, SP.fade - dt * 3);
   // the power meter
-  if (P.phase === 'shoot' && !SP.busy && !P.over && SP.ready) { SP.meter += SP.mdir * 1.3 * (1 + P.skill / 150) * dt; if (SP.meter > 1) { SP.meter = 1; SP.mdir = -1; } if (SP.meter < 0) { SP.meter = 0; SP.mdir = 1; } }
+  if (P.phase === 'shoot' && !SP.busy && !P.over && SP.ready && SPF.mode() === 'aim') { SP.meter += SP.mdir * 1.3 * (1 + P.skill / 150) * dt; if (SP.meter > 1) { SP.meter = 1; SP.mdir = -1; } if (SP.meter < 0) { SP.meter = 0; SP.mdir = 1; } }
   const nd = $('#spMeter .needle'); if (nd) nd.style.left = (SP.meter * 100) + '%';
   spStepAnim(dt);
   const kick = SP.kicker, keep = SP.keeper, b = SP.ball;
@@ -14937,19 +14970,20 @@ function spStep(dt) {
     kick.sp = 0; kick.f = sxTurn(kick.f, Math.atan2(b.x - kick.x, b.z - kick.z), Math.min(1, dt * 6));
   }
   if (!SP.an || SP.an.state === 'run') { b.x = spSpot(); b.y = SP_BR; b.z = 0; b.vx = b.vz = b.vy = 0; }
-  sxBallRot(b, dt);
+  sxBallRot(b, SP.an && SP.an.tr ? dt * (SP.an.rate || 1) : dt);
   sxStepParts(dt);
   for (const q of [SP.you, SP.opp]) { q.phase = q.phase || 0; }
   // the camera: behind the kicker, drifting a little with the ball
   const asp = SXR.W / SXR.H, portrait = asp < 1;
-  const dol = SP.an ? (SP.an.state === 'run' ? Math.min(1, SP.an.t / SP.an.kickAt) : 1) : 0;
-  SP.camDol += (dol - SP.camDol) * Math.min(1, dt * 3);
+  const dol = SP.an ? (SP.an.state === 'run' ? Math.min(1, SP.an.t / SP.an.kickAt) : 1 + (SP.an.tr && P.phase === 'shoot' ? .55 * (1 - (SP.an.rate || 1)) / .68 : 0)) : 0;      // (slow motion: the camera steps in)
+  SP.camDol += (dol * (P.phase === 'save' ? .25 : 1) - SP.camDol) * Math.min(1, dt * 3);      // (in goal the camera hardly moves in: the kicker would fill the picture)
   const follow = SP.an && SP.an.state !== 'run' ? 1 : 0;
   SP.camZ += ((follow ? b.z * .22 : 0) - SP.camZ) * Math.min(1, dt * 3);
   SP.camY += ((follow ? Math.min(2, b.y) * .25 : 0) - SP.camY) * Math.min(1, dt * 3);
   const idle = Math.sin(t * .5) * .25;
-  SP.eye = [(portrait ? 7.4 : 6.2) + SP.camDol * 1.6, (portrait ? 4.7 : 3.7) - SP.camDol * .35, idle * .3];
-  SP.tg = [SK.L - 1.4, (portrait ? .7 : 1.05) + SP.camY, SP.camZ];
+  SP.camSide = (SP.camSide || 0) + ((P.phase === 'save' ? 1 : 0) - (SP.camSide || 0)) * Math.min(1, dt * 2.5);      // in goal the camera goes up, back and a little to the right: the kicker no longer stands in front of the goal
+  SP.eye = [(portrait ? 7.4 : 6.2) + SP.camDol * 1.6 - SP.camSide * 1.2, (portrait ? 4.7 : 3.7) - SP.camDol * .35 + SP.camSide * 2.6, idle * .3 + SP.camSide * (portrait ? 2.2 : 1.6)];
+  SP.tg = [SK.L - 1.4, (portrait ? .7 : 1.05) + SP.camY, SP.camZ + SP.camSide * .3];
   SP.fov = portrait ? 56 : 35;
   SP.hudT = (SP.hudT || 0) + dt;
   if (SP.hudT > .25) { SP.hudT = 0; spHudTick(); }
@@ -14991,7 +15025,7 @@ function spOverlay(G, t) {
     sxText(g, mine ? 'YOU' : q.n.toUpperCase(), p.x, p.y, sz, mine ? '#ffe45c' : sxRgb(q.kc || SKIT[1].c, 1.2));
   }
   if (!SP.busy && !P.over && SP.ready) {
-    const shoot = P.phase === 'shoot';
+    const shoot = P.phase === 'shoot', swipe = shoot && SPF.mode() === 'swipe';
     // the goal as a 3 x 2 grid of target zones
     const c = [pr(-1, 0), pr(1, 0), pr(1, 1), pr(-1, 1)];
     if (c.every(Boolean)) {
@@ -15000,8 +15034,9 @@ function spOverlay(G, t) {
       { const a = pr(-1, .5), z = pr(1, .5); if (a && z) { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(z.x, z.y); g.stroke(); } }
       g.setLineDash([]); g.globalAlpha = 1;
     }
-    // the reticle
-    const q = pr(SP.ax, SP.ay);
+    // the reticle (in swipe mode: the finger's trail and where the ball would go)
+    if (swipe) SPF.draw(g, G, t, pr);
+    const q = swipe ? null : pr(SP.ax, SP.ay);
     if (q) {
       const rr = Math.max(16, q.s * .62 + 6) * (1 + Math.sin(t * 7) * .05), col = shoot ? '#ffd23f' : '#7be7ff';
       g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 7; g.beginPath(); g.arc(q.x, q.y, rr, 0, 6.283); g.stroke();
@@ -15049,13 +15084,17 @@ function spHudAll() {
   const shoot = P.phase === 'shoot', ready = !SP.busy && !P.over && SP.ready && P.phase !== 'wait';
   const streak = P.streak >= 2 && shoot ? ` <span class="sp-streak">🔥 ×${P.streak}</span>` : '';
   const firstOfKind = shoot ? !SP.hist.you.length : !SP.hist.opp.length, who = esc(String(P.legend.n).split(' ')[0]);
-  sxSet('#spMsg', !ready || !firstOfKind ? '' : shoot ? `<div class="sp-m"><b>⚽ YOUR KICK</b> ${coarse ? 'Touch the goal to AIM' : 'Move the mouse to AIM'}, then hit SHOOT when the needle is in the <u>green</u>${streak}${P.pvp ? ` <small class="mut">(${who} picks where to dive at the same time)</small>` : ''}</div>` : P.pvp ? `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${who} is about to shoot, and there is no tell: it is a real person! ${coarse ? 'Tap' : 'Click'} where you want to DIVE.</div>` : `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${esc(P.legend.n.split(' ')[0])} is about to shoot — ${coarse ? 'tap' : 'click'} where you want to DIVE!</div>`);
-  const ctl = $('#spCtl'); if (ctl) { ctl.classList.toggle('shoot', shoot); ctl.classList.toggle('save', !shoot); ctl.classList.toggle('off', !ready); }
+  const swipe = SPF.mode() === 'swipe', how = swipe ? `${coarse ? 'Swipe' : 'Drag the mouse'} <u>up at the goal</u> and let go: the ball goes <u>where you let go</u>. Faster = harder shot, a bent swipe = curl` : `${coarse ? 'Touch the goal to AIM' : 'Move the mouse to AIM'}, then hit SHOOT when the needle is in the <u>green</u>`;
+  sxSet('#spMsg', !ready || !firstOfKind ? '' : shoot ? `<div class="sp-m"><b>⚽ YOUR KICK</b> ${how}${streak}${P.pvp ? ` <small class="mut">(${who} picks where to dive at the same time)</small>` : ''}</div>` : P.pvp ? `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${who} is about to shoot, and there is no tell: it is a real person! ${coarse ? 'Tap' : 'Click'} where you want to DIVE.</div>` : `<div class="sp-m save"><b>🧤 YOU ARE IN GOAL</b> ${esc(P.legend.n.split(' ')[0])} is about to shoot — ${coarse ? 'tap' : 'click'} where you want to DIVE!</div>`);
+  SP.msgUntil = ready && firstOfKind ? performance.now() + 9000 : 0;      // (the how-to line goes away by itself, or when the first swipe starts: it hid the ball on small screens)
+  const ctl = $('#spCtl'); if (ctl) { ctl.classList.toggle('shoot', shoot); ctl.classList.toggle('save', !shoot); ctl.classList.toggle('off', !ready); ctl.classList.toggle('flick', shoot && swipe); }
+  const mb = $('#spMode'); if (mb) { mb.textContent = swipe ? '👆' : '🎯'; mb.title = swipe ? 'Swipe mode — tap to switch to aim + power meter' : 'Aim mode — tap to switch to swipe'; mb.setAttribute('aria-pressed', swipe ? 'true' : 'false'); }
   const fb = $('#spFire'); if (fb) fb.innerHTML = shoot ? '<span>⚽</span><b>SHOOT!</b>' : '<span>🧤</span><b>DIVE!</b>';
   spHudTick();
 }
 function spHudTick() {
   const P = SP.P; if (!P || SX.mode !== 'pen') return;
+  if (SP.msgUntil && performance.now() > SP.msgUntil) { SP.msgUntil = 0; sxSet('#spMsg', ''); }
   const shoot = P.phase === 'shoot';
   let tell = '';
   if (P.pvp) {     // against a person there is no tell: a clock and a note about the other side
@@ -15136,8 +15175,9 @@ ACT.penclose = () => Soccer.leave();
 function spTutorial() {
   const pv = SP.P && SP.P.pvp;
   const m = modal(`<h3>${pv ? '⚔️ PENALTY DUEL' : '🥅 PENALTY SHOOTOUT'}</h3><div class="stl-how">
-    <div><b>⚽ WHEN YOU SHOOT</b><span>Touch (or move the mouse over) the goal to <b>aim anywhere</b> — corners are hardest for the keeper. The needle swings: press <b>SHOOT</b> when it is in the <b>green</b> for a perfect strike. Too weak is easy to save, too wild can sail over the bar.</span></div>
-    <div><b>↰ ↱ CURVE</b><span>Slide the curve bar to bend the shot. A little bend looks great; a lot makes your aim shaky.</span></div>
+    <div><b>⚽ WHEN YOU SHOOT</b><span>${SPF.mode() === 'swipe' ? `<b>Swipe up at the goal</b> and let go while your finger is still moving: <b>where you let go is where the ball goes</b> — corners are hardest for the keeper. A <b>faster swipe is a harder shot</b>: the mark on the goal says WEAK, GOOD or <b>PERFECT</b> while you swipe, and a swipe that is too wild can sail over the bar.` : `Touch (or move the mouse over) the goal to <b>aim anywhere</b> — corners are hardest for the keeper. The needle swings: press <b>SHOOT</b> when it is in the <b>green</b> for a perfect strike. Too weak is easy to save, too wild can sail over the bar.`}</span></div>
+    <div><b>${SPF.mode() === 'swipe' ? '↷ CURL' : '↰ ↱ CURVE'}</b><span>${SPF.mode() === 'swipe' ? 'Bend your swipe a little to the left or to the right and the ball <b>curls</b> the other way round the keeper. A little bend looks great; a lot makes your aim shaky.' : 'Slide the curve bar to bend the shot. A little bend looks great; a lot makes your aim shaky.'} Tap <b>${SPF.mode() === 'swipe' ? '👆' : '🎯'}</b> at the top to switch between swiping and aiming with the power meter.</span></div>
+    <div><b>⚙️ A REAL BALL</b><span>The ball is simulated for real: it drops, bends, bounces off the grass, rings off the post and the bar, and hits the keeper's gloves, arms and body. A weak shot can be caught; a hard one is punched away.</span></div>
     ${pv ? `<div><b>🧤 WHEN YOU ARE IN GOAL</b><span>There is no tell against a person: you cannot read a face on a screen. Guess where they will shoot and tap where you want to dive. You both choose at the same time, and the kick plays out when you are both in.</span></div>
     <div><b>⏱ THE CLOCK</b><span>You have a few seconds for each choice. If you run out of time, a quiet default is chosen for you, and two slow kicks in a row end the duel.</span></div>
     <div><b>🏆 WINNING</b><span>Five kicks each, then sudden death. Winning pays a few play coins (up to your daily sports limit) and moves your duel rating. Leaving in the middle counts as a loss.</span></div></div>` : `<div><b>🧤 WHEN YOU ARE IN GOAL</b><span>Watch the legend's eyes and body: they usually lean toward the corner they will pick — but the better they are, the more they bluff. Then tap where you want to dive.</span></div>
@@ -15149,6 +15189,7 @@ function spWire() {   // buttons of the shootout screen (rebuilt every time the 
   $('#spFire').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); spFire(); });
   $('#spLeave').addEventListener('click', () => { Snd.sfx('ui'); spLeaveAsk(); });
   $('#spHelp').addEventListener('click', () => { Snd.sfx('ui'); spTutorial(); });
+  $('#spMode').addEventListener('click', () => { Snd.sfx('ui'); SPF.setMode(SPF.mode() === 'swipe' ? 'aim' : 'swipe'); });
   $('#spSnd').addEventListener('click', () => { const mu = Snd.toggleMute(); $('#spSnd').textContent = mu ? '🔇' : '🔊'; });
   $('#spCastB').addEventListener('click', () => { if (window.Cast) Cast.toggleVoice(); });
   $('#spCv').addEventListener('input', e => { SP.cv = Number(e.target.value) / 100; });
@@ -15158,6 +15199,216 @@ function spLeaveAsk() {
   const m = modal(`<h3>🚪 LEAVE THE SHOOTOUT?</h3><p class="mut">${SP.P && SP.P.over ? 'The match is over.' : 'You will not get any rewards if you leave now.'}</p><div class="row"><button class="btn lime sp" data-a="penclose" data-close>YES, LEAVE</button><button class="btn ghost sp" data-close>STAY</button></div>`, 'sxmodal');
   m.classList.add('sxmodal');
 }
+/* =====================================================================
+   v18.19 — PENALTIES, the real ball.  Two things live in this file:
+
+   SPP  the REPLAY of a kick. The server plays every kick with a real ball simulation (gravity, air drag, the curl of a spinning ball, the grass,
+        the posts, the bar, the net, the boards behind the goal, and the keeper's gloves, arms, head and body) and sends the finished flight
+        (last.tr: where the ball is 60 times a second, what it touched and when, and how the keeper dives). Every screen only DRAWS that flight, so
+        everybody sees exactly the same kick and nothing is simulated twice. The ball in the picture is the ball that collides (radius 0.30 m).
+   SPF  the SWIPE KICK. Press the screen, swipe at the goal, let go while the finger is still moving:
+          where you let go = where the ball goes;  how fast you swipe = how hard you kick;  how much the swipe bends = how much the ball curls.
+        (The old way, aim + power meter + curve slider + SHOOT, is one tap away on the 👆 / 🎯 button, and the keys switch to it by themselves.)
+   ===================================================================== */
+const spLocal = e => { const r = SXR.cv3 && SXR.cv3.getBoundingClientRect ? SXR.cv3.getBoundingClientRect() : null; return r ? [e.clientX - r.left, e.clientY - r.top] : [e.clientX, e.clientY]; };
+const spCalm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const spShake = v => { if (!spCalm()) SX.shake = Math.max(SX.shake, v); };
+
+/* ---------------------------------------------------------------------
+   SPP: playing the flight the server worked out
+   --------------------------------------------------------------------- */
+const SPP = {
+  LEAVE: .09,          // the ball leaves the boot this many seconds after the swing starts
+  tmp: [0, 0, 0], tmp2: [0, 0, 0],
+  sm: k => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); },
+  /* the keeper t seconds after the ball left the boot (negative = a moment before): the same formulas as the server's PNP.pose */
+  pose(p, t) {
+    const sm = this.sm, e = sm((t - p.ts) / p.td), t1 = p.ts + p.td + p.hold, gu = 1 - sm((t - t1) / p.up);
+    const lift = p.jump ? p.lift * Math.sin(Math.PI * spClamp((t - p.ts) / (p.td + p.hold), 0, 1)) : p.lift * e;
+    return { z: p.dz * e, lift: lift * gu, roll: p.roll * e * gu, dv: t >= p.ts && (t - t1) / p.up < .5 ? 1 : 0 };
+  },
+  /* the ball at frame f (a fraction between two frames is fine): world metres, x is the length of the pitch, y up, z to the right of the screen */
+  at(tr, f, o) {
+    const n = tr.n, B = tr.b, i = Math.max(0, Math.min(n - 1, Math.floor(f))), j = Math.min(n - 1, i + 1), u = spClamp(f - i, 0, 1);
+    o[0] = SK.L + (B[i * 3] + (B[j * 3] - B[i * 3]) * u) / 100;
+    o[1] = (B[i * 3 + 1] + (B[j * 3 + 1] - B[i * 3 + 1]) * u) / 100;
+    o[2] = (B[i * 3 + 2] + (B[j * 3 + 2] - B[i * 3 + 2]) * u) / 100;
+    return o;
+  },
+  ok(tr) { return Boolean(tr && Array.isArray(tr.b) && tr.n >= 3 && tr.b.length >= tr.n * 3 && Array.isArray(tr.ev)); },
+  /* the frame where the kick is decided (the goal line, the glove, the post...) */
+  verdict(tr, l) {
+    const first = c => { for (const e of tr.ev) if (e[1] === c) return e[0]; return -1; };
+    let f = -1;
+    if (l.goal) f = first(8);
+    else if (l.res === 'save') { f = first(5); if (f < 0) f = first(4); }
+    else if (l.res === 'post') f = first(2);
+    else if (l.res === 'bar') f = first(3);
+    else f = first(9);
+    if (f < 0) f = tr.ti >= 0 ? tr.ti : tr.n - 1;
+    return spClamp(f, 0, tr.n - 1);
+  },
+  prep(an, last) {   // the answer is here: get the replay ready
+    const tr = last && last.tr; if (!this.ok(tr)) return false;
+    const F = tr.f || 60;
+    an.tr = tr; an.pt = 0; an.rate = 1; an.evi = 0; an.vf = this.verdict(tr, last); an.vT = an.vf / F; an.rt = 0;
+    an.slow = !spCalm() && Boolean(last.goal || last.res === 'save' || last.res === 'post' || last.res === 'bar');
+    an.ks = tr.ks > 0 ? tr.ks : 1.2; an.spin = 0;
+    return true;
+  },
+  rate(an) {   // slow motion around the big moment (the ball arriving at the glove, the net or the post)
+    if (!an.slow) return 1;
+    const tb = an.pt - this.LEAVE, a = an.vT - .10, z = an.vT + .32, ramp = .07;
+    if (tb < a - ramp || tb > z + ramp) return 1;
+    const k = tb < a ? this.sm((tb - (a - ramp)) / ramp) : tb > z ? 1 - this.sm((tb - z) / ramp) : 1;
+    return 1 - .68 * k;
+  },
+  fx(an, e) {   // the ball touches something: a sound and a puff (the sounds of the big moment itself belong to spVerdict)
+    const code = e[1], v = spClamp(e[2] / 250, 0, 1), b = SP.ball, big = e[0] === an.vf;
+    if (code === 1) Snd.sfx('bounce', .18 + .5 * v);
+    else if (code === 2 || code === 3) { if (!big) { Snd.sfx('post'); spShake(.3); } sxBurst(b.x, b.y, b.z, [1, 1, .85], 14, 4, 3); }
+    else if (code === 4 || code === 5) { if (!big) Snd.sfx('parry'); sxBurst(b.x, b.y, b.z, [1, 1, .6], code === 5 ? 8 : 12, 4, 3); }
+    else if (code === 6) Snd.sfx('net', .5);
+    else if (code === 7) Snd.sfx('bounce', .6);
+  },
+  spin(b, ang) {   // the spinning of a curled ball: turn the pattern of the ball around the straight up axis
+    const c = Math.cos(ang), s = Math.sin(ang), R = b.R || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    b.R = [c * R[0] + s * R[6], c * R[1] + s * R[7], c * R[2] + s * R[8], R[3], R[4], R[5], -s * R[0] + c * R[6], -s * R[1] + c * R[7], -s * R[2] + c * R[8]];
+  },
+  step(an, dt) {   // one picture of the replay (called after the run-up, when the server's answer is here)
+    const tr = an.tr, b = SP.ball, keep = SP.keeper, F = tr.f || 60, r = this.rate(an);
+    an.rate = r; an.pt += dt * r;
+    const tb = an.pt - this.LEAVE, f = Math.max(0, tb) * F, last = tr.n - 1;
+    // the ball
+    if (tb < 0) { b.x = spSpot(); b.y = SP_BR; b.z = 0; b.vx = b.vy = b.vz = 0; }
+    else {
+      const p = this.at(tr, f, this.tmp); b.x = p[0]; b.y = p[1]; b.z = p[2];
+      if (f >= last) { b.vx = b.vy = b.vz = 0; }
+      else { const a = this.at(tr, Math.max(0, f - .5), this.tmp), c = this.at(tr, Math.min(last, f + .5), this.tmp2); b.vx = (c[0] - a[0]) * F; b.vy = (c[1] - a[1]) * F; b.vz = (c[2] - a[2]) * F; }
+      if (f < last && tr.w) this.spin(b, -tr.w * (dt * r) * .12);
+      const sp = Math.hypot(b.vx, b.vy, b.vz);
+      if (sp > 14) { b.trail.push([b.x, b.y, b.z]); if (b.trail.length > 8) b.trail.shift(); } else if (b.trail.length) b.trail.shift();
+      if (b.x > SK.L + 14 || b.y > 14) b.hide = 1;
+    }
+    // the keeper
+    if (tr.kp) { const q = this.pose(tr.kp, tb); keep.z = q.z; keep.lift = q.lift; keep.roll = q.roll; keep.dv = q.dv; keep.sp = 0; keep.sc = an.ks; keep.f = -Math.PI / 2; }
+    // the things the ball touches
+    while (an.evi < tr.ev.length && tr.ev[an.evi][0] <= f + 1e-6) this.fx(an, tr.ev[an.evi++]);
+    // the big moment
+    if (!an.impacted && f >= an.vf) { an.impacted = true; an.state = 'free'; an.tImp = an.kt; an.rt = 0; spVerdict(an); }
+    if (an.impacted) {
+      an.rt += dt;
+      if (an.rt > 1.65 && !an.commitCalled) { an.commitCalled = true; spCommit(an); }
+      if (an.rt > 2.1 && !an.done) an.done = true;
+    }
+  }
+};
+
+/* ---------------------------------------------------------------------
+   SPF: the swipe kick
+   --------------------------------------------------------------------- */
+const SPF = {
+  /* the numbers of the feel (x, y in screen pixels, t in milliseconds; the tests call down / move / up directly)
+     WIN    the speed is measured over the last WIN ms of the stroke (at least MINDT ms of it)
+     HOLD   a finger that stood still this long before it lifted is not a swipe
+     V0     slower than this (screen heights per second) is no kick
+     FWD    how much of the stroke has to go up the screen (1 = straight up, 0.2 = at most 78 degrees to the side)
+     MINLEN the stroke must be at least this long (part of the screen height)
+     TAU    the ball goes on a little in the direction of the finger (seconds): a lift of the finger is always a moment late
+     P0, P1 the speeds (screen heights per second) that mean power 0 and power 100: the "perfect" zone (66 to 90) is a firm, not a wild, swipe
+     CV0, CV1  how far the middle of the stroke leaves the straight line (part of its length) for no curl and for the full curl */
+  K: { WIN: 110, MINDT: 24, HOLD: 120, V0: .45, FWD: .2, MINLEN: .07, TAU: .012, P0: 1, P1: 5, CV0: .04, CV1: .16, MAXPTS: 90, VMAX: 9 },
+  fs: null,
+  mode() { return SP.mode === 'aim' ? 'aim' : 'swipe'; },
+  active() { const P = SP.P; return Boolean(P && P.phase === 'shoot' && !SP.busy && !P.over && SP.ready); },
+  on() { return this.mode() === 'swipe' && this.active(); },
+  setMode(m, temp) {
+    const to = m === 'aim' ? 'aim' : 'swipe'; if (to === SP.mode) return;
+    this.cancel(); SP.mode = to; if (!temp) lsSet('eu_pen_mode', to);
+    this.hint('');
+    UI.toast(to === 'swipe' ? '👆 SWIPE mode: swipe up at the goal and let go' : '🎯 AIM mode: aim, then press SHOOT when the needle is in the green', 'good');
+    spHudAll();
+  },
+  down(x, y, t, pid) {
+    if (!this.on() || this.fs) return false;
+    this.fs = { pid: pid == null ? 0 : pid, s: [{ x, y, t }], live: null }; this.hint('');
+    if (SP.msgUntil) { SP.msgUntil = 0; sxSet('#spMsg', ''); }      // (the how-to line gets out of the way of the swipe)
+    return true;
+  },
+  move(x, y, t) {
+    const f = this.fs; if (!f) return;
+    const S = f.s, last = S[S.length - 1];
+    if (t < last.t) t = last.t;
+    if (x === last.x && y === last.y) return;
+    S.push({ x, y, t }); if (S.length > this.K.MAXPTS) S.splice(1, 1);
+    f.live = this.read(f, t, true);
+    if (f.live.ok) { SP.meter = f.live.pw; SP.ax = f.live.ax; SP.ay = f.live.ay; SP.cv = f.live.cv; }
+  },
+  up(x, y, t) {
+    const f = this.fs; if (!f) return false;
+    const last = f.s[f.s.length - 1]; if (t < last.t) t = last.t;
+    if ((x !== last.x || y !== last.y) && t - last.t <= this.K.WIN) f.s.push({ x, y, t });
+    const an = this.read(f, t, false); this.fs = null;
+    if (!an.ok) { this.hint(an.why, 2600); return false; }
+    SP.ax = an.ax; SP.ay = an.ay; SP.meter = an.pw; SP.cv = an.cv; SP.swiped = (SP.swiped | 0) + 1; lsSet('eu_pen_swiped', String(SP.swiped)); this.last = an;
+    const cv = $('#spCv'); if (cv) cv.value = Math.round(an.cv * 100);
+    spFire(); return true;
+  },
+  cancel() { this.fs = null; },
+  /* what a stroke means: where the ball goes (goal coordinates), how hard, how much it curls;  ok false = it is not a kick (why = what to tell the person) */
+  read(f, tUp, live) {
+    const K = this.K, H = SXR.H || innerHeight || 1, S = f.s, n = S.length, bad = why => ({ ok: false, why });
+    if (n < 2) return bad('Swipe up at the goal and let go while your finger is moving.');
+    const b = S[n - 1]; let i = n - 1;
+    while (i > 0 && b.t - S[i - 1].t <= K.WIN) i--;   // the oldest piece of the stroke that is still in the window
+    if (i >= n - 1) i = n - 2;
+    while (i > 0 && b.t - S[i].t < K.MINDT) i--;   // a very short piece: look a little further back
+    const a = S[i], dt = Math.max(1, b.t - a.t) / 1000, vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt;
+    const held = !live && tUp - b.t > K.HOLD, sp = held ? 0 : Math.hypot(vx, vy);
+    const chx = b.x - S[0].x, chy = b.y - S[0].y, chord = Math.hypot(chx, chy);
+    if (chord < K.MINLEN * H) return bad('Too short! Swipe all the way up at the goal.');
+    if (held) return bad('Do not stop! Let go while your finger is still moving.');
+    if (sp < K.V0 * H) return bad('Too slow! Swipe faster.');
+    if (-vy / sp < K.FWD) return bad('Swipe UP at the goal.');
+    const k = Math.min(1, K.VMAX * H / sp), px = b.x + vx * k * K.TAU, py = b.y + vy * k * K.TAU;   // where the ball goes, in the picture
+    const q = spUnproject(px, py); if (!q) return bad('The goal is not on the screen yet.');
+    const ax = spClamp(q[0], -1.2, 1.2), ay = spClamp(q[1], -.04, 1.22), spc = sp * k / H, pw = spClamp((spc - K.P0) / (K.P1 - K.P0), 0, 1);
+    let dev = 0;   // how far the stroke bows away from the straight line (positive = to the right of the way the finger goes)
+    for (let j = 1; j < n - 1; j++) { const cr = (chx * (S[j].y - S[0].y) - chy * (S[j].x - S[0].x)) / chord; if (Math.abs(cr) > Math.abs(dev)) dev = cr; }
+    const mag = spClamp((Math.abs(dev) / chord - K.CV0) / (K.CV1 - K.CV0), 0, 1), cv = dev > 0 ? -mag : mag;   // bowing to the left = the ball curls to the right
+    return { ok: true, ax, ay, pw, cv, px, py, sp: spc };
+  },
+  hint(txt, ms) {   // a few words on the screen ("Too slow! Swipe faster.")
+    const el = $('#spFh'); if (!el) return;
+    clearTimeout(this.hT); el.textContent = txt || ''; el.classList.toggle('on', Boolean(txt));
+    if (txt) this.hT = setTimeout(() => { el.classList.remove('on'); }, ms || 2400);
+  },
+  /* the finger's path (a fading line), the landing mark with the power, and — before the first swipes — a finger that shows the way */
+  draw(g, G, t, pr) {
+    const f = this.fs;
+    if (f) {
+      const S = f.s, n = S.length, m = Math.min(n, 18);
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let i = n - m + 1; i < n; i++) { const k = (i - (n - m)) / m; g.globalAlpha = .18 + .7 * k; g.lineWidth = 3 + 7 * k; g.strokeStyle = '#fff3c4'; g.beginPath(); g.moveTo(S[i - 1].x, S[i - 1].y); g.lineTo(S[i].x, S[i].y); g.stroke(); }
+      g.restore();
+      const L = f.live;
+      if (L && L.ok) {
+        const q = pr(L.ax, L.ay); if (!q) return;
+        const rr = Math.max(14, q.s * .5 + 5), col = L.pw < .3 ? '#6fb7ff' : L.pw < .66 ? '#ffd23f' : L.pw <= .9 ? '#8cff5a' : '#ff5a5a', lab = L.pw < .3 ? 'WEAK' : L.pw < .66 ? 'GOOD' : L.pw <= .9 ? 'PERFECT!' : 'TOO WILD';
+        g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 7; g.beginPath(); g.arc(q.x, q.y, rr, 0, 6.283); g.stroke();
+        g.strokeStyle = col; g.lineWidth = 3.4; g.beginPath(); g.arc(q.x, q.y, rr, 0, 6.283); g.stroke();
+        g.lineWidth = 3; g.beginPath(); for (const a of [0, 1.5708, 3.1416, 4.7124]) { g.moveTo(q.x + Math.cos(a) * rr * .4, q.y + Math.sin(a) * rr * .4); g.lineTo(q.x + Math.cos(a) * rr * 1.3, q.y + Math.sin(a) * rr * 1.3); } g.stroke();
+        sxText(g, lab + (Math.abs(L.cv) > .12 ? (L.cv > 0 ? '  ↷' : '  ↶') : ''), q.x, q.y - rr - 13, 15, col);
+        if (Math.abs(L.ax) > 1.02 || L.ay > 1.02) sxText(g, '⚠', q.x, q.y + rr + 14, 17, '#ff9a3d');
+      }
+    } else if ((SP.swiped | 0) < 3) {   // nobody swiped yet: a finger shows the way from the ball to the goal
+      const b = SP.ball, p0 = G.project(b.x, b.y, b.z), p1 = pr(0, .45); if (!p0 || !p1) return;
+      const calm = spCalm(), u = calm ? .55 : (t * .55) % 1.25, w = Math.min(1, u);
+      g.save(); g.globalAlpha = .4; g.strokeStyle = '#fff'; g.lineWidth = 3; g.setLineDash([4, 9]); g.lineCap = 'round'; g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.stroke(); g.restore();
+      g.globalAlpha = u > 1 ? Math.max(0, 1 - (u - 1) * 4) : 1; sxText(g, '👆', p0.x + (p1.x - p0.x) * w, p0.y + (p1.y - p0.y) * w + 18, 30, '#fff'); g.globalAlpha = 1;
+    }
+  }
+};
 /* =====================================================================
    THE COMMENTATORS (v12). Two made-up characters sit in a booth above the stand and call every match and every shootout:
    RICO ROAR (play-by-play, always excited) and DANA DIVE (the analyst, a retired goalkeeper). They react to goals, saves, posts, tackles, power-ups, the admin's chaos effects,
