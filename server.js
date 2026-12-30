@@ -1,6 +1,6 @@
 'use strict';
 /*
-  EXPLODED UNIVERSE v18.20 — by Chris and Adam
+  EXPLODED UNIVERSE v18.30 — by Chris and Adam
   Zero-dependency Node HTTP + WebSocket + WebRTC signalling server.
   Run:  node server.js        (serves index.html next to this file)
   Env:  PORT, ADMIN_CODE, OWNER_CODE, DATA_FILE (where accounts are saved) or DATA_DIR (a folder for it), PASSPORT_KEY (optional), NO_MIRROR=1
@@ -1106,7 +1106,7 @@ function calcMods(u) {
 }
 
 /* ============================ DATABASE ============================ */
-const DB = { users: Object.create(null), bans: [], mutes: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} }, live: { n: 0, last: 0, wins: 0 }, chapter: { n: 1, at: 0, ev: 0 }, wrd: { b: {}, ch: {} } };
+const DB = { users: Object.create(null), bans: [], mutes: [], chatAudit: [], tempbans: {}, motd: '', tokens: {}, news: '', feedback: [], trades: [], tradeOff: false, stlOpen: false, winter: { mode: WIN_ENV, day: 0, set: false }, xmas: { mode: XMAS_ENV, set: false }, xl: { b: {}, r: {} }, live: { n: 0, last: 0, wins: 0 }, chapter: { n: 1, at: 0, ev: 0 }, wrd: { b: {}, ch: {} } };
 
 /* ============================ v10: STEAL A PET — the numbers (pet values, the account data) ============================
    The world itself (bases, red carpet, stealing, admin abuse events) is further down in this file. This first block only holds what
@@ -1272,8 +1272,7 @@ function loadRaw() { // the save file; when it is missing or unreadable: its bac
   }
   return null;
 }
-try {
-  const raw = loadRaw();
+function applyRaw(raw) {   // v18.30: the save file's content goes into the live data (also used when the off-site copy on GitHub is adopted at start-up)
   if (raw) {
     bootFresh = false;
     if (raw && raw.users) {
@@ -1287,7 +1286,15 @@ try {
     }
     DB.bans = Array.isArray(raw.bans) ? raw.bans : [];
     DB.mutes = Array.isArray(raw.mutes) ? raw.mutes : [];
+    DB.chatAudit = Array.isArray(raw.chatAudit) ? raw.chatAudit.filter(e => e && typeof e.by === 'string' && typeof e.kind === 'string').slice(-300) : [];   // v18.24: who spoke as whom (admins only can read it)
     DB.tempbans = raw.tempbans && typeof raw.tempbans === 'object' ? raw.tempbans : {};
+    DB.cases = Array.isArray(raw.cases) ? raw.cases.filter(e => e && Number.isFinite(e.id) && typeof e.k === 'string' && typeof e.u === 'string').slice(-4000) : [];   // v18.28: the case file of every sanction
+    DB.caseN = Math.max(Number.isFinite(raw.caseN) ? raw.caseN : 0, ...DB.cases.map(e => e.id), 0);
+    DB.audit = Array.isArray(raw.audit) ? raw.audit.filter(e => e && typeof e.by === 'string' && typeof e.line === 'string').slice(-3000) : [];   // v18.28: what staff typed (it can not be cleared)
+    DB.md = raw.md && typeof raw.md === 'object' ? raw.md : {};   // v18.28: moderation settings (global locks, automatic steps after warnings)
+    if (typeof DB.md.salt !== 'string' || DB.md.salt.length < 16) DB.md.salt = crypto.randomBytes(16).toString('hex');   // v18.30: the secret of the device tags always exists
+    DB.reports = Array.isArray(raw.reports) ? raw.reports.filter(e => e && Number.isFinite(e.id) && typeof e.by === 'string' && typeof e.on === 'string' && Array.isArray(e.ev)).slice(-3000) : [];   // v18.29: player reports
+    DB.repN = Math.max(Number.isFinite(raw.repN) ? raw.repN : 0, ...DB.reports.map(e => e.id), 0);
     DB.motd = typeof raw.motd === 'string' ? raw.motd : '';
     DB.news = typeof raw.news === 'string' ? raw.news : '';
     DB.tokens = raw.tokens && typeof raw.tokens === 'object' ? raw.tokens : {};
@@ -1302,7 +1309,8 @@ try {
     if (raw.winter && typeof raw.winter === 'object' && raw.winter.set === true) DB.winter = { mode: ['on', 'off', 'auto'].includes(raw.winter.mode) ? raw.winter.mode : WIN_ENV, day: Math.max(0, Math.min(25, Math.floor(Number(raw.winter.day) || 0))), set: true };   // an admin's choice is kept across restarts; until an admin chooses, the WINTER env var decides
     if (raw.xmas && typeof raw.xmas === 'object' && raw.xmas.set === true) DB.xmas = { mode: ['on', 'off', 'auto'].includes(raw.xmas.mode) ? raw.xmas.mode : XMAS_ENV, set: true };   // the Christmas switch an admin chose is kept across restarts
   }
-} catch (err) {
+}
+try { applyRaw(loadRaw()); } catch (err) {
   console.warn('Starting with fresh data store:', err.message);
 }
 
@@ -1323,12 +1331,14 @@ function extraCopies(now) { // never fatal: these are extras on top of data.json
     if (MIRROR_FILE && now - lastMirror > 300000) { fs.mkdirSync(path.dirname(MIRROR_FILE), { recursive: true }); fs.copyFileSync(DATA_FILE, MIRROR_FILE); lastMirror = now; }
   } catch (_) { /* the home folder may not be writable */ }
 }
+const BKS = { last: '', ver: 0 };   // v18.30: the newest text of the save and a counter that goes up whenever it changed (the off-site copy uploads when it moved)
 function saveNow() {
   try {
     const tmp = DATA_FILE + '.tmp';
     const now = Date.now();
     for (const h in DB.tokens) if (DB.tokens[h].exp < now) delete DB.tokens[h];
-    fs.writeFileSync(tmp, JSON.stringify(DB));
+    const str = JSON.stringify(DB); if (str !== BKS.last) { BKS.last = str; BKS.ver++; }
+    fs.writeFileSync(tmp, str);
     if (now - lastBak > 300000 && fs.existsSync(DATA_FILE)) { try { fs.copyFileSync(DATA_FILE, DATA_FILE + '.bak'); lastBak = now; } catch (_) { /* a missing backup is not fatal */ } }
     fs.renameSync(tmp, DATA_FILE);
     lastSaveAt = now;
@@ -1343,9 +1353,17 @@ function saveSoon() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = null; saveNow(); }, 800);
 }
-process.on('SIGINT', () => { saveNow(); process.exit(0); });
-process.on('SIGTERM', () => { saveNow(); process.exit(0); });
-process.on('SIGHUP', () => { saveNow(); process.exit(0); });
+let stopping = false;
+function stopNow() {   // v18.30: the host stops this copy (an update, a restart): save, send the off-site copy one last time (at most ~9 s), leave. A second signal leaves at once.
+  if (stopping) process.exit(0);
+  stopping = true; saveNow();
+  let gone = false; const bye = () => { if (!gone) { gone = true; process.exit(0); } };
+  setTimeout(bye, 9500);
+  try { Promise.resolve(bkFinal()).then(bye, bye); } catch (_) { bye(); }
+}
+process.on('SIGINT', stopNow);
+process.on('SIGTERM', stopNow);
+process.on('SIGHUP', stopNow);
 process.on('exit', saveNow);
 process.on('uncaughtException', err => { console.error('Uncaught exception:', err && err.stack || err); saveNow(); process.exit(1); });
 saveNow(); // writes the file right away: proves the disk works and makes the first backup
@@ -1612,14 +1630,19 @@ class Conn {
 
     try {
       if (!this.user) {
-        if (m.t === 'register' || m.t === 'login' || m.t === 'resume' || m.t === 'namecheck' || m.t === 'reset' || m.t === 'devlogin') H[m.t](this, m);
+        if (m.t === 'register' || m.t === 'login' || m.t === 'resume' || m.t === 'namecheck' || m.t === 'reset' || m.t === 'devlogin') {
+          if (m.t !== 'namecheck') { this.how = m.t; if (typeof m.dv === 'string') this.dvIn = m.dv.slice(0, 64); }   // v18.30: the browser's random id (only a scrambled short tag of it is ever kept)
+          H[m.t](this, m);
+        }
         return;
       }
       if (Object.prototype.hasOwnProperty.call(H, m.t) && !['register', 'login', 'resume', 'reset', 'devlogin'].includes(m.t)) {
+        if (MD.gate(this, m)) return;   // v18.28: a mute, jail, freeze, restriction or lock stops the message here
         H[m.t](this, m);
       }
     } catch (err) {
       console.error('Handler error for', m.t, err.stack || err.message);
+      try { MD.log('error', 'handler ' + String(m.t).slice(0, 30) + ': ' + String(err && err.message).slice(0, 120)); } catch (_) { /* the log is not ready yet */ }
     }
   }
 
@@ -1628,6 +1651,7 @@ class Conn {
     this.closed = true;
     clearInterval(this.pingTimer);
     if (this.user) tradeDrop(this, `${this.user.name} left the game.`);
+    MD.onLeave(this);
     leaveAll(this);
     if (this.user) {
       this.user.lastSeen = Date.now();
@@ -1664,10 +1688,10 @@ function onlineList() {
 }
 function broadcastOnline() { all({ t: 'online', list: onlineList() }); }
 function banned(k) {
-  if (DB.bans.includes(k)) return 'This account is banned.';
+  if (DB.bans.includes(k)) return 'This account is banned.' + (MD.banWhy ? MD.banWhy(k) : '');
   const until = DB.tempbans[k];
   if (until) {
-    if (Date.now() < until) return 'Temporarily banned for ' + Math.ceil((until - Date.now()) / 60000) + ' more minute(s).';
+    if (Date.now() < until) return 'Temporarily banned for ' + Math.ceil((until - Date.now()) / 60000) + ' more minute(s).' + (MD.banWhy ? MD.banWhy(k) : '');
     delete DB.tempbans[k];
   }
   return null;
@@ -1729,7 +1753,7 @@ function findLoose(n) { const s0 = String(n || '').trim(); return find(s0) || fi
 
 function login(c, u, reuseTok) {
   // ADMIN_LOCAL=0 disables. Anyone logging in from the server's own machine (localhost) is always admin.
-  if (c.local && process.env.ADMIN_LOCAL !== '0' && !u.admin) editUser(u, x => { grantAll(x); });
+  if (c.local && process.env.ADMIN_LOCAL !== '0' && !u.admin && !c.tk) editUser(u, x => { grantAll(x); });   // (v18.30: not for an owner who is controlling another player's account: that player must not become an admin)
   if (chapterSync(u)) saveSoon();   // v18.5: an account that was away when Chapter 2 started is moved now
   const k = key(u.name);
   const old = online.get(k);
@@ -1743,8 +1767,8 @@ function login(c, u, reuseTok) {
   c.user = u;
   online.set(k, c);
   u.lastSeen = Date.now();
-  c.since = Date.now();
-  const tok = issueToken(k, reuseTok, c.ua); c.tokH = sha(tok);
+  c.since = c.noTok ? 0 : Date.now();
+  const tok = c.noTok ? '' : issueToken(k, reuseTok, c.ua); c.tokH = tok ? sha(tok) : '';   // v18.30: an owner who controls another player's account gets no sign-in token for it
   let arcBack = 0;   // v13: a casino stake that was still in escrow (the server restarted in the middle of a game) goes back to the player
   { const a0 = arcUser(u); if (a0.esc > 0) { arcBack = a0.esc; editUser(u, x => { x.coins += arcBack; arcUser(x).esc = 0; }); } }
   if (arcBack) setTimeout(() => { if (c.user === u) c.send({ t: 'toast', text: `🎰 Your casino stake of ${arcBack} coins was given back.` }); }, 1500);
@@ -1771,18 +1795,19 @@ function login(c, u, reuseTok) {
     daily: dailyInfo(),
     voice: [...voiceUsers],
     rcT: u.rc && u.rc.t ? u.rc.t : 0,
-    tok
+    tok, tk: c.tk ? { name: u.name, by: c.tk.by } : undefined
   });
   c.send({ t: 'online', list: onlineList() });
   c.send({ t: 'summons', list: summonsFor(c) });
   leSendTo(c);   // v18.5: the live event (if one is running) and the chapter
   c.send(spInfoMsg());
   c.ppH = ''; c.ppAt = 0; setTimeout(() => ppSend(c, true), 4000); // the browser keeps a signed copy of this account
-  c.send({ t: 'chathist', list: chatHist.slice(-40) });
+  c.send({ t: 'chathist', list: chatHistFor(u) });
   broadcastOnline();
   if (DB.motd) c.send({ t: 'bc', text: DB.motd, from: 'MOTD' });
   if (DB.news) c.send({ t: 'news', text: DB.news });
   if (u.admin) c.send({ t: 'cmdlist', list: cmdList(u) });
+  MD.onLogin(c, u);   // v18.28: the player's sanctions are sent to the page and the console log shows who joined
   if (k === OWNER && u.creator) toast(c, '👑 Welcome back, Creator! Full Admin & all pets/items unlocked.');
   else if (u.owner) toast(c, '👑 Welcome back, Owner! Every admin power and all ' + OWN_PETS.length + ' owner pets are yours.');
 }
@@ -3326,6 +3351,7 @@ const H = {
       return c.send({ t: 'err', text: 'Username must be 3-16 letters, numbers or _' });
     }
     if (pw.length < 4 || pw.length > 64) return c.send({ t: 'err', text: 'Password needs 4-64 characters' });
+    { const g = MD.regGate && MD.regGate(c, name); if (g) return c.send({ t: 'err', text: g.text }); }   // v18.30: banned device, banned or reserved name, lockdown, sign-up limits
     if (find(name)) return c.send({ t: 'err', text: 'That username is taken' });
     const rl = regLog.get(c.ip) || [];
     const fresh = rl.filter(t => Date.now() - t < 3600000);
@@ -3352,6 +3378,7 @@ const H = {
     const u = findLoose(typed);
     const pw = String(m.pass || '').slice(0, 64);
     if (!u) {
+      if (bkLoading()) return c.send({ t: 'err', text: 'The server is still loading its saved accounts. Wait a few seconds and try again.' });   // v18.30
       ipFail(c.ip);
       return c.send({ t: 'err', code: 'nouser', text: `No hero called "${typed.slice(0, 16)}" is on this server yet.` + (bootFresh && process.uptime() < 7 * 86400 ? ' This server just started with an empty save, so heroes made here before may be missing.' : ''), fresh: bootFresh });
     }
@@ -3361,6 +3388,7 @@ const H = {
     }
     const banMsg = banned(key(u.name));
     if (banMsg) return c.send({ t: 'err', text: banMsg });
+    { const g = MD.signGate && MD.signGate(c, u); if (g) return c.send({ t: 'err', text: g.text, keep: g.keep || undefined }); }   // v18.30
     if (maintenance && !u.admin) return c.send({ t: 'err', text: 'Server is in maintenance. Try again later.' });
     login(c, u);
   },
@@ -3370,9 +3398,10 @@ const H = {
     const rec = tok ? DB.tokens[sha(tok)] : null;
     const k = rec && rec.exp > Date.now() ? rec.k : null;
     const u = k && find(k);
-    if (!u) return c.send({ t: 'err', text: '', silent: true, fresh: bootFresh && process.uptime() < 7 * 86400 });
+    if (!u) { if (bkLoading()) return c.send({ t: 'err', text: 'The server is still loading its saved accounts. Try again in a few seconds.', keep: true }); return c.send({ t: 'err', text: '', silent: true, fresh: bootFresh && process.uptime() < 7 * 86400 }); }   // v18.30: (the loading answer keeps the saved sign-in)
     const bm = banned(k);
     if (bm) return c.send({ t: 'err', text: bm, silent: true });
+    { const g = MD.signGate && MD.signGate(c, u); if (g) return c.send({ t: 'err', text: g.text, silent: g.keep ? undefined : true, keep: g.keep || undefined }); }   // v18.30
     if (maintenance && !u.admin) return c.send({ t: 'err', text: 'The server is in maintenance. Try again in a moment.', keep: true });
     login(c, u, tok);
   },
@@ -3384,6 +3413,7 @@ const H = {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || name.startsWith('__')) { ok = false; why = 'Use 3-16 letters, numbers or _ (no spaces)'; }
     else if (find(name)) { ok = false; why = 'That name is taken'; }
     else if (key(name) === OWNER) { ok = false; why = 'That name is reserved'; }
+    else if (MD.nameOk && !MD.nameOk(name)) { ok = false; why = 'That name is not allowed here'; }   // v18.30
     c.send({ t: 'namecheck', name, ok, why });
   },
 
@@ -3397,6 +3427,7 @@ const H = {
     if (u.rcF.length >= 5) return c.send({ t: 'err', code: 'reset', text: 'Too many wrong codes for this account. Wait 15 minutes, then try again.' });
     if (!rcOK(u, m.rc)) { u.rcF.push(now); ipFail(c.ip); return c.send({ t: 'err', code: 'reset', text: bad }); }
     const bm = banned(key(u.name)); if (bm) return c.send({ t: 'err', text: bm });
+    { const g = MD.signGate && MD.signGate(c, u); if (g) return c.send({ t: 'err', code: 'reset', text: g.text }); }   // v18.30
     if (maintenance && !u.admin) return c.send({ t: 'err', text: 'Server is in maintenance. Try again later.' });
     u.salt = crypto.randomBytes(16).toString('hex'); u.hash = hashPw(pw, u.salt);
     revokeTokens(key(u.name));   // every device has to sign in again, except the one that just did this
@@ -3435,6 +3466,7 @@ const H = {
     }
     devCodes.delete(code);
     const bm = banned(key(u.name)); if (bm) return c.send({ t: 'err', text: bm });
+    { const g = MD.signGate && MD.signGate(c, u); if (g) return c.send({ t: 'err', text: g.text }); }   // v18.30
     if (maintenance && !u.admin) return c.send({ t: 'err', text: 'Server is in maintenance. Try again later.' });
     login(c, u);
   },
@@ -3731,6 +3763,7 @@ const H = {
     const u = c.user;
     const gap = Math.max(500, slowMode * 1000);
     if (!text || Date.now() - c.lastChat < gap) return;
+    if (c.actAs && u.admin) return chatActAs(c, text);   // v18.24: an admin who is "acting as" a player: whatever they type here is said as that player
     if (DB.mutes.includes(key(u.name))) return toast(c, 'You are muted.');
     if (chatLock && !u.admin) return toast(c, 'Chat is locked by an admin.');
     c.lastChat = Date.now();
@@ -3740,12 +3773,17 @@ const H = {
       if (!tc) return toast(c, w[1] + ' is not online');
       const msg = { t: 'chat', from: u.name, text: w[2], admin: u.admin, title: titleOf(u), av: u.av, whisper: tc.user.name };
       tc.send(msg); c.send(msg);
+      MD.whisper(u, tc.user, w[2]);
       return;
     }
+    const ctl = chatCtlFor(u);   // v18.24: an admin may have taken over what this player says
+    if (ctl) return chatCtlSpeak(c, text, ctl);
     const msg = { t: 'chat', from: u.name, text, admin: u.admin, title: titleOf(u), av: u.av };
     chatHist.push(msg); if (chatHist.length > 80) chatHist.shift();
     all(msg);
+    MD.chat(u, text);
   },
+  actasoff(c) { if (c.user && c.actAs) { c.actAs = null; c.send({ t: 'actas', name: null }); chatAuditAdd(c.user.name, '', 'actas stop', ''); } },
 
   emote(c, m) {
     const r = c.room;
@@ -4029,7 +4067,7 @@ const H = {
     if (!c.user.admin) return c.send({ t: 'clog', text: 'Admins only.' });
     const line = String(m.line || '').slice(0, 400).trim();
     if (!line) return;
-    c.send({ t: 'clog', text: runLine(c, line, true) });
+    c.send({ t: 'clog', text: MD.run(c, line, true) });
   }
 };
 
@@ -4073,6 +4111,11 @@ function smartGive(c, L) {
   return [`!I do not know what "${thing}" is. Try coins, drapkins, dust, cash or a pet name like dragon.`];
 }
 const SMART_RULES = [
+  // v18.24 chat control, typed the way you would say it
+  [/^(?:make|force|get)\s+(@?[A-Za-z0-9_]{2,16})\s+say\s+(.+)$/i, m => find(m[1].replace(/^@/, '')) ? ['sayas ' + m[1].replace(/^@/, '') + ' ' + m[2]] : null],
+  [/^(?:act|speak|talk|chat|type|write)\s+(?:as|like)\s+(@?[A-Za-z0-9_]{2,16})$/i, m => /^(me|myself)$/i.test(m[1]) ? ['actas off'] : find(m[1].replace(/^@/, '')) ? ['actas ' + m[1].replace(/^@/, '')] : null],
+  [/^pretend\s+(?:to\s+be|you\s+are|i\s+am|i'm)\s+(@?[A-Za-z0-9_]{2,16})$/i, m => find(m[1].replace(/^@/, '')) ? ['actas ' + m[1].replace(/^@/, '')] : null],
+  [/^(?:stop\s+(?:acting|pretending|impersonating)|be\s+me(?:\s+again)?|back\s+to\s+(?:me|normal))$/i, () => ['actas off']],
   [/^(?:announce|announcement|shout|yell|tell (?:everyone|everybody|all|the server)|say to everyone)\s*[:,-]?\s+(.+)$/i, m => ['announce ' + m[1]]],
   [/^(?:steal\s*a?\s*pet|stealapet)(?:\s*mode)?\s*(on|off|open|close|yes|no|start|stop)?$/i, m => ['steal ' + (m[1] || '')]],
   [/^(open|close|start|stop|enable|disable|activate|turn on|turn off)\s+(?:the\s+)?steal\s*a?\s*pet(?:\s*mode)?$/i, m => ['steal ' + m[1].replace(/^turn\s+/, '')]],
@@ -4237,7 +4280,7 @@ const socEv = (r, ev) => { if (r.evq.length < 60) r.evq.push(ev); };
 function socSend(r, obj) { for (const p of r.ps) if (p.c) p.c.send(obj); for (const s of r.specs) s.send(obj); }
 const socPub = p => ({ id: p.id, n: p.n, team: p.team, slot: p.slot, role: p.role, cls: p.cls, lk: p.lk, bot: p.bot ? 1 : 0, lv: p.lv || 1 });
 
-function socMkBall(r, extra) { return { id: r.bid++, x: 0, y: SC.BR, z: 0, vx: 0, vy: 0, vz: 0, r: SC.BR, last: -1, prev: -1, fire: 0, fireTeam: -1, extra: extra ? 1 : 0, ttl: extra ? 25 : 0 }; }
+function socMkBall(r, extra) { return { id: r.bid++, x: 0, y: SC.BR, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, r: SC.BR, last: -1, prev: -1, fire: 0, fireTeam: -1, extra: extra ? 1 : 0, ttl: extra ? 25 : 0 }; }
 function socBotize(r, p) {
   p.c = null; p.bot = true; p.lv = 1 + Math.floor(Math.random() * 40);
   const used = new Set(r.ps.filter(q => q !== p).map(q => q.n));
@@ -4346,40 +4389,22 @@ function socMove(r, p, dt) {
   if (sp > 0.8) p.f = socTurn(p.f, socAng(p.vx, p.vz), dt * 16);
   if (sprint) p.stam = Math.max(0, p.stam - SC.SDR * dt); else p.stam = Math.min(100, p.stam + SC.SRG * dt);
 }
-function socBallStep(r, b, dt) {
-  const G = SC.G * (socFx(r, 'lowgrav') ? 0.3 : 1), R = b.r = socBR(r), rest = socFx(r, 'bounce') ? 0.93 : SC.REST, L = SC.L, W = SC.W, gw = socGW(r);
-  b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+/* v18.22: the ball is a spinning body — SBP (in xw_a_zz_ball.js, the same code runs in the page) does the flight, the bounces, the posts and bar and the net.
+   Here are the match's own things: chaos (moon gravity, bouncy ball, huge or tiny goals, giant ball), the rocket flame and the events the page plays sounds for. */
+const socBallEnv = r => SBP.env({ g: SC.G * (socFx(r, 'lowgrav') ? 0.3 : 1), rest: socFx(r, 'bounce') ? 0.93 : SC.REST, gw: socGW(r), R: socBR(r) });
+function socBallStep(r, b, dt, E) {
+  E = E || socBallEnv(r); b.r = E.R;
   if (b.fire > 0) b.fire -= dt;
-  if (b.y < R) {
-    b.y = R;
-    if (b.vy < -1.6) { if (b.vy < -5) socEv(r, ['bnc', b.id, r2(Math.min(1, -b.vy / 14))]); b.vy = -b.vy * rest; b.vx *= 0.93; b.vz *= 0.93; } else b.vy = 0;
-  }
-  const sp = Math.hypot(b.vx, b.vz);
-  if (b.y <= R + 0.03) { if (sp > 0) { const d = Math.min(sp, SC.FRIC * dt); b.vx -= b.vx / sp * d; b.vz -= b.vz / sp * d; } }
-  else { const k = 1 - 0.12 * dt; b.vx *= k; b.vz *= k; }
-  if (b.y > 11) { b.y = 11; if (b.vy > 0) b.vy = -b.vy * 0.4; }
-  // the touch lines and the end walls (a goal mouth is open)
-  if (b.z > W - R) { b.z = W - R; if (b.vz > 0) { b.vz = -b.vz * 0.72; if (Math.abs(b.vz) > 4) socEv(r, ['wall', b.id]); } }
-  else if (b.z < -W + R) { b.z = -W + R; if (b.vz < 0) { b.vz = -b.vz * 0.72; if (Math.abs(b.vz) > 4) socEv(r, ['wall', b.id]); } }
-  const inMouth = Math.abs(b.z) < gw - R * 0.4 && b.y < SC.GH - R * 0.3;
-  const ax = Math.abs(b.x);
-  if (ax > L - R && !inMouth && ax < L + SC.GD) {
-    // the posts, the bar and the end wall beside the goal
-    const s = b.x > 0 ? 1 : -1;
-    if (Math.abs(b.z) < gw + 0.45 && Math.abs(b.z) > gw - 0.45 && b.y < SC.GH + R) {            // a post
-      const pz = (b.z > 0 ? 1 : -1) * gw, dx = b.x - s * L, dz = b.z - pz, d = Math.hypot(dx, dz) || 1e-3;
-      if (d < R + 0.22) { const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz; if (vn < 0) { b.vx -= 1.75 * vn * nx; b.vz -= 1.75 * vn * nz; socEv(r, ['post', b.id, r2(Math.min(1, -vn / 20))]); } b.x = s * L + nx * (R + 0.22); b.z = pz + nz * (R + 0.22); }
-    } else if (Math.abs(b.z) < gw && Math.abs(b.y - SC.GH) < R + 0.12 && Math.abs(b.x - s * L) < R + 0.12) {   // the crossbar
-      if (b.y > SC.GH) { b.y = SC.GH + R + 0.12; if (b.vy < 0) b.vy = -b.vy * 0.7; } else { b.y = SC.GH - R - 0.12; if (b.vy > 0) b.vy = -b.vy * 0.5; }
-      socEv(r, ['post', b.id, 0.7]);
-    } else if (ax > L - R && Math.abs(b.z) >= gw - 0.05) {                                         // the wall
-      b.x = s * (L - R); if (b.vx * s > 0) { b.vx = -b.vx * 0.7; if (Math.abs(b.vx) > 4) socEv(r, ['wall', b.id]); }
-    }
-  }
-  // inside the net: it stops the ball, the side nets keep it in
-  if (ax > L + SC.GD - R) { b.x = (b.x > 0 ? 1 : -1) * (L + SC.GD - R); b.vx *= -0.12; b.vz *= 0.6; }
-  if (ax > L + R * 0.2 && Math.abs(b.z) > gw - R * 0.5 && b.y < SC.GH + 0.2 && Math.abs(b.z) < gw + 0.1) { /* side net */ b.z = Math.sign(b.z) * (gw - R * 0.5); b.vz *= -0.2; }
-  if (ax > L + R * 0.3) { const k = 1 - 3.5 * dt; b.vx *= k; b.vz *= k; }
+  const ev = (k, im, a, c, side) => {
+    const at = b.evAt || (b.evAt = {});
+    if (at[k] > r.clock - 0.1) return;                       // one event of a kind per ball and tenth of a second (a ball that rolls along a post would flood the room)
+    at[k] = r.clock;
+    if (k === 'bnc') { if (im > 5) socEv(r, ['bnc', b.id, r2(Math.min(1, im / 14))]); }
+    else if (k === 'wall') socEv(r, ['wall', b.id]);
+    else if (k === 'post') socEv(r, ['post', b.id, r2(Math.min(1, im / 20))]);
+    else if (k === 'net') socEv(r, ['net', b.id, r2(Math.min(1, im / 24)), r2(a), r2(c), side]);
+  };
+  SBP.step(b, dt, E, ev);
 }
 function socTouch(r, p, b) {
   if (p.stun > 0.35) return;
@@ -4391,6 +4416,7 @@ function socTouch(r, p, b) {
   const rvx = b.vx - p.vx, rvz = b.vz - p.vz, vn = rvx * nx + rvz * nz;
   if (vn < 0) { b.vx -= 1.22 * vn * nx; b.vz -= 1.22 * vn * nz; }          // a soft touch: running into the ball nudges it just ahead of your feet (dribbling)
   b.vx += p.vx * 0.06; b.vz += p.vz * 0.06;
+  if (b.y < b.r + 0.15) SBP.roll(b, b.r);                               // v18.22: a ball touched on the grass is rolling along
   if (b.last !== p.id) { b.prev = b.last; b.last = p.id; }
   p.touch = r.clock;
   if (b.fire > 0 && b.fireTeam !== p.team && p.stun <= 0) { p.stun = 1.5; p.vx += nx * -6; p.vz += nz * -6; p.anim = 3; p.animT = 1.5; socEv(r, ['hit', p.id, b.id]); }
@@ -4403,12 +4429,9 @@ function socKick(r, p, aim, pw, lob) {
   p.kcd = SC.KCD; p.anim = 1; p.animT = 0.3;
   if (!best) { socEv(r, ['whiff', p.id]); return false; }
   pw = clampF(Number.isFinite(pw) ? pw : 0.55, 0.15, 1);
-  let speed = (9 + 23 * pw) * (p.pu.giant > 0 ? 1.15 : 1);
-  const d = socDir(aim);
   const rocket = p.pu.rocket > 0;
-  if (rocket) { speed *= 1.65; p.pu.rocket = 0; best.fire = 2.2; best.fireTeam = p.team; }
-  best.vx = d[0] * speed + p.vx * 0.12; best.vz = d[1] * speed + p.vz * 0.12;
-  best.vy = lob ? 5 + 9 * pw : 0.4 + 2.4 * pw * pw;
+  if (rocket) { p.pu.rocket = 0; best.fire = 2.2; best.fireTeam = p.team; }
+  SBP.kick(best, p, aim, pw, lob, (p.pu.giant > 0 ? 1.15 : 1) * (rocket ? 1.65 : 1), best.r);          // v18.22: the speed is the old one, and the kick gives the ball its spin (see SBP.kick)
   if (best.last !== p.id) { best.prev = best.last; best.last = p.id; }
   best.lastKick = r.clock; p.touch = r.clock; p.sh += 1;
   socEv(r, ['kick', p.id, r2(pw), rocket ? 1 : 0, lob ? 1 : 0, best.id]);
@@ -4545,6 +4568,18 @@ function socRematch(r) {
 }
 
 /* ---- the bots ---- */
+function socFixShot(r, p, b, aim, pw, gx, tz) {       // v18.22: a bot knows that its kick will curl (the ball lies a little to one side of the line): it aims off so that the ball crosses the goal line where it wants
+  const E = socBallEnv(r), room = Math.max(4, Math.abs(gx - b.x));
+  let a = aim;
+  for (let i = 0; i < 3; i++) {
+    const res = SBP.path(b, p, a, pw, false, 1, E, 1.8, 1 / 30, gx);
+    if (!res.cross) break;
+    const miss = res.cross.z - tz;
+    if (Math.abs(miss) < 0.3) break;
+    a = clampF(a + (gx > 0 ? 1 : -1) * miss / room, aim - 0.5, aim + 0.5);
+  }
+  return a;
+}
 function socBot(r, p, dt) {
   const ai = p.ai; if (!ai) return;
   ai.t -= dt; if (ai.t > 0) return; ai.t = 0.07 + Math.random() * 0.05;
@@ -4584,7 +4619,7 @@ function socBot(r, p, dt) {
     else {
       const dg = Math.hypot(gx - p.x, 0);
       let kz = 0; for (const q of foes) if (q.role === 'gk' || foes.length === 1) kz = q.z;
-      if (dg < 21) { const tz2 = clampF((kz > 0 ? -1 : 1) * (gw - 1.3) * (0.55 + Math.random() * 0.4), -gw + 1.2, gw - 1.2); aim = socAng(gx - p.x, tz2 - p.z); pw = 0.74 + Math.random() * 0.24; }
+      if (dg < 21) { const tz2 = clampF((kz > 0 ? -1 : 1) * (gw - 1.3) * (0.55 + Math.random() * 0.4), -gw + 1.2, gw - 1.2); aim = socAng(gx - p.x, tz2 - p.z); pw = 0.74 + Math.random() * 0.24; aim = socFixShot(r, p, b, aim, pw, gx, tz2); }
       else {
         // find a better placed team-mate in front of me; if none, push the ball ahead
         let tm = null, tb = -1e9;
@@ -4622,7 +4657,7 @@ function socSnap(r) {
   const msg = {
     t: 'socs', k: r.tk, st: r.st, tm: Math.max(0, Math.round(r.t * 10) / 10), cn: r.st === 'count' ? Math.max(0, Math.round(r.cnt * 10) / 10) : 0, sc: r.sc, ot: r.ot ? 1 : 0,
     p: r.ps.map(p => [p.id, r2(p.x), r2(p.z), r2(p.f), r2(Math.hypot(p.vx, p.vz)), p.anim, (p.in.sp && p.stam > 2 && Math.hypot(p.in.x, p.in.z) > 0.25 ? 1 : 0) | (p.dash > 0 ? 2 : 0) | (p.stun > 0 ? 4 : 0) | (p.fr > 0 ? 8 : 0) | (p.pu.giant > 0 || socFx(r, 'giants') ? 16 : 0) | (p.pu.speed > 0 ? 32 : 0) | (p.pu.magnet > 0 ? 64 : 0) | (p.pu.rocket > 0 ? 128 : 0), Math.round(p.stam)]),
-    b: r.balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.fire > 0 ? 1 : 0, r2(b.r)]),
+    b: r.balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.fire > 0 ? 1 : 0, r2(b.r), Math.round(b.wx * 10) / 10, Math.round(b.wy * 10) / 10, Math.round(b.wz * 10) / 10]),
     u: r.pu.map(q => [q.id, q.k, q.x, q.z]),
     ev: r.evq.length ? r.evq : undefined
   };
@@ -4697,6 +4732,7 @@ const CM = {
     '  steal on   /   steal off             open or close Steal a Pet for everybody (it is free)',
     '  happy hour 30                        start an event for 30 minutes · end events  stops them',
     '  who                                  who is online · kick bob · ban bob · mute bob',
+    '  sayas bob hi   ·   actas bob         speak as a player in the chat (actas off stops)  ·  cmds chat  for all chat control',
     `  cmds <word>                          search all ${Object.keys(CM).length} commands (try: cmds pet)`
   ].join('\n'),
   poll: (c, a, rawLine) => {
@@ -4762,6 +4798,7 @@ const CM = {
   say: (c, a) => {
     const txt = a.join(' ');
     if (!txt) return 'Usage: say <text>';
+    if (a.length >= 3 && key(a[0]) === 'as' && find(a[1])) return CM.sayas(c, a.slice(1));   // v18.24: "say as bob hello" speaks as bob (see Chat Control)
     all({ t: 'chat', from: c.user.name, text: txt, admin: true, title: 'Admin', av: c.user.av });
     return 'Sent.';
   },
@@ -5025,6 +5062,149 @@ def('news', 'news <text>   (scrolling news bar for everyone)', 'Messaging', (c, 
 def('clearnews', 'clearnews', 'Messaging', () => { DB.news = ''; saveSoon(); all({ t: 'news', text: '' }); return 'News ticker cleared.'; });
 def('whisper', 'whisper <user> <text>   (system whisper)', 'Messaging', (c, a) => { const tc = online.get(key(a[0])); if (!tc) return 'Not online'; tc.send({ t: 'chat', from: '📣 ' + c.user.name, text: txt(a.slice(1)), admin: true, title: 'Admin', av: c.user.av, whisper: tc.user.name }); return 'Sent.'; });
 def('clearchat', 'clearchat', 'Messaging', () => { chatHist.length = 0; all({ t: 'chathist', list: [] }); all({ t: 'toast', text: '🧹 Chat cleared by an admin' }); return 'Chat cleared.'; });
+
+/* ============================ v18.24: CHAT CONTROL (admins and owners) ============================
+   · sayas <player> <text>        one line in the global chat that looks exactly like that player said it   ("say as bob hello" works too)
+   · actas <player> / actas off   everything you type in the chat box is said as that player until you stop (a bar on your chat screen shows it)
+   · chatmode <player> <mode>     take over what a player says: shadow (only they can see it), upper, lower, reverse, uwu, pirate, mock
+   · forcechat <player> <text>    whatever that player types, everybody sees this instead
+   · delchat <player> [n]         take that player's last messages off everybody's screen
+   · sayroom <player> <text>      the player "says" it out loud in the Fun Room they are standing in
+   · chataudit [n] · chatwho      the saved log of all of this, and who is controlled / acting as whom right now
+   Rules: an admin can do this to normal players only; an owner can also do it to an admin; the creator account can only be touched by itself.
+   A fake line looks normal to players, but every admin sees a small 🎭 on it (so a moderator is never fooled), and each one is written to the audit log.
+   Only the public chat can be faked: a private whisper always comes from the real sender. */
+const CHATCTL = new Map();   // key(player) → { mode, text, by, until }
+const CHATMODES = ['shadow', 'upper', 'lower', 'reverse', 'uwu', 'pirate', 'mock'];
+const CHATFX = {
+  upper: s => s.toUpperCase(),
+  lower: s => s.toLowerCase(),
+  reverse: s => [...s].reverse().join(''),
+  uwu: s => s.replace(/[rl]/g, 'w').replace(/[RL]/g, 'W').replace(/n([aeiou])/g, 'ny$1').replace(/N([aeiou])/g, 'Ny$1').replace(/!+/g, ' >w<'),
+  pirate: s => 'Arr! ' + s.replace(/\bmy\b/gi, 'me').replace(/\byou\b/gi, 'ye').replace(/\bis\b/gi, 'be').replace(/\b(hello|hi)\b/gi, 'ahoy') + ', matey!',
+  mock: s => [...s].map((ch, i) => i % 2 ? ch.toUpperCase() : ch.toLowerCase()).join('')
+};
+const chatSanitize = s => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+const chatUnmark = m => { if (!m.fk) return m; const y = Object.assign({}, m); delete y.fk; return y; };
+function chatHistFor(u) { const l = chatHist.slice(-40); return u && u.admin ? l : l.map(chatUnmark); }   // only admins ever see the 🎭 mark
+function chatResend() { for (const c2 of online.values()) if (c2.user) c2.send({ t: 'chathist', list: chatHistFor(c2.user) }); }
+function chatBlock(c, t) {   // → why this admin may not do that to that player, or '' when it is fine
+  const a = c.user;
+  if (!t) return 'No such player.';
+  if (t === a) return 'That is you.';
+  if (isCreator(t) && !isCreator(a)) return `${t.name} is the creator account: nobody can touch its chat.`;
+  if (t.owner && !a.owner) return `👑 ${t.name} is an owner. Only an owner can do that.`;
+  if (t.admin && !t.owner && !a.owner) return `${t.name} is an admin. Only an owner can do that to an admin.`;
+  return '';
+}
+function chatAuditAdd(by, as, kind, text, orig) {
+  const e = { at: Date.now(), by: String(by), as: as ? String(as) : '', kind: String(kind), text: String(text || '').slice(0, 200) };
+  if (orig) e.orig = String(orig).slice(0, 200);
+  DB.chatAudit.push(e); if (DB.chatAudit.length > 300) DB.chatAudit.splice(0, DB.chatAudit.length - 300);
+  saveSoon();
+  console.log(`[chat-control] ${e.by}${e.as ? ' → ' + e.as : ''} · ${e.kind}${e.text ? ' · ' + JSON.stringify(e.text) : ''}`);
+}
+function chatSendFake(msg) {   // everybody gets an ordinary chat line; admins get the same line with the small mark (fk)
+  chatHist.push(Object.assign({}, msg, { fk: 1 })); if (chatHist.length > 80) chatHist.shift();
+  const plain = JSON.stringify(msg), mark = JSON.stringify(Object.assign({}, msg, { fk: 1 }));
+  for (const c2 of online.values()) c2.raw(c2.user && c2.user.admin ? mark : plain);
+}
+function chatActStop(c) { if (!c.actAs) return false; c.actAs = null; c.send({ t: 'actas', name: null }); return true; }
+function chatActAs(c, text) {   // an admin who is acting as a player types in the chat box
+  const t = find(c.actAs), why = chatBlock(c, t);
+  if (why) { chatActStop(c); return toast(c, '🎭 You stopped acting as a player: ' + why); }
+  if (/^\/w(?:hisper)?\s/i.test(text)) return toast(c, '🎭 A whisper always comes from you, so it is off while you act as ' + t.name + '. Type  actas off  in the console first.');
+  const clean = chatSanitize(text); if (!clean) return;
+  c.lastChat = Date.now();
+  chatSendFake({ t: 'chat', from: t.name, text: clean, admin: t.admin, title: titleOf(t), av: t.av });
+  chatAuditAdd(c.user.name, t.name, 'actas', clean);
+}
+function chatCtlFor(u) {   // → the control on this player right now, or null
+  const k = key(u.name), x = CHATCTL.get(k);
+  if (!x) return null;
+  if (Date.now() > x.until || u.owner) { CHATCTL.delete(k); return null; }
+  return x;
+}
+function chatCtlSpeak(c, text, ctl) {   // the player typed something while an admin controls their chat
+  const u = c.user, clean = chatSanitize(text); if (!clean) return;
+  const out = ctl.mode === 'say' ? ctl.text : ctl.mode === 'shadow' ? clean : (chatSanitize(CHATFX[ctl.mode](clean)) || clean);
+  const msg = { t: 'chat', from: u.name, text: out, admin: u.admin, title: titleOf(u), av: u.av };
+  if (ctl.mode === 'shadow') { c.send(msg); chatAuditAdd(ctl.by, u.name, 'shadow', clean); return; }   // only they see it
+  chatSendFake(msg);
+  chatAuditAdd(ctl.by, u.name, ctl.mode, out, clean);
+}
+function chatCtlOn(c, t, mode, minutes, text) {
+  const why = chatBlock(c, t); if (why) return why;
+  CHATCTL.set(key(t.name), { mode, text: text || '', by: c.user.name, until: Date.now() + minutes * 60000 });
+  chatAuditAdd(c.user.name, t.name, 'chatmode ' + mode + ' ' + minutes + 'm', text);
+  return `🎭 ${t.name}'s chat for ${minutes} min: ` + (mode === 'say' ? `everything they type becomes "${text}"` : mode === 'shadow' ? 'only they can see their messages' : mode) + `.   (chatoff ${t.name}  gives it back)`;
+}
+function chatCtlOff(c, name) {
+  const t = find(name || ''); if (!t) return 'No such player.';
+  if (!CHATCTL.delete(key(t.name))) return `${t.name}'s chat was not controlled.`;
+  chatAuditAdd(c.user.name, t.name, 'chatmode off', '');
+  return `${t.name} has their own chat back.`;
+}
+def('sayas', 'sayas <player> <text>   (one chat line that looks exactly like that player wrote it; admins see a small 🎭 on it. "say as bob hello" works too)', 'Chat Control', (c, a) => {
+  const t = find(a[0] || ''), why = chatBlock(c, t); if (why) return why;
+  const clean = chatSanitize(a.slice(1).join(' ')); if (!clean) return 'Usage: sayas <player> <text>';
+  if (/^\/w(?:hisper)?\s/i.test(clean)) return 'Only the public chat can be faked: a whisper always comes from the real sender.';
+  if (Date.now() - (c.lastFake || 0) < 350) return 'Slow down a little.';
+  c.lastFake = Date.now();
+  chatSendFake({ t: 'chat', from: t.name, text: clean, admin: t.admin, title: titleOf(t), av: t.av });
+  chatAuditAdd(c.user.name, t.name, 'sayas', clean);
+  return `🎭 ${t.name}: ${clean}`;
+});
+def('fakesay', 'fakesay <player> <text>   (the same as sayas)', 'Chat Control', (c, a) => CM.sayas(c, a));
+def('actas', 'actas <player> | actas off   (act like you are that player: everything you type in the chat box is said as them until you stop; a bar on your chat screen shows it)', 'Chat Control', (c, a) => {
+  const w = key(a[0] || '');
+  if (!w) { const t0 = c.actAs ? find(c.actAs) : null; return t0 ? `🎭 You are speaking as ${t0.name}.  (actas off  stops it)` : 'You are speaking as yourself.  Use:  actas <player>'; }
+  if (/^(off|stop|end|none|normal|myself)$/.test(w)) { if (!chatActStop(c)) return 'You were not acting as anyone.'; chatAuditAdd(c.user.name, '', 'actas stop', ''); return 'You are yourself again.'; }
+  const t = find(w), why = chatBlock(c, t); if (why) return why;
+  c.actAs = key(t.name); c.send({ t: 'actas', name: t.name, av: t.av });
+  chatAuditAdd(c.user.name, t.name, 'actas start', '');
+  return `🎭 You are now speaking as ${t.name} in the global chat: type in the chat box as usual.  (actas off  stops it. Whispers stay yours, so they are switched off while you act.)`;
+});
+def('chatmode', 'chatmode <player> <shadow|upper|lower|reverse|uwu|pirate|mock|off> [minutes]   (take over what a player says. shadow = only they can see their own messages)', 'Chat Control', (c, a) => {
+  const mode = key(a[1] || '');
+  if (/^(off|stop|none)$/.test(mode)) return chatCtlOff(c, a[0]);
+  if (!CHATMODES.includes(mode)) return 'Modes: ' + CHATMODES.join(', ') + ', off.   For a fixed phrase use:  forcechat <player> <text>';
+  return chatCtlOn(c, find(a[0] || ''), mode, num(a[2], 30, 1, 1440), '');
+});
+def('forcechat', 'forcechat <player> <text>   (whatever that player types, everybody sees this instead; 30 minutes)', 'Chat Control', (c, a) => {
+  const text = chatSanitize(a.slice(1).join(' ')); if (!text) return 'Usage: forcechat <player> <text>';
+  return chatCtlOn(c, find(a[0] || ''), 'say', 30, text);
+});
+def('shadowmute', 'shadowmute <player> [minutes]   (they still see their own messages, nobody else does)', 'Chat Control', (c, a) => chatCtlOn(c, find(a[0] || ''), 'shadow', num(a[1], 30, 1, 1440), ''));
+def('chatoff', 'chatoff <player>   (give a player their own chat back)', 'Chat Control', (c, a) => chatCtlOff(c, a[0]));
+def('delchat', 'delchat <player> [how many]   (take that player\'s last chat messages off everybody\'s screen)', 'Chat Control', (c, a) => {
+  const t = find(a[0] || ''); if (!t) return 'No such player.';
+  if (t !== c.user) { const why = chatBlock(c, t); if (why) return why; }
+  let left = num(a[1], 80, 1, 80), gone = 0; const k = key(t.name);
+  for (let i = chatHist.length - 1; i >= 0 && left > 0; i--) if (key(chatHist[i].from) === k && !chatHist[i].whisper) { chatHist.splice(i, 1); left--; gone++; }
+  if (gone) chatResend();
+  chatAuditAdd(c.user.name, t.name, 'delchat', gone + ' message(s)');
+  return `Removed ${gone} message(s) from ${t.name} (and from everybody's screen).`;
+});
+def('sayroom', 'sayroom <player> <text>   (the player "says" it out loud in the Fun Room they are standing in right now)', 'Chat Control', (c, a) => {
+  const t = find(a[0] || ''), why = chatBlock(c, t); if (why) return why;
+  const clean = chatSanitize(a.slice(1).join(' ')); if (!clean) return 'Usage: sayroom <player> <text>';
+  const tc = online.get(key(t.name)), x = tc && tc.xw, r = x && x.r, p = r && r.ps && r.ps[x.i];
+  if (!p || p.c !== tc || !xwIsRoom(r) || r.k === 'lr') return `${t.name} is not in a Fun Room right now.`;
+  xwSay(r, p, clean.slice(0, XRS.SAY_MAX), 'chat');
+  chatAuditAdd(c.user.name, t.name, 'sayroom', clean);
+  return `🎭 ${t.name} said it in their Fun Room: ${clean}`;
+});
+def('chataudit', 'chataudit [how many]   (the saved log of everything done with chat control: who spoke as whom)', 'Chat Control', (c, a) => {
+  const l = DB.chatAudit.slice(-num(a[0], 15, 1, 60)).reverse();
+  return l.length ? l.map(e => `${ago(e.at)} · ${e.by}${e.as ? ' → ' + e.as : ''} · ${e.kind}${e.text ? ' · "' + e.text + '"' : ''}${e.orig ? '  (they typed: "' + e.orig + '")' : ''}`).join('\n') : 'Nothing logged yet.';
+});
+def('chatwho', 'chatwho   (whose chat is controlled right now, and who is speaking as whom)', 'Chat Control', () => {
+  const rows = [], now = Date.now();
+  for (const [k, x] of CHATCTL) if (now <= x.until) { const t = DB.users[k]; rows.push(`${t ? t.name : k}: ${x.mode}${x.mode === 'say' ? ' "' + x.text + '"' : ''}  (by ${x.by}, ${Math.max(1, Math.round((x.until - now) / 60000))} min left)`); }
+  for (const c2 of online.values()) if (c2.actAs && c2.user) rows.push(`${c2.user.name} is speaking as ${(find(c2.actAs) || { name: c2.actAs }).name}`);
+  return rows.length ? rows.join('\n') : 'Nobody is controlled and nobody is acting as anyone.';
+});
 def('countdown', 'countdown <seconds> <text>', 'Messaging', (c, a) => { const n = num(a[0], 10, 1, 60); for (let i = 0; i <= n; i++) setTimeout(() => all({ t: 'announce', text: i === n ? txt(a.slice(1)) || 'GO!' : String(n - i), from: 'Countdown', sec: 1.2, style: 'gold' }), i * 1000); return 'Countdown started.'; });
 
 // ---- player info / progress / spectating
@@ -6987,7 +7167,7 @@ function ppOpen(pp) { // the packed account, or null when it was not made by a s
   } catch (_) { return null; }
 }
 function ppSend(c, force) { // sends the signed copy when the account changed (at most every 2 minutes)
-  const u = c.user; if (!u || c.closed) return;
+  const u = c.user; if (!u || c.closed || c.tk) return;   // (v18.30: not while an owner controls the account)
   const now = Date.now();
   if (!force && now - (c.ppAt || 0) < 120000) return;
   const o = ppMake(u);
@@ -6997,7 +7177,7 @@ function ppSend(c, force) { // sends the signed copy when the account changed (a
 }
 setInterval(() => { for (const c of online.values()) { try { ppSend(c, false); } catch (_) { /* one broken connection must not stop the rest */ } } }, 60000).unref();
 H.ppget = c => { // "save my account to a file" asks for a fresh one
-  if (!c.user) return;
+  if (!c.user || c.tk) return;
   if (Date.now() - (c.ppManual || 0) < 3000) return; c.ppManual = Date.now();
   const o = ppMake(c.user); c.ppH = o.h; c.ppAt = Date.now();
   c.send({ t: 'passport', name: c.user.name, at: Date.now(), pp: o.pp, manual: true });
@@ -7081,7 +7261,7 @@ function restoreDb(o, ip) {
 
 function hostHint() { // a plain-words hint when the host is known to forget files
   const e = process.env;
-  if (e.RENDER || e.RENDER_SERVICE_ID) return 'Render forgets files when it restarts unless the service has a Disk. Add a Disk (mount path /data) and set DATA_FILE=/data/data.json.';
+  if (e.RENDER || e.RENDER_SERVICE_ID) return 'Render forgets files when it restarts or is updated unless the service has a Disk (a paid feature). The free fix: set BACKUP_TOKEN (a GitHub token with the "gist" scope): the server then keeps an encrypted copy of every account on your GitHub and gets it back when it starts. Or add a Disk (mount path /data) and set DATA_FILE=/data/data.json.';
   if (e.RAILWAY_ENVIRONMENT || e.RAILWAY_PROJECT_ID) return 'Railway forgets files when it redeploys unless the service has a Volume. Add one (mount path /data) and set DATA_FILE=/data/data.json.';
   if (e.FLY_APP_NAME) return 'Fly.io forgets files unless a Volume is attached. Create one, mount it at /data and set DATA_FILE=/data/data.json.';
   if (e.DYNO) return 'Heroku wipes its files at least once a day, so data.json cannot be kept there. Use a host with a disk.';
@@ -7093,7 +7273,8 @@ function hostHint() { // a plain-words hint when the host is known to forget fil
 function saveReport() {
   let daily = 0; try { daily = fs.readdirSync(BK_DIR).filter(x => DAILY_RE.test(x)).length; } catch (_) { /* none */ }
   let mirror = null; try { if (MIRROR_FILE) mirror = fs.existsSync(MIRROR_FILE); } catch (_) { /* none */ }
-  return { accounts: Object.keys(DB.users).length, online: online.size, file: DATA_FILE, ok: saveOK, fresh: bootFresh, recovered: recoveredFrom, lastSave: lastSaveAt, lastBak, daily, dir: BK_DIR, mirror, mirrorFile: MIRROR_FILE, host: hostHint(), uptime: Math.round(process.uptime()) };
+  let backup = null; try { backup = bkStatus(); } catch (_) { /* the save-copy part is not ready yet */ }
+  return { accounts: Object.keys(DB.users).length, online: online.size, file: DATA_FILE, ok: saveOK, fresh: bootFresh, recovered: recoveredFrom, lastSave: lastSaveAt, lastBak, daily, dir: BK_DIR, mirror, mirrorFile: MIRROR_FILE, host: backup && backup.on && (backup.state === 'ok' || backup.state === 'syncing') ? '' : hostHint(), backup, uptime: Math.round(process.uptime()) };
 }
 const saveText = () => {
   const r = saveReport(), ago = t => t ? Math.max(0, Math.round((Date.now() - t) / 1000)) + 's ago' : 'not yet';
@@ -7101,6 +7282,7 @@ const saveText = () => {
     `Last save ${ago(r.lastSave)} · backup of the file (.bak) ${ago(r.lastBak)} · ${r.daily} daily copies in ${r.dir}`,
     r.mirrorFile ? `Home-folder mirror: ${r.mirror ? 'yes' : 'not yet'} (${r.mirrorFile})` : 'Home-folder mirror: off (DATA_FILE is set)',
     r.recovered ? `This run started from a copy: ${r.recovered}` : (r.fresh ? 'This run started EMPTY (no save file was found).' : 'This run loaded data.json.'),
+    (() => { try { return bkLine(); } catch (_) { return ''; } })(),
     r.host].filter(Boolean).join('\n');
 };
 H.savestat = c => { if (c.user && c.user.admin) c.send(Object.assign({ t: 'savestat' }, saveReport())); };
@@ -7455,6 +7637,18 @@ function arcStMsg(r, i) {
 }
 function arcPush(r) { arcSend(r, i => arcStMsg(r, i)); }
 function arcTurnDeadline(r) { const S = r.S, aw = Math.round((S.aw || 0) * ARC_TSS), now = Date.now(); S.aw = 0; r.dl = now + aw + arcSecs(r) * 1000 + 1500 * ARC_TS; const t = S.turn; r.botAt = t >= 0 && r.seats[t] && !r.seats[t].c ? now + aw + 650 + Math.random() * 900 : 0; if (t === -1) r.botAt = now + aw + 700 + Math.random() * 800; }
+/* v18.23: real dice and coins. DPH (the physics, shared with the page) makes every throw from random starting numbers and the page replays the very same numbers,
+   so the dice tumble, bounce and settle on the screen exactly as the server rolled them. A player's flick (sideways -1..1, strength .5..1.8) only steers the throw; the face that
+   ends up on top never depends on it. Without DPH (a test that loads only this block) the old plain random rolls are used. */
+let ARC_FLICK = null;
+function arcDice(n, rnd) {   // n dice: { v: values 1..6, th: the throw for the page }
+  if (typeof DPH === 'undefined') return { v: Array.from({ length: n }, () => 1 + Math.floor(rnd() * 6)), th: null, aw: 0 };
+  const x = DPH.roll(0, n, rnd, ARC_FLICK); return { v: x.res, th: { k: 0, l: x.list, r: x.res.slice() }, aw: Math.min(4500, Math.round(x.te * 1000 + 450)) };   // (aw: how long the screens need before the next move may start)
+}
+function arcCoins(n, rnd) {   // n coins: { v: 1 = heads, 0 = tails, th }
+  if (typeof DPH === 'undefined') return { v: Array.from({ length: n }, () => (rnd() < 0.5 ? 1 : 0)), th: null, aw: 0 };
+  const x = DPH.roll(1, n, rnd, ARC_FLICK); return { v: x.res, th: { k: 1, l: x.list, r: x.res.slice() }, aw: Math.min(4500, Math.round(x.te * 1000 + 450)) };
+}
 function arcMove(r, seat, m) {
   const S = r.S; if (!S || r.st !== 'play' || S.res) return 'The game is over.';
   const myTurn = S.turn === seat || (S.turn === -1 && S.need && S.need.includes(seat));
@@ -7622,7 +7816,8 @@ H.arcmv = (c, m) => {
   const a = c.arc; if (!a || a.i < 0 || !m) return;
   const r = a.r; if (r.ty.m !== 't') return;
   const s = r.seats[a.i]; if (s) s.idle = 0;
-  const err = arcMove(r, a.i, m.m);
+  ARC_FLICK = m.fl && typeof m.fl === 'object' ? m.fl : null;   // (cleaned inside DPH: only the direction and strength of the throw)
+  let err; try { err = arcMove(r, a.i, m.m); } finally { ARC_FLICK = null; }
   if (err) c.send({ t: 'arcerr', text: err });
 };
 H.arcsc = (c, m) => {   // a score race: "I am at this score" (and "I am done" with fin)
@@ -8657,12 +8852,13 @@ const ARC_SL = {
   init(o, np, rnd) { const [, n, sn, ld, exact, six] = o.R; return { n, goal: n * n, exact, six, jump: slBoard(n, sn, ld, rnd), pos: new Array(np).fill(1), np, turn: 0, last: null, nm: 0, res: null, log: [] }; },
   mv(S, seat, m, o, rnd) {
     const nd = m === 2 ? 2 : m === 1 || m === 'roll' ? 1 : 0; if (!nd) return 'Roll one die or two dice.';
-    const dice = []; for (let i = 0; i < nd; i++) dice.push(1 + Math.floor(rnd() * 6));
+    const th = arcDice(nd, rnd), dice = th.v; S.th = th.th ? Object.assign(th.th, { s: seat }) : null; S.aw = Math.max(0, th.aw - 450);
     let t = S.pos[seat] + dice.reduce((a, b) => a + b, 0), jumped = 0; S.log = []; S.nm++;
     if (t > S.goal) t = S.exact ? S.pos[seat] : S.goal;
     const land = t;
     if (S.jump[t]) { jumped = S.jump[t]; S.log.push(S.jump[t] > t ? '🪜 A ladder!' : '🐍 A snake!'); t = S.jump[t]; }
     const from = S.pos[seat]; S.pos[seat] = t; S.last = { seat, dice, from, to: t, jumped, land };
+    if (th.th) S.aw += Math.min(13, Math.abs(land - from)) * 150 + (jumped ? 520 : 0);   // (the token walks square by square after the dice have stopped: the next player waits for that, too)
     if (t === S.goal) { S.res = { w: seat, why: 'reached the last square' }; return null; }
     if (S.six && nd === 1 && dice[0] === 6) S.log.push('A six — roll again!'); else S.turn = (seat + 1) % S.np;
     if (S.nm > 600) S.res = { w: S.pos.indexOf(Math.max(...S.pos)), why: 'the furthest player wins the long game' };
@@ -8670,7 +8866,7 @@ const ARC_SL = {
   },
   ui(S, seat) {
     const mine = !S.res && seat >= 0 && S.turn === seat;
-    return { k: 'grid', bd: 'track', w: S.n, h: S.n, jump: S.jump, pos: S.pos, last: S.last, roll: { id: S.nm }, goal: S.goal, acts: mine ? [{ l: '🎲 Roll 1 die', a: 1 }, { l: '🎲🎲 Roll 2 dice', a: 2 }] : [], info: 'First to the last square wins. One die is steady, two dice go further.' + (S.exact ? ' You need the exact roll to finish.' : '') + (S.six ? ' A six gives another turn.' : '') };
+    return { k: 'grid', bd: 'track', w: S.n, h: S.n, jump: S.jump, pos: S.pos, last: S.last, roll: { id: S.nm, th: S.th || null }, goal: S.goal, acts: mine ? [{ l: '🎲 Roll 1 die', a: 1 }, { l: '🎲🎲 Roll 2 dice', a: 2 }] : [], info: 'First to the last square wins. One die is steady, two dice go further.' + (S.exact ? ' You need the exact roll to finish.' : '') + (S.six ? ' A six gives another turn.' : '') };
   },
   bot(S, seat, o, rnd, lv) {
     if (lv <= 1) return rnd() < 0.5 ? 1 : 2;
@@ -10084,14 +10280,15 @@ function roRing(S) {
   const gcd = (a, b) => (b ? gcd(b, a % b) : a); let k = Math.max(2, Math.round(M * 0.382)); while (gcd(k, M) !== 1) k++;
   return Array.from({ length: M }, (_, i) => (i * k) % M);
 }
-const roWheel = S => { const ring = roRing(S); return { id: S.spin, n: S.last ? S.last.n : -1, at: S.last ? ring.indexOf(S.last.n) : -1, ring: ring.map(n => [roName(S, n), roColor(S, n)]) }; };
+const roWheel = S => { const ring = roRing(S); return { id: S.spin, n: S.last ? S.last.n : -1, at: S.last ? ring.indexOf(S.last.n) : -1, ring: ring.map(n => [roName(S, n), roColor(S, n)]), th: S.last && S.last.th ? S.last.th : null }; };   // (v18.25: th = the ball's throw, for the screens to replay)
 const ARC_RO = {
   mu: o => o.R[1],
   init(o, np, rnd) {
     const [, spins, N, zeros, partage] = o.R;
-    return { np, spins, N, zeros, partage, spin: 0, bets: arcSeats(np, () => null), tot: arcSeats(np, () => 0), hist: [], last: null, turn: -1, need: arcSeats(np, p => p), res: null, log: [] };
+    return { np, spins, N, zeros, partage, spin: 0, rest: 0, bets: arcSeats(np, () => null), tot: arcSeats(np, () => 0), hist: [], last: null, turn: -1, need: arcSeats(np, p => p), res: null, log: [] };
   },
   mv(S, seat, m, o, rnd) {
+    if (S.until && Date.now() < S.until) return 'The ball is still rolling — place your next bet when it has landed.';   // v18.25: no bets while the ball is on the wheel (the bots wait for it, too)
     S.log = [];
     if (!Array.isArray(m) || m[0] !== 'bet') return 'Place a bet.';
     if (S.bets[seat]) return 'You already bet.';
@@ -10101,10 +10298,18 @@ const ARC_RO = {
     else return 'Pick a bet.';
     S.need = S.need.filter(p => p !== seat);
     if (S.need.length) return null;
-    const n = Math.floor(rnd() * (S.N + S.zeros));   // 0..N, and N+1 = the double zero
+    const M = S.N + S.zeros, ring = roRing(S);
+    let n = Math.floor(rnd() * M), th = null;   // 0..N, and N+1 = the double zero (chosen first, at random: every pocket is exactly as likely as every other)
+    if (typeof RWP !== 'undefined') {   // v18.25: the ball is thrown for real. RWP (the physics, the same text on the screens) is asked for a throw that ends in this pocket, and the screens replay that very throw
+      const x = RWP.rollTo(M, ring.indexOf(n), rnd, S.rest || 0, 0);
+      if (x.miss) n = ring[x.j];   // (never in practice: then the number is simply the pocket this throw really reached)
+      th = { M, l: x.l, j: x.j, ts: x.ts, te: x.te }; S.rest = x.rest;
+      S.aw = Math.min(11000, Math.round(x.ts * 1000 + 700));   // how long the bots wait before the next bets (the ball has to land first)
+      S.until = Date.now() + Math.round(Math.min(10650, x.ts * 1000 + 350) * ARC_TSS);   // and nobody may bet until then
+    }
     const nets = S.bets.map(b => roBetNet(S, b, n));
     nets.forEach((v, p) => { S.tot[p] += v; });
-    S.last = { n, bets: S.bets.map(b => roLabel(S, b)), nets }; S.hist.push(n); S.spin += 1; S.log.push(`The ball landed on ${roName(S, n)}`);
+    S.last = { n, bets: S.bets.map(b => roLabel(S, b)), nets, th }; S.hist.push(n); S.spin += 1; S.log.push(`The ball landed on ${roName(S, n)}`);
     if (S.spin >= S.spins) {
       const win = arcSeats(S.np, p => p).filter(p => S.tot[p] > 0);
       S.res = { w: win.length ? win : (S.tot.some(v => v === 0) ? -1 : []), net: S.tot.slice(), pl: S.tot.map(v => (v > 0 ? 1 : v === 0 ? 0 : 2)), why: 'After ' + S.spins + ' spin' + (S.spins > 1 ? 's' : '') };
@@ -10149,25 +10354,39 @@ function sdShow(S) {
   const best = Math.max(...S.tot), win = arcSeats(S.np, p => p).filter(p => S.tot[p] === best);
   S.res = { w: win.length === 1 ? win[0] : win, net: arcSeats(S.np, p => (win.includes(p) ? S.np / win.length : 0) - 1), why: 'Best spin' };
 }
+/* v18.26: the reels are thrown for real. For every reel that turns, the symbol is drawn first (every symbol exactly as likely as every other, as before), then RSP (the physics of a reel, the same text on the screens)
+   is asked for a throw that ends on it; the 4 numbers of each throw go to every screen with the spin (ui.sl.re.th) and the screens replay them. Reels stop one after the other, left to right. */
+function sdThrow(S, seat, idx, rnd) {
+  const reels = S.reels[seat], th = [], tsA = []; let prev = 0;
+  idx.forEach((ri, j) => {
+    const target = Math.floor(rnd() * 7);
+    if (typeof RSP !== 'undefined') {
+      const x = RSP.rollTo(target, rnd, S.rp[seat][ri], j, j ? prev + 0.1 : 0);
+      th.push(x.th); tsA.push(x.ts); prev = x.ts; reels[ri] = x.k; S.rp[seat][ri] = x.k;   // (x.k is the target, but for a miss that never happens in practice: then the reel shows where this throw really ended)
+    } else { reels[ri] = target; S.rp[seat][ri] = target; }
+  });
+  S.sre = { s: seat, i: idx.slice() }; if (th.length) S.sre.th = th;
+  if (tsA.length) { const mx = Math.max(...tsA); S.aw = Math.min(9000, Math.round(mx * 1000 + 500)); S.until = Date.now() + Math.round(mx * 1000 * ARC_TSS); }   // the bots wait for the reels, and nobody may play until they have stopped
+}
 const ARC_SD = {
   mu: () => 1,
   init(o, np, rnd) {
     const [, reels, respins, set, rounds] = o.R;
-    return { np, cfg: { reels, respins, set, rounds }, sym: SD_SETS[set], reels: arcSeats(np, () => []), rs: [arcSeats(np, () => 0)], tot: arcSeats(np, () => 0), rd: 0, step: 0, left: respins, turn: 0, need: null, res: null, log: [], sid: 0, sre: null };
+    return { np, cfg: { reels, respins, set, rounds }, sym: SD_SETS[set], reels: arcSeats(np, () => []), rs: [arcSeats(np, () => 0)], tot: arcSeats(np, () => 0), rd: 0, step: 0, left: respins, turn: 0, need: null, res: null, log: [], sid: 0, sre: null, rp: arcSeats(np, () => new Array(reels).fill(0)) };
   },
   mv(S, seat, m, o, rnd) {
-    S.log = []; const c = S.cfg, spin = () => Math.floor(rnd() * 7);
+    if (S.until && Date.now() < S.until) return 'The reels are still turning — wait until they have stopped.';
+    S.log = []; const c = S.cfg;
     if (S.step === 0) {
       if (m !== 'spin') return 'Spin the reels!';
-      S.reels[seat] = Array.from({ length: c.reels }, spin); S.step = 1; S.log.push('spin'); S.sid += 1; S.sre = { s: seat, i: Array.from({ length: c.reels }, (_, i) => i) };
+      S.reels[seat] = new Array(c.reels).fill(0); S.step = 1; S.log.push('spin'); S.sid += 1; sdThrow(S, seat, Array.from({ length: c.reels }, (_, i) => i), rnd);
       if (!S.left) sdEndTurn(S); return null;
     }
     if (m === 'keep') { sdEndTurn(S); return null; }
     if (!Array.isArray(m) || m[0] !== 're' || !Array.isArray(m[1])) return 'Pick the reels to spin again, or keep.';
     const idx = [...new Set(m[1])].filter(i => Number.isInteger(i) && i >= 0 && i < c.reels);
     if (!idx.length) return 'Pick at least one reel, or keep.';
-    for (const i of idx) S.reels[seat][i] = spin();
-    S.left -= 1; S.log.push('respin ' + idx.length); S.sid += 1; S.sre = { s: seat, i: idx };
+    S.left -= 1; S.log.push('respin ' + idx.length); S.sid += 1; sdThrow(S, seat, idx, rnd);
     if (S.left <= 0) sdEndTurn(S);
     return null;
   },
@@ -10220,13 +10439,14 @@ const ARC_DD = {
     return { np, cfg: { nd, rr, mode, wild }, dice: arcSeats(np, () => []), step: 0, left: rr, turn: 0, need: null, show: false, sc: null, res: null, log: [] };
   },
   mv(S, seat, m, o, rnd) {
-    S.log = []; const c = S.cfg, roll = () => 1 + Math.floor(rnd() * 6);
-    if (S.step === 0) { if (m !== 'roll') return 'Roll the dice!'; S.dice[seat] = Array.from({ length: c.nd }, roll); S.step = 1; S.log.push('roll'); S.rid = (S.rid || 0) + 1; S.rl = { seat, idx: null }; if (!S.left) ddEndTurn(S); return null; }
+    S.log = []; const c = S.cfg;
+    if (S.step === 0) { if (m !== 'roll') return 'Roll the dice!'; const th = arcDice(c.nd, rnd); S.dice[seat] = th.v; S.th = th.th ? Object.assign(th.th, { s: seat, ix: null }) : null; S.aw = th.aw; S.step = 1; S.log.push('roll'); S.rid = (S.rid || 0) + 1; S.rl = { seat, idx: null }; if (!S.left) ddEndTurn(S); return null; }
     if (m === 'keep') { ddEndTurn(S); return null; }
     if (!Array.isArray(m) || m[0] !== 're' || !Array.isArray(m[1])) return 'Pick the dice to roll again, or keep.';
-    const idx = [...new Set(m[1])].filter(i => Number.isInteger(i) && i >= 0 && i < c.nd);
+    const idx = [...new Set(m[1])].filter(i => Number.isInteger(i) && i >= 0 && i < c.nd).sort((a, b) => a - b);
     if (!idx.length) return 'Pick at least one die, or keep.';
-    for (const i of idx) S.dice[seat][i] = roll();
+    const th = arcDice(idx.length, rnd); idx.forEach((i, k) => { S.dice[seat][i] = th.v[k]; });   // (only the dice that are rolled again are thrown on the tray)
+    S.th = th.th ? Object.assign(th.th, { s: seat, ix: idx }) : null; S.aw = th.aw;
     S.rid = (S.rid || 0) + 1; S.rl = { seat, idx };
     S.left -= 1; S.log.push('reroll ' + idx.length);
     if (S.left <= 0) ddEndTurn(S);
@@ -10236,7 +10456,7 @@ const ARC_DD = {
     const mine = !S.res && seat >= 0 && S.turn === seat;
     const zones = arcSeats(S.np, p => { const ds = S.dice[p], can = mine && p === seat && S.step === 1 && S.left > 0; return { id: 'd' + p, who: p, cls: !S.res && S.turn === p ? 'turn' : '', lab: ds.length ? ddName(S, ds) : 'waiting', items: ds.length ? ds.map((v, i) => ({ t: 'd', v, sel: can ? 1 : 0, rl: S.rl && S.rl.seat === p && (!S.rl.idx || S.rl.idx.includes(i)) ? 1 : 0 })) : arcSeats(S.cfg.nd, () => ({ t: 't', v: '❔', big: 1 })), ms: can ? { max: S.cfg.nd, l: '🎲 Roll the selected dice', a: 're', none: '✋ Keep these', na: 'keep' } : null }; });
     const m = S.cfg.mode;
-    return { k: 'table', zones, roll: { id: S.rid || 0 }, nd: S.cfg.nd, acts: mine && S.step === 0 ? [{ l: '🎲 ROLL!', a: 'roll' }] : [], msg: mine && S.step === 1 ? `Tap dice to roll them again (${S.left} left) or keep.` : '', info: (m === 'poker' ? 'Poker dice: five of a kind beats four of a kind, a full house, a straight, three, two pairs and a pair.' : m === 'sum' ? 'The highest total wins.' : 'The LOWEST total wins.') + (S.cfg.wild ? ' Ones are wild!' : '') + ` ${S.cfg.rr ? S.cfg.rr + ' reroll' + (S.cfg.rr > 1 ? 's' : '') : 'No rerolls'}.` };
+    return { k: 'table', zones, roll: { id: S.rid || 0, th: S.th || null }, nd: S.cfg.nd, acts: mine && S.step === 0 ? [{ l: '🎲 ROLL!', a: 'roll' }] : [], msg: mine && S.step === 1 ? `Tap dice to roll them again (${S.left} left) or keep.` : '', info: (m === 'poker' ? 'Poker dice: five of a kind beats four of a kind, a full house, a straight, three, two pairs and a pair.' : m === 'sum' ? 'The highest total wins.' : 'The LOWEST total wins.') + (S.cfg.wild ? ' Ones are wild!' : '') + ` ${S.cfg.rr ? S.cfg.rr + ' reroll' + (S.cfg.rr > 1 ? 's' : '') : 'No rerolls'}.` };
   },
   bot(S, seat, o, rnd, lv) {
     if (S.step === 0) return 'roll';
@@ -10273,7 +10493,8 @@ const ARC_CF = {
     if (S.pk[seat] !== null) return 'You already picked.';
     S.pk[seat] = m; S.need = S.need.filter(p => p !== seat);
     if (S.need.length) return null;
-    const coin = S.mode === 'two' ? (rnd() < 0.5 ? 1 : 0) + (rnd() < 0.5 ? 1 : 0) : (rnd() < 0.5 ? 0 : 1);   // 0 = heads ... (two coins: how many heads)
+    const th = arcCoins(S.mode === 'two' ? 2 : 1, rnd), coin = S.mode === 'two' ? th.v[0] + th.v[1] : (th.v[0] ? 0 : 1);   // 0 = heads ... (two coins: how many heads); the coins are thrown on the tray
+    S.th = th.th; S.aw = th.aw;
     const right = arcSeats(S.np, p => p).filter(p => S.alive[p] && S.pk[p] === coin);
     S.last = { coin, pk: S.pk.slice(), right }; S.hist.push(coin);
     for (let p = 0; p < S.np; p++) { if (!S.alive[p]) continue; if (right.includes(p)) { S.pts[p] += 1; S.streak[p] += 1; } else S.streak[p] = 0; }
@@ -10293,7 +10514,7 @@ const ARC_CF = {
     const zones = [{ id: 'coin', lab: 'The coin', coins: { n: S.mode === 'two' ? 2 : 1, heads: S.last ? (S.mode === 'two' ? S.last.coin : (S.last.coin === 0 ? 1 : 0)) : -1 }, items: S.hist.slice(-6).map((c, i, a) => ({ t: 't', v: S.mode === 'two' ? '🪙×' + c : c === 0 ? '🪙H' : '🪙T', big: i === a.length - 1 ? 1 : 0 })).concat(S.hist.length ? [] : [{ t: 't', v: '🪙', big: 1 }]) },
       { id: 'opp', lab: S.mode === 'sudden' ? 'Players left' : S.mode === 'streak' ? `Streaks (first to ${S.target} in a row)` : `Points (first to ${S.target})`, items: arcSeats(S.np, p => ({ t: 't', v: !S.alive[p] ? '💥 out' : (S.mode === 'streak' ? S.streak[p] + ' in a row' : S.pts[p] + ' pts') + (S.last ? (S.last.right.includes(p) ? ' ✅' : ' ❌') : '') + (!S.res && S.need && S.need.includes(p) ? ' · choosing…' : ''), who: p, cls: (!S.res && S.need && S.need.includes(p) ? 'turn' : '') + (S.alive[p] ? '' : ' dim') })) }];
     const acts = can ? (S.mode === 'two' ? [0, 1, 2].map(n => ({ l: n + ' heads', a: n })) : [{ l: '🪙 Heads', a: 0 }, { l: '🪙 Tails', a: 1 }]) : [];
-    return { k: 'table', zones, roll: { id: S.hist.length }, acts, msg: S.pk[seat] !== null && S.pk[seat] !== undefined && !S.res && seat >= 0 ? 'You called it — waiting for the others…' : '', info: S.mode === 'sudden' ? 'Call the coin. If anybody is right, everyone who was wrong is out. Last player standing wins.' : S.mode === 'streak' ? `Call the coin. Get ${S.target} right in a row to win — one miss and your streak is gone.` : S.mode === 'two' ? `Two coins are flipped: guess how many land on heads. First to ${S.target} right calls wins.` : `Call the coin. First to ${S.target} right calls wins.` };
+    return { k: 'table', zones, roll: { id: S.hist.length, th: S.th || null }, acts, msg: S.pk[seat] !== null && S.pk[seat] !== undefined && !S.res && seat >= 0 ? 'You called it — waiting for the others…' : '', info: S.mode === 'sudden' ? 'Call the coin. If anybody is right, everyone who was wrong is out. Last player standing wins.' : S.mode === 'streak' ? `Call the coin. Get ${S.target} right in a row to win — one miss and your streak is gone.` : S.mode === 'two' ? `Two coins are flipped: guess how many land on heads. First to ${S.target} right calls wins.` : `Call the coin. First to ${S.target} right calls wins.` };
   },
   bot(S, seat, o, rnd) { return S.mode === 'two' ? [0, 1, 1, 2][Math.floor(rnd() * 4)] : (rnd() < 0.5 ? 0 : 1); }
 };
@@ -10349,7 +10570,7 @@ arcType({
 }, ARC_HL);
 
 /* ---------- ENGINE: Liar's Dice (bluff, bid and call the liar) ---------- */
-function ldRoll(S, rnd) { S.rid = (S.rid || 0) + 1; S.dice = arcSeats(S.np, p => (S.alive[p] ? Array.from({ length: S.n[p] }, () => 1 + Math.floor(rnd() * 6)) : [])); S.bid = null; }
+function ldRoll(S, rnd) { S.rid = (S.rid || 0) + 1; S.th = arcSeats(S.np, () => null); let aw = 0; S.dice = arcSeats(S.np, p => { if (!S.alive[p]) return []; const th = arcDice(S.n[p], rnd); S.th[p] = th.th; aw = Math.max(aw, th.aw); return th.v; }); S.aw = aw; S.bid = null; }
 const ldTotal = S => S.n.reduce((a, b, p) => a + (S.alive[p] ? b : 0), 0);
 const ldCount = (S, f) => S.dice.reduce((a, ds) => a + ds.filter(v => v === f || (S.wild && v === 1 && f !== 1)).length, 0);
 const ldNextAlive = (S, p) => { for (let k = 1; k <= S.np; k++) { const q = (p + k) % S.np; if (S.alive[q]) return q; } return p; };
@@ -10400,7 +10621,7 @@ const ARC_LD = {
     const nb = S.bid ? (S.bid.f < 6 ? [S.bid.q, S.bid.f + 1] : [S.bid.q + 1, 1]) : [1, 1];   // the smallest bid that is allowed next: the buttons start on it
     const sel = mine ? { rows: [{ lab: 'How many', d: Math.max(0, Math.min(T - lo, nb[0] - lo)), o: Array.from({ length: Math.max(0, T - lo + 1) }, (_, i) => [String(lo + i), lo + i]) }, { lab: 'Which face', d: nb[1] - 1, o: [['⚀ 1', 1], ['⚁ 2', 2], ['⚂ 3', 3], ['⚃ 4', 4], ['⚄ 5', 5], ['⚅ 6', 6]] }], go: '📣 BID', pre: ['bid'] } : null;
     const acts = mine && S.bid ? [{ l: '🤥 LIAR!', a: 'liar' }].concat(S.exact ? [{ l: '🎯 Exactly!', a: 'exact' }] : []) : [];
-    return { k: 'table', zones, sel, acts, roll: { id: S.rid || 0 }, msg: mine ? (S.bid ? `Bid higher than ${S.bid.q} × ${S.bid.f}s — or call the liar.` : 'You start! Bid how many dice of one face are on the whole table.') : '', info: `Everybody has secret dice. Bid how many dice of one face the whole table holds${S.wild ? ' (ones are wild!)' : ''}. If you think the last bid is a lie, call it: the loser loses a die. Last player with dice wins.${S.exact ? ' You can also call "exactly" — right wins a die back, wrong loses one.' : ''}` };
+    return { k: 'table', zones, sel, acts, roll: { id: S.rid || 0, th: seat >= 0 && S.alive[seat] && S.th && !S.res ? S.th[seat] : null }, msg: mine ? (S.bid ? `Bid higher than ${S.bid.q} × ${S.bid.f}s — or call the liar.` : 'You start! Bid how many dice of one face are on the whole table.') : '', info: `Everybody has secret dice. Bid how many dice of one face the whole table holds${S.wild ? ' (ones are wild!)' : ''}. If you think the last bid is a lie, call it: the loser loses a die. Last player with dice wins.${S.exact ? ' You can also call "exactly" — right wins a die back, wrong loses one.' : ''}` };
   },
   bot(S, seat, o, rnd, lv) {
     const T = ldTotal(S), mine = S.dice[seat];
@@ -12687,6 +12908,758 @@ function ttLand(b) {
   const f = ttFly(b, 2, 1 / 90);
   return f.ev === 'b0' || f.ev === 'b1' ? [f.b.x, f.b.z, f.t, f.ev === 'b0' ? 0 : 1] : null;
 }
+
+/* v18.21 — the SWING. What your hand did turns into the shot: pw = how hard (0 = only the paddle's own stroke, 1 = a full swing, up to 1.2), dz = which way sideways
+   (-1..1, in world z), ax / ad = the keyboard aim that still adds to it (-1..1, as before). Gives back the aim in the old units (ax, ad), how much faster the ball
+   flies (tk multiplies the flight time: smaller is faster), how much more can go wrong (ek multiplies the error), how much spin comes with it (sk) and pu = how far
+   above a plain stroke the swing was (0..1.03). One source: the server decides the shot with it and your screen shows where it will go with it. */
+function ttSwingAim(pw, dz, ax, ad) {
+  pw = pw > 1.2 ? 1.2 : pw > 0 ? pw : 0; dz = dz > 1 ? 1 : dz < -1 ? -1 : dz > -2 ? dz : 0; ax = ax || 0; ad = ad || 0;
+  const pu = Math.min(1, pw) + .15 * Math.max(0, pw - 1), cl = (v, a, b) => v > b ? b : v < a ? a : v;
+  return { pu, ax: cl(dz * Math.min(1, .3 + pw) + ax, -1, 1), ad: cl(1.12 * Math.pow(pu, 1.8) + ad, -1, 1.3), tk: 1 - .26 * pu, ek: 1 + 1.2 * Math.max(0, pu - .55), sk: .75 + .5 * pu };
+}
+/* =====================================================================================================
+   v18.22 — STADIUM BALL PHYSICS (this file lives in server.js AND in the page: the same numbers decide the same things on both sides).
+   Before, the ball of the Stadium match was a point with a gravity, a simple bounce and a constant brake on the grass. It had no spin at all.
+   Now it is a body, a solid ball that spins:
+     · in the air: gravity, air drag (a fast ball slows down more) and the Magnus force of its spin (a ball that is hit across its middle curls,
+       back-spin floats, top-spin dips) — a = KM * (w x v);
+     · on the grass: a bounce that depends on the spin (back-spin checks, top-spin kicks on), sliding that turns into rolling, a rolling brake;
+     · against the boards: bounces with a little grip (a spinning ball leaves the board at a new angle);
+     · the goal is made of round bars: two posts and the crossbar are capsules (radius .17) and the ball bounces off them like off a pipe,
+       from every side, so a ball that hits the post and spins in is a goal, one that hits the bar from below drops down onto the line;
+     · behind the line there is a net: a roof, two sides and a back that catch the ball and take its speed away (the page makes the net ripple).
+   Units are metres and seconds (the pitch is 56 x 34, the goal is 8.4 wide and 2.9 high, as SC on the server and SK in the page).
+   The step is cut into pieces of at most 1/240 s inside, so a fast ball can not jump through a post (a 32 m/s ball moves .13 m a piece).
+   The ball is any object with x y z vx vy vz and the spin wx wy wz (rad/s; the right hand: w along +y is a turn to the left seen from above).
+   E = { g, rest, gw, R }: gravity (the moon makes it smaller), how lively the grass is, the half width of the goal (chaos makes it bigger or tiny), the ball's radius.
+   Tests: tests soc22model.js (energy never grows, no tunnelling, curl direction, spin changes the bounce ...).
+   ===================================================================================================== */
+/*SBP:BEGIN*/
+const SBP = (() => {
+  const L = 28, W = 17, GH = 2.9, GD = 3.6, CEIL = 11, PRAD = .17;        // the stadium: half length (the goal line), half width, goal height, goal depth, ceiling, radius of the posts and the bar
+  const G0 = 22, REST0 = .6;                                              // gravity (arcade strength), how well the grass gives the ball back
+  const KD = .0052, KM = .0075, KW = .09, WMAX = 46;                      // air drag a = -KD |v| v, Magnus a = KM (w x v), the spin fades by KW per second, the fastest spin (rad/s)
+  const MUI = .38, MUK = .22, RR0 = 1.35, RR1 = .06, PIV = 1.6;           // grass: grip while it bounces, sliding grip, the rolling brake (constant + per m/s), the spin about the vertical dies out
+  const EW = .72, MUW = .25, EP = .62, MUP = .2, NETE = .1, NETMU = .8, NETD = 3;   // boards, posts and bar: how much they give back, grip; the net: gives back little, grips, soaks up speed (per second)
+  const VB = 1.6, H = 1 / 240;                                            // slower than this into a surface is no bounce; the biggest piece of a step
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  const env = o => { o = o || {}; return { g: o.g > 0 ? o.g : G0, rest: o.rest > 0 ? o.rest : REST0, gw: o.gw > 0 ? o.gw : 4.2, R: o.R > 0 ? o.R : .62 }; };
+
+  /* the ball touches something. n = the direction away from the surface. e: how much it gives back, mu: the grip. Returns the speed it came in with (0: it was moving away).
+     The contact point of the ball slides along the surface at u = v - R (w x n); the grip turns that slide into a push on the ball and a turn of its spin (a solid sphere: 3.5 = 1 + 1/.4). */
+  function hit(b, nx, ny, nz, e, mu, R) {
+    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+    if (vn >= 0) return 0;
+    const cx = b.wy * nz - b.wz * ny, cy = b.wz * nx - b.wx * nz, cz = b.wx * ny - b.wy * nx;
+    let ux = b.vx - R * cx, uy = b.vy - R * cy, uz = b.vz - R * cz;
+    const un = ux * nx + uy * ny + uz * nz;
+    ux -= un * nx; uy -= un * ny; uz -= un * nz;
+    const us = Math.sqrt(ux * ux + uy * uy + uz * uz), jn = -(1 + e) * vn;
+    b.vx += jn * nx; b.vy += jn * ny; b.vz += jn * nz;
+    if (us > 1e-6 && mu > 0) {
+      const jt = Math.min(us / 3.5, mu * jn), tx = -ux / us, ty = -uy / us, tz = -uz / us;
+      b.vx += jt * tx; b.vy += jt * ty; b.vz += jt * tz;
+      const k = -2.5 * jt / R;
+      b.wx += k * (ny * tz - nz * ty); b.wy += k * (nz * tx - nx * tz); b.wz += k * (nx * ty - ny * tx);
+    }
+    return -vn;
+  }
+
+  /* lying on the grass: the slide turns into a roll, then the ball slows down (the spin of a rolling ball slows with it) */
+  function grass(b, h, E) {
+    const R = E.R, sx = b.vx + R * b.wz, sz = b.vz - R * b.wx, s = Math.sqrt(sx * sx + sz * sz);
+    if (s > 1e-4) {
+      const dv = Math.min(s / 3.5, MUK * E.g * h), tx = -sx / s, tz = -sz / s, k = -2.5 * dv / R;
+      b.vx += dv * tx; b.vz += dv * tz; b.wx += k * tz; b.wz -= k * tx;
+    }
+    const v = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+    if (v > 1e-5) {
+      const nv = v - (RR0 + RR1 * v) * h, f = nv > 0 ? nv / v : 0;
+      b.vx *= f; b.vz *= f;
+      if (s < .8) { b.wx *= f; b.wz *= f; }
+    }
+    b.wy *= 1 - PIV * h;
+    if (b.vx * b.vx + b.vz * b.vz < .0036 && s < .12) { b.vx = b.vz = 0; b.wx = b.wz = 0; }
+  }
+
+  /* the ball against one round bar's closest point (qx, qy, qz) */
+  function bar(b, qx, qy, qz, rr, R, ev) {
+    let dx = b.x - qx, dy = b.y - qy, dz = b.z - qz;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= rr * rr) return;
+    let d = Math.sqrt(d2);
+    if (d < 1e-6) { dx = 0; dy = 1; dz = 0; d = 1; }
+    const nx = dx / d, ny = dy / d, nz = dz / d;
+    b.x = qx + nx * rr; b.y = qy + ny * rr; b.z = qz + nz * rr;
+    const im = hit(b, nx, ny, nz, EP, MUP, R);
+    if (ev && im > 3.5) ev('post', im);
+  }
+  /* the frame of one goal: the two posts (upright bars) and the crossbar */
+  function frame(b, s, E, ev) {
+    const R = E.R, gw = E.gw, GL = s * L, by = GH - PRAD, rr = R + PRAD;
+    if (Math.abs(b.x - GL) > rr + .02 || b.y > GH + rr || Math.abs(b.z) > gw + rr + .02) return;
+    for (let i = 0; i < 2; i++) { const pz = i ? -gw : gw; bar(b, GL, clamp(b.y, 0, by), pz, rr, R, ev); }
+    bar(b, GL, by, clamp(b.z, -gw, gw), rr, R, ev);
+  }
+  /* behind the line: the net. It gives back little, grips, and takes speed away while the ball is in it */
+  function net(b, s, dx, h, E, ev) {
+    const R = E.R, gw = E.gw, GL = s * L, lim = gw - .55 * R, back = GD - R, roof = GH - .1 - .5 * R;
+    if (dx > back) { b.x = GL + s * back; const im = hit(b, -s, 0, 0, NETE, NETMU, R); if (ev && im > 5) ev('net', im, b.z, b.y, s); }
+    if (b.z > lim) { b.z = lim; hit(b, 0, 0, -1, NETE, NETMU, R); } else if (b.z < -lim) { b.z = -lim; hit(b, 0, 0, 1, NETE, NETMU, R); }
+    if (b.y > roof) { b.y = roof; hit(b, 0, -1, 0, NETE, NETMU, R); }
+    const k = 1 - NETD * h;
+    b.vx *= k; b.vy *= k; b.vz *= k; b.wx *= k; b.wy *= k; b.wz *= k;
+  }
+  /* one end of the pitch: the frame, the end wall (solid beside the goal and over the bar) and the net */
+  function end(b, s, h, E, ev) {
+    const R = E.R, gw = E.gw, GL = s * L;
+    frame(b, s, E, ev);
+    const dx = (b.x - GL) * s;
+    if (dx <= 0) {
+      if (dx > -R && !(Math.abs(b.z) < gw && b.y < GH)) { b.x = GL - s * R; const im = hit(b, -s, 0, 0, EW, MUW, R); if (ev && im > 4) ev('wall', im); }
+    } else net(b, s, dx, h, E, ev);
+  }
+  function contacts(b, h, E, ev) {
+    const R = E.R;
+    if (b.y < R) {
+      b.y = R;
+      if (b.vy < -VB) { const im = hit(b, 0, 1, 0, E.rest, MUI, R); if (ev && im > 3) ev('bnc', im); }
+      else if (b.vy < 0) b.vy = 0;
+    }
+    if (b.y <= R + .02 && b.vy < .3) grass(b, h, E);
+    if (b.y > CEIL - R) { b.y = CEIL - R; if (b.vy > 0) hit(b, 0, -1, 0, .4, 0, R); }
+    if (b.z > W - R) { b.z = W - R; const im = hit(b, 0, 0, -1, EW, MUW, R); if (ev && im > 4) ev('wall', im); }
+    else if (b.z < R - W) { b.z = R - W; const im = hit(b, 0, 0, 1, EW, MUW, R); if (ev && im > 4) ev('wall', im); }
+    if (b.x > L - R - 1.2) end(b, 1, h, E, ev); else if (b.x < R + 1.2 - L) end(b, -1, h, E, ev);
+  }
+  function sub(b, h, E, ev) {
+    const R = E.R, vx = b.vx, vy = b.vy, vz = b.vz, wx = b.wx || 0, wy = b.wy || 0, wz = b.wz || 0, sp = Math.sqrt(vx * vx + vy * vy + vz * vz), air = b.y > R + .06;
+    let ax = -KD * sp * vx, ay = -KD * sp * vy - E.g, az = -KD * sp * vz;
+    if (air) { ax += KM * (wy * vz - wz * vy); ay += KM * (wz * vx - wx * vz); az += KM * (wx * vy - wy * vx); }
+    b.vx = vx + ax * h; b.vy = vy + ay * h; b.vz = vz + az * h;
+    b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+    const k = air ? 1 - KW * h : 1;
+    b.wx = wx * k; b.wy = wy * k; b.wz = wz * k;
+    contacts(b, h, E, ev);
+  }
+  /* move the ball on by dt seconds. ev(kind, speed, a, b, c) is called for 'bnc' (the grass), 'wall', 'post', 'net' */
+  function step(b, dt, E, ev) {
+    if (!(dt > 0)) return;
+    if (dt > .1) dt = .1;
+    const n = Math.ceil(dt / H), h = dt / n;
+    for (let i = 0; i < n; i++) sub(b, h, E, ev);
+    const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    if (sp > 60) { const k = 60 / sp; b.vx *= k; b.vy *= k; b.vz *= k; }
+    b.wx = clamp(b.wx, -WMAX, WMAX); b.wy = clamp(b.wy, -WMAX, WMAX); b.wz = clamp(b.wz, -WMAX, WMAX);
+  }
+  /* the ball is rolling: its spin turns it along the ground at the speed it has (after a touch with the foot) */
+  function roll(b, R) { b.wx = b.vz / R; b.wz = -b.vx / R; b.wy = (b.wy || 0) * .5; }
+
+  /* what a kick does to the ball: p = the kicker {x, z, vx, vz}; aim = the direction (sin a, cos a) on the (x, z) plane; pw .15..1; lob; mul = more speed (giant boots, rocket).
+     The speed is the old arcade one. The spin is new: lobs get back-spin, drives and passes top-spin; a ball that lies to the left of the line of the kick gets hit on its right
+     side and curls to the left (to the right if it lies on the right). Returns the speed. */
+  function kick(b, p, aim, pw, lob, mul, R) {
+    R = R || .62;
+    const d0 = Math.sin(aim), d1 = Math.cos(aim), speed = (9 + 23 * pw) * (mul || 1);
+    b.vx = d0 * speed + (p.vx || 0) * .12; b.vz = d1 * speed + (p.vz || 0) * .12;
+    b.vy = lob ? 5 + 9 * pw : .4 + 2.4 * pw * pw;
+    const vh = Math.sqrt(b.vx * b.vx + b.vz * b.vz) || 1, hx = b.vx / vh, hz = b.vz / vh;
+    const top = lob ? -(10 + 14 * pw) : (1 - .45 * pw) * vh / R;
+    b.wx = hz * top; b.wz = -hx * top;
+    const off = (b.x - p.x) * d1 - (b.z - p.z) * d0, bR = clamp(off * .3 / R, -.5, .5);
+    b.wy = clamp(.55 * 2.5 * vh * bR / R, -34, 34);
+    return speed;
+  }
+  /* play a kick forward on a copy and say where it goes. Returns { pts: [x, y, z, ...] every dt seconds, cross: the z and y where it crosses x = tx (or null), stop: what ended it
+     ('wall', 'post', 'net', 'bnc2' (the second bounce) or null: the time ran out), land: the index of the sample just after the first hard touchdown (-1: none) }. The path ends at the first board, post, bar or net it meets.
+     tx is optional (the bots use it to bend their shots round to a target; the page draws pts as the path of the kick that is being charged) */
+  function path(b0, p, aim, pw, lob, mul, E, tmax, dt, tx) {
+    const b = { x: b0.x, y: b0.y, z: b0.z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0 };
+    kick(b, p, aim, pw, lob, mul, E.R);
+    const pts = [b.x, b.y, b.z]; let cross = null, bounces = 0, stop = null, land = -1;
+    const ev = k => { if (k === 'bnc') bounces++; else if (!stop) stop = k; };
+    const sx = b.x < tx ? 1 : -1;
+    for (let t = 0; t < tmax && !stop; t += dt) {
+      const px = b.x, py = b.y, pz = b.z;
+      step(b, dt, E, ev);
+      pts.push(b.x, b.y, b.z);
+      if (bounces === 1 && land < 0) land = pts.length / 3 - 1;   // the sample just after the first hard touchdown
+      if (tx !== undefined && !cross && (b.x - tx) * sx >= 0 && (px - tx) * sx < 0) { const f = (tx - px) / ((b.x - px) || 1e-9); cross = { z: pz + (b.z - pz) * f, y: py + (b.y - py) * f }; }
+      if (bounces >= 2) { stop = 'bnc2'; break; }
+    }
+    return { pts, cross, stop, land };
+  }
+  return { L, W, GH, GD, CEIL, PRAD, G0, REST0, KD, KM, WMAX, H, env, step, kick, roll, path, hit };
+})();
+/*SBP:END*/
+/*DPH:BEGIN*/
+/* =====================================================================
+   v18.23 — DPH: the rigid-body physics of the casino tray (dice and coins). ONE copy of this code is spliced into server.js AND into the page.
+   A throw is described by numbers only (where each body starts, how fast it moves and spins). The server turns the numbers into a result by running this
+   simulation; the page runs the very same simulation from the same numbers, so what you watch is what the server played, and nobody can change a result.
+   Everything in step() is plain + - * / and sqrt (no sin, cos, exp, pow), so every browser and the server get the very same numbers.
+   Bodies: a die (a cube, side 1, faces 1..6, opposite faces add up to 7) or a coin (a thin disc). Units: 1 = the side of a die. y is up, the tray floor is y = 0.
+   Body: { k: 0 die | 1 coin, x y z, qw qx qy qz (orientation), vx vy vz, wx wy wz (spin, rad/s, world axes), r: [3x3 rotation, row by row] }
+   Fairness: the start orientation of every body is drawn at random (uniformly over all orientations) and the cube and the disc are perfectly symmetric, so every face is
+   equally likely whatever the throw (a hard flick, a soft one) is: a player can steer where and how hard the dice are thrown, never what they show.
+   ===================================================================== */
+const DPH = (() => {
+  const H = 1 / 240, ITER = 12;
+  const GRAV = [70, 38], TRAY = [[5.2, 3.2], [4.2, 2.8]];   // gravity and the half size (x, z) of the tray for dice and for coins
+  const E_FL = .42, E_WA = .5, E_DD = .4, MU_FL = .55, MU_WA = .3, MU_DD = .3, VREST = 1.5;   // bounce and grip: floor (felt), walls, body against body
+  const SLOP = .002, BETA = .2, BMAX = 3, KV = .1, KW = .35, KVC = [.1, 1.4], KWC = [.35, 3.2], VMAX = 60, WMAX = 90;   // drag in the air (KV, KW) and while touching the felt (KVC, KWC: dice, coins)
+  const STILL_V = .08, STILL_W = .2, STILL_N = 40, COCK_N = 120, FLAT = .9995, TMAX = 6;
+  const CR = .9, CH = .09, CI = (3 * CR * CR + 4 * CH * CH) / 12, CIY = CR * CR / 2;   // the coin: radius, half thickness, inertia about a diameter and about its axis
+  const C_IX = 1 / (CI), C_IY = 1 / CIY;
+  const DV = []; for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2) for (let c = -1; c <= 1; c += 2) DV.push([a * .5, b * .5, c * .5]);   // the 8 corners of a die
+  const CC = [1, .9238795325112867, .7071067811865476, .3826834323650898, 0, -.3826834323650898, -.7071067811865476, -.9238795325112867, -1, -.9238795325112867, -.7071067811865476, -.3826834323650898, 0, .3826834323650898, .7071067811865476, .9238795325112867];
+  const CS = [0, .3826834323650898, .7071067811865476, .9238795325112867, 1, .9238795325112867, .7071067811865476, .3826834323650898, 0, -.3826834323650898, -.7071067811865476, -.9238795325112867, -1, -.9238795325112867, -.7071067811865476, -.3826834323650898];
+  const CV = []; for (let i = 0; i < 16; i++) { CV.push([CR * CC[i], CH, CR * CS[i]]); CV.push([CR * CC[i], -CH, CR * CS[i]]); } CV.push([0, CH, 0]); CV.push([0, -CH, 0]);   // the rim (both edges) and the middle of both faces
+  const vecs = k => (k ? CV : DV);
+
+  function mat(b) {   // the rotation matrix of the orientation, row by row
+    const w = b.qw, x = b.qx, y = b.qy, z = b.qz, xx = x * x, yy = y * y, zz = z * z, xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z, r = b.r;
+    r[0] = 1 - 2 * (yy + zz); r[1] = 2 * (xy - wz); r[2] = 2 * (xz + wy);
+    r[3] = 2 * (xy + wz); r[4] = 1 - 2 * (xx + zz); r[5] = 2 * (yz - wx);
+    r[6] = 2 * (xz - wy); r[7] = 2 * (yz + wx); r[8] = 1 - 2 * (xx + yy);
+  }
+  /* a body from 13 numbers: x y z, qw qx qy qz, vx vy vz, wx wy wz */
+  function body(k, a, i) {
+    const b = { k, i, x: a[0], y: a[1], z: a[2], qw: a[3], qx: a[4], qy: a[5], qz: a[6], vx: a[7], vy: a[8], vz: a[9], wx: a[10], wy: a[11], wz: a[12], r: [1, 0, 0, 0, 1, 0, 0, 0, 1], iw: null, cf: 0 };
+    let l = Math.sqrt(b.qw * b.qw + b.qx * b.qx + b.qy * b.qy + b.qz * b.qz); if (!(l > 1e-9)) { b.qw = 1; b.qx = b.qy = b.qz = 0; l = 1; }
+    b.qw /= l; b.qx /= l; b.qy /= l; b.qz /= l; mat(b);
+    if (k) b.iw = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    return b;
+  }
+  function world(k, list) { return { k, bs: list.map((a, i) => body(k, a, i)), t: 0, te: -1, cs: [], trace: null, ev: null, snapped: 0, bad: 0 }; }
+  function iwUpdate(b) {   // the coin: inverse inertia in world axes (R diag(ix, iy, ix) R^T); a die has the same inertia about every axis
+    const r = b.r, m = b.iw;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[i * 3 + j] = r[i * 3] * C_IX * r[j * 3] + r[i * 3 + 1] * C_IY * r[j * 3 + 1] + r[i * 3 + 2] * C_IX * r[j * 3 + 2];
+  }
+  const DIE_IW = 6;   // 1 / (1/6 * mass * side^2)
+
+  /* ---- contacts ---- */
+  function addC(w, a, bb, px, py, pz, nx, ny, nz, d, e, mu) { w.cs.push({ a, b: bb, px, py, pz, nx, ny, nz, d, e, mu, jn: 0, j1: 0, j2: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, t1x: 0, t1y: 0, t1z: 0, t2x: 0, t2y: 0, t2z: 0, kn: 1, k1: 1, k2: 1, tn: 0, bias: 0 }); }
+  function floorWalls(w, b, hx, hz) {
+    const vs = vecs(b.k), r = b.r;
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i], X = b.x + r[0] * v[0] + r[1] * v[1] + r[2] * v[2], Y = b.y + r[3] * v[0] + r[4] * v[1] + r[5] * v[2], Z = b.z + r[6] * v[0] + r[7] * v[1] + r[8] * v[2];
+      if (Y < 0) { addC(w, b, null, X, Y, Z, 0, 1, 0, -Y, E_FL, MU_FL); b.cf = 1; }
+      if (X < -hx) addC(w, b, null, X, Y, Z, 1, 0, 0, -hx - X, E_WA, MU_WA); else if (X > hx) addC(w, b, null, X, Y, Z, -1, 0, 0, X - hx, E_WA, MU_WA);
+      if (Z < -hz) addC(w, b, null, X, Y, Z, 0, 0, 1, -hz - Z, E_WA, MU_WA); else if (Z > hz) addC(w, b, null, X, Y, Z, 0, 0, -1, Z - hz, E_WA, MU_WA);
+    }
+  }
+  /* two dice: find the way out that needs the smallest push (15 candidate directions: 3 faces of each die and the 9 edge-against-edge directions),
+     then make the touching points: a face against a face gives up to 4 points (the face of the one die is cut to the shape of the other), an edge against an edge gives 1 */
+  function dieDie(w, A, B) {
+    const ra = A.r, rb = B.r;
+    const a = [[ra[0], ra[3], ra[6]], [ra[1], ra[4], ra[7]], [ra[2], ra[5], ra[8]]], b = [[rb[0], rb[3], rb[6]], [rb[1], rb[4], rb[7]], [rb[2], rb[5], rb[8]]];
+    const dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z;
+    let best = 1e9, bi = -1, bpen = 0, bs = 1, bux = 0, buy = 0, buz = 0;
+    for (let k = 0; k < 15; k++) {
+      let ux, uy, uz;
+      if (k < 3) { ux = a[k][0]; uy = a[k][1]; uz = a[k][2]; }
+      else if (k < 6) { ux = b[k - 3][0]; uy = b[k - 3][1]; uz = b[k - 3][2]; }
+      else {
+        const p = a[((k - 6) / 3) | 0], q = b[(k - 6) % 3];
+        ux = p[1] * q[2] - p[2] * q[1]; uy = p[2] * q[0] - p[0] * q[2]; uz = p[0] * q[1] - p[1] * q[0];
+        const l = Math.sqrt(ux * ux + uy * uy + uz * uz); if (l < 1e-6) continue; ux /= l; uy /= l; uz /= l;
+      }
+      let ea = 0, eb = 0;
+      for (let m = 0; m < 3; m++) { ea += Math.abs(ux * a[m][0] + uy * a[m][1] + uz * a[m][2]); eb += Math.abs(ux * b[m][0] + uy * b[m][1] + uz * b[m][2]); }
+      const dd = ux * dx + uy * dy + uz * dz, pen = .5 * ea + .5 * eb - Math.abs(dd);
+      if (pen <= 0) return;   // a gap between them: no contact
+      const eff = k >= 6 ? pen * 1.05 + .005 : pen;   // a face is preferred to an edge when they are about the same
+      if (eff < best) { best = eff; bi = k; bpen = pen; bs = dd < 0 ? -1 : 1; bux = ux; buy = uy; buz = uz; }
+    }
+    if (bi < 0) return;
+    if (bi >= 6) {   // edge against edge: one point, half way between the two edges
+      const i = ((bi - 6) / 3) | 0, j = (bi - 6) % 3, nx = bs * bux, ny = bs * buy, nz = bs * buz;
+      let pax = A.x, pay = A.y, paz = A.z, pbx = B.x, pby = B.y, pbz = B.z;
+      for (let m = 0; m < 3; m++) {
+        if (m !== i) { const sg = (nx * a[m][0] + ny * a[m][1] + nz * a[m][2]) > 0 ? .5 : -.5; pax += sg * a[m][0]; pay += sg * a[m][1]; paz += sg * a[m][2]; }
+        if (m !== j) { const sg = (nx * b[m][0] + ny * b[m][1] + nz * b[m][2]) > 0 ? -.5 : .5; pbx += sg * b[m][0]; pby += sg * b[m][1]; pbz += sg * b[m][2]; }
+      }
+      const ua = a[i], ub = b[j], c = ua[0] * ub[0] + ua[1] * ub[1] + ua[2] * ub[2], wx = pax - pbx, wy = pay - pby, wz = paz - pbz;
+      const d1 = ua[0] * wx + ua[1] * wy + ua[2] * wz, e1 = ub[0] * wx + ub[1] * wy + ub[2] * wz, den = 1 - c * c;
+      let s1 = (c * e1 - d1) / den, t1 = (e1 - c * d1) / den;
+      s1 = s1 < -.5 ? -.5 : s1 > .5 ? .5 : s1; t1 = t1 < -.5 ? -.5 : t1 > .5 ? .5 : t1;
+      const qx = (pax + s1 * ua[0] + pbx + t1 * ub[0]) * .5, qy = (pay + s1 * ua[1] + pby + t1 * ub[1]) * .5, qz = (paz + s1 * ua[2] + pbz + t1 * ub[2]) * .5;
+      addC(w, B, A, qx, qy, qz, nx, ny, nz, bpen, E_DD, MU_DD);   // B is pushed along n, A the other way
+      return;
+    }
+    // face against face: the one that owns the face is the reference, the other the incident die
+    const refA = bi < 3, R = refA ? A : B, I = refA ? B : A, ar = refA ? a : b, ai = refA ? b : a, kk = refA ? bi : bi - 3;
+    const sg = refA ? bs : -bs, nx = sg * bux, ny = sg * buy, nz = sg * buz;   // out of the reference face, towards the incident die
+    let m = 0, md = -1; for (let q = 0; q < 3; q++) { const v = Math.abs(nx * ai[q][0] + ny * ai[q][1] + nz * ai[q][2]); if (v > md) { md = v; m = q; } }
+    const dot = nx * ai[m][0] + ny * ai[m][1] + nz * ai[m][2], fs = dot > 0 ? -.5 : .5;   // the face of I that looks back at R
+    const u1 = ai[(m + 1) % 3], u2 = ai[(m + 2) % 3], fx = I.x + fs * ai[m][0], fy = I.y + fs * ai[m][1], fz = I.z + fs * ai[m][2];
+    let poly = [[fx + .5 * (u1[0] + u2[0]), fy + .5 * (u1[1] + u2[1]), fz + .5 * (u1[2] + u2[2])], [fx + .5 * (u1[0] - u2[0]), fy + .5 * (u1[1] - u2[1]), fz + .5 * (u1[2] - u2[2])],
+      [fx + .5 * (-u1[0] - u2[0]), fy + .5 * (-u1[1] - u2[1]), fz + .5 * (-u1[2] - u2[2])], [fx + .5 * (-u1[0] + u2[0]), fy + .5 * (-u1[1] + u2[1]), fz + .5 * (-u1[2] + u2[2])]];
+    for (let side = 0; side < 2; side++) {   // cut to the shape of the reference face: |along the first side axis| <= 1/2, then the second
+      const ax = ar[(kk + 1 + side) % 3];
+      for (let sgn = -1; sgn <= 1 && poly.length; sgn += 2) {
+        const out = [], nP = poly.length;
+        for (let q = 0; q < nP; q++) {
+          const P = poly[q], Q = poly[(q + 1) % nP];
+          const dp = sgn * ((P[0] - R.x) * ax[0] + (P[1] - R.y) * ax[1] + (P[2] - R.z) * ax[2]) - .5, dq = sgn * ((Q[0] - R.x) * ax[0] + (Q[1] - R.y) * ax[1] + (Q[2] - R.z) * ax[2]) - .5;
+          if (dp <= 0) out.push(P);
+          if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) { const f = dp / (dp - dq); out.push([P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f, P[2] + (Q[2] - P[2]) * f]); }
+        }
+        poly = out;
+      }
+    }
+    for (let q = 0; q < poly.length; q++) {
+      const P = poly[q], depth = .5 - ((P[0] - R.x) * nx + (P[1] - R.y) * ny + (P[2] - R.z) * nz);
+      if (depth > 0) addC(w, I, R, P[0], P[1], P[2], nx, ny, nz, depth, E_DD, MU_DD);   // I is pushed along n, R the other way
+    }
+  }
+  function coinCoin(w, a, bb) {   // two coins: they push each other apart like two discs of the same size
+    const dx = a.x - bb.x, dy = a.y - bb.y, dz = a.z - bb.z, d2 = dx * dx + dy * dy + dz * dz, rr = 2 * CR;
+    if (d2 >= rr * rr || d2 < 1e-12) return;
+    const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, nz = dz / d;
+    addC(w, a, bb, bb.x + dx * .5, bb.y + dy * .5, bb.z + dz * .5, nx, ny, nz, rr - d, E_DD, MU_DD);
+  }
+
+  /* ---- the solver: impulses, one contact after the other, a few rounds ---- */
+  function iwv(b, x, y, z, o) {   // inverse inertia times a vector
+    if (!b.k) { o[0] = DIE_IW * x; o[1] = DIE_IW * y; o[2] = DIE_IW * z; return; }
+    const m = b.iw; o[0] = m[0] * x + m[1] * y + m[2] * z; o[1] = m[3] * x + m[4] * y + m[5] * z; o[2] = m[6] * x + m[7] * y + m[8] * z;
+  }
+  const T = [0, 0, 0], T2 = [0, 0, 0];
+  function kEff(c, dx, dy, dz) {   // how much one unit of impulse along (dx, dy, dz) changes the speed of the touching point (1 / effective mass)
+    let k = 1;   // (1 / mass of a = 1)
+    let cx = c.ay * dz - c.az * dy, cy = c.az * dx - c.ax * dz, cz = c.ax * dy - c.ay * dx;
+    iwv(c.a, cx, cy, cz, T); k += T[0] * cx + T[1] * cy + T[2] * cz;
+    if (c.b) {
+      k += 1; cx = c.by * dz - c.bz * dy; cy = c.bz * dx - c.bx * dz; cz = c.bx * dy - c.by * dx;
+      iwv(c.b, cx, cy, cz, T); k += T[0] * cx + T[1] * cy + T[2] * cz;
+    }
+    return k;
+  }
+  function relV(c, dx, dy, dz) {   // speed of the touching point of a against b, along (dx, dy, dz)
+    const a = c.a; let vx = a.vx + a.wy * c.az - a.wz * c.ay, vy = a.vy + a.wz * c.ax - a.wx * c.az, vz = a.vz + a.wx * c.ay - a.wy * c.ax;
+    const b = c.b; if (b) { vx -= b.vx + b.wy * c.bz - b.wz * c.by; vy -= b.vy + b.wz * c.bx - b.wx * c.bz; vz -= b.vz + b.wx * c.by - b.wy * c.bx; }
+    return vx * dx + vy * dy + vz * dz;
+  }
+  function push(c, dx, dy, dz, j) {   // an impulse j along d on a (and the other way on b)
+    const a = c.a; a.vx += dx * j; a.vy += dy * j; a.vz += dz * j;
+    let cx = c.ay * dz - c.az * dy, cy = c.az * dx - c.ax * dz, cz = c.ax * dy - c.ay * dx; iwv(a, cx * j, cy * j, cz * j, T2); a.wx += T2[0]; a.wy += T2[1]; a.wz += T2[2];
+    const b = c.b; if (b) {
+      b.vx -= dx * j; b.vy -= dy * j; b.vz -= dz * j;
+      cx = c.by * dz - c.bz * dy; cy = c.bz * dx - c.bx * dz; cz = c.bx * dy - c.by * dx; iwv(b, cx * j, cy * j, cz * j, T2); b.wx -= T2[0]; b.wy -= T2[1]; b.wz -= T2[2];
+    }
+  }
+  function prep(c, w) {
+    c.ax = c.px - c.a.x; c.ay = c.py - c.a.y; c.az = c.pz - c.a.z;
+    if (c.b) { c.bx = c.px - c.b.x; c.by = c.py - c.b.y; c.bz = c.pz - c.b.z; }
+    const nx = c.nx, ny = c.ny, nz = c.nz;
+    let ux = 1, uy = 0, uz = 0; if (nx > .9 || nx < -.9) { ux = 0; uy = 1; }
+    let tx = ny * uz - nz * uy, ty = nz * ux - nx * uz, tz = nx * uy - ny * ux; const tl = Math.sqrt(tx * tx + ty * ty + tz * tz); tx /= tl; ty /= tl; tz /= tl;
+    c.t1x = tx; c.t1y = ty; c.t1z = tz; c.t2x = ny * tz - nz * ty; c.t2y = nz * tx - nx * tz; c.t2z = nx * ty - ny * tx;
+    c.kn = 1 / kEff(c, nx, ny, nz); c.k1 = 1 / kEff(c, c.t1x, c.t1y, c.t1z); c.k2 = 1 / kEff(c, c.t2x, c.t2y, c.t2z);
+    const vn = relV(c, nx, ny, nz);
+    if (w.ev && vn < -1.5) w.ev.push([w.t, c.a.i, c.b ? 2 : ny > .5 ? 0 : 1, -vn]);   // (for the sounds on the page: when, which body, what it hit (0 felt, 1 wall, 2 another body), how fast)
+    let bias = c.d > SLOP ? (BETA / H) * (c.d - SLOP) : 0; if (bias > BMAX) bias = BMAX;
+    c.tn = vn < -VREST ? -c.e * vn : 0; if (bias > c.tn) c.tn = bias;
+  }
+  function solve(c) {
+    let j = (c.k1) * -relV(c, c.t1x, c.t1y, c.t1z), lim = c.mu * c.jn, o = c.j1, n = o + j; n = n > lim ? lim : n < -lim ? -lim : n; c.j1 = n; push(c, c.t1x, c.t1y, c.t1z, n - o);
+    j = (c.k2) * -relV(c, c.t2x, c.t2y, c.t2z); o = c.j2; n = o + j; n = n > lim ? lim : n < -lim ? -lim : n; c.j2 = n; push(c, c.t2x, c.t2y, c.t2z, n - o);
+    j = c.kn * (c.tn - relV(c, c.nx, c.ny, c.nz)); o = c.jn; n = o + j; if (n < 0) n = 0; c.jn = n; push(c, c.nx, c.ny, c.nz, n - o);
+  }
+
+  /* ---- one step of the world ---- */
+  function step(w) {
+    const bs = w.bs, g = GRAV[w.k], tr = TRAY[w.k], hx = tr[0], hz = tr[1], n = bs.length, cs = w.cs; cs.length = 0;
+    for (let i = 0; i < n; i++) {
+      const b = bs[i]; b.vy -= g * H;
+      const kv = 1 - (b.cf ? KVC[b.k] : KV) * H, kw = 1 - (b.cf ? KWC[b.k] : KW) * H; b.cf = 0; b.vx *= kv; b.vy *= kv; b.vz *= kv; b.wx *= kw; b.wy *= kw; b.wz *= kw;
+      mat(b); if (b.k) iwUpdate(b);
+      floorWalls(w, b, hx, hz);
+    }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = bs[i], b = bs[j], dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (a.k) { if (b.k) coinCoin(w, a, b); } else if (!b.k && d2 < 3) dieDie(w, a, b);
+    }
+    for (let i = 0; i < cs.length; i++) prep(cs[i], w);
+    for (let it = 0; it < ITER; it++) for (let i = 0; i < cs.length; i++) solve(cs[i]);
+    for (let i = 0; i < n; i++) {
+      const b = bs[i];
+      let s2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz; if (s2 > VMAX * VMAX) { const f = VMAX / Math.sqrt(s2); b.vx *= f; b.vy *= f; b.vz *= f; }
+      s2 = b.wx * b.wx + b.wy * b.wy + b.wz * b.wz; if (s2 > WMAX * WMAX) { const f = WMAX / Math.sqrt(s2); b.wx *= f; b.wy *= f; b.wz *= f; }
+      b.x += b.vx * H; b.y += b.vy * H; b.z += b.vz * H;
+      const hw = .5 * H, qw = b.qw, qx = b.qx, qy = b.qy, qz = b.qz;
+      b.qw = qw - hw * (b.wx * qx + b.wy * qy + b.wz * qz);
+      b.qx = qx + hw * (b.wx * qw + b.wy * qz - b.wz * qy);
+      b.qy = qy + hw * (b.wy * qw + b.wz * qx - b.wx * qz);
+      b.qz = qz + hw * (b.wz * qw + b.wx * qy - b.wy * qx);
+      const l = 1 / Math.sqrt(b.qw * b.qw + b.qx * b.qx + b.qy * b.qy + b.qz * b.qz); b.qw *= l; b.qx *= l; b.qy *= l; b.qz *= l;
+    }
+    w.t += H;
+  }
+  /* how flat does a body lie: 1 = exactly flat, smaller = leaning (the largest |up component| of the three body axes) */
+  function flat(b) {
+    mat(b); const r = b.r, a = Math.abs(b.k ? 0 : r[3]), c = Math.abs(r[4]), d = Math.abs(b.k ? 0 : r[5]);
+    return a > c ? (a > d ? a : d) : (c > d ? c : d);
+  }
+  function snapFlat(b) {   // a body that stands leaning against something and will not fall: lay it flat with the smallest turn (the same rule everywhere)
+    mat(b); const r = b.r; let ux, uy, uz;
+    const a = b.k ? 0 : Math.abs(r[3]), c = Math.abs(r[4]), d = b.k ? 0 : Math.abs(r[5]);
+    if (c >= a && c >= d) { const s = r[4] < 0 ? -1 : 1; ux = r[1] * s; uy = r[4] * s; uz = r[7] * s; }
+    else if (a >= d) { const s = r[3] < 0 ? -1 : 1; ux = r[0] * s; uy = r[3] * s; uz = r[6] * s; }
+    else { const s = r[5] < 0 ? -1 : 1; ux = r[2] * s; uy = r[5] * s; uz = r[8] * s; }
+    // turn (ux, uy, uz) onto straight up: the quaternion (1 + uy, -uz, 0, ux), normalised
+    let cw = 1 + uy, cx = -uz, cy = 0, cz = ux; const l = 1 / Math.sqrt(cw * cw + cx * cx + cz * cz);
+    cw *= l; cx *= l; cz *= l;
+    const qw = b.qw, qx = b.qx, qy = b.qy, qz = b.qz;
+    b.qw = cw * qw - cx * qx - cy * qy - cz * qz; b.qx = cw * qx + cx * qw + cy * qz - cz * qy; b.qy = cw * qy - cx * qz + cy * qw + cz * qx; b.qz = cw * qz + cx * qy - cy * qx + cz * qw;
+    const m = 1 / Math.sqrt(b.qw * b.qw + b.qx * b.qx + b.qy * b.qy + b.qz * b.qz); b.qw *= m; b.qx *= m; b.qy *= m; b.qz *= m;
+    b.y = b.k ? CH : .5; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; mat(b);
+  }
+  /* run until everything has stopped (or the time is up). every: keep a picture of the bodies every n steps in w.trace (7 numbers per body). Returns the time it stopped. */
+  function run(w, every) {
+    const n = w.bs.length, tr = TRAY[w.k]; let k = 0, stillN = 0;
+    if (every) { w.trace = []; w.ev = []; push7(w); }
+    while (w.t < TMAX) {
+      step(w); k++;
+      if (every && k % every === 0) push7(w);
+      let slow = true;
+      for (let i = 0; i < n && slow; i++) { const b = w.bs[i]; slow = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < STILL_V * STILL_V && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < STILL_W * STILL_W; }
+      stillN = slow ? stillN + 1 : 0;
+      if (stillN >= STILL_N) {
+        let allFlat = true; for (let i = 0; i < n; i++) if (flat(w.bs[i]) < FLAT) allFlat = false;
+        if (allFlat || stillN >= COCK_N) break;
+      }
+    }
+    w.bad = 0;
+    for (let i = 0; i < n; i++) {
+      const b = w.bs[i], f = b.k ? CH : .5;
+      if (flat(b) < FLAT) { snapFlat(b); w.snapped++; w.bad++; }
+      else { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; if (b.y - f < .05 && b.y - f > -.05) b.y = f; else w.bad++; }   // lying on another body counts as not clean as well
+    }
+    for (let i = 0; i < n; i++) { const b = w.bs[i]; if (b.x < -tr[0] + .5) b.x = -tr[0] + .5; if (b.x > tr[0] - .5) b.x = tr[0] - .5; if (b.z < -tr[1] + .5) b.z = -tr[1] + .5; if (b.z > tr[1] - .5) b.z = tr[1] - .5; }
+    w.te = w.t; if (every) push7(w);
+    return w.t;
+  }
+  function push7(w) { const a = new Float64Array(w.bs.length * 7); w.bs.forEach((b, i) => { a[i * 7] = b.x; a[i * 7 + 1] = b.y; a[i * 7 + 2] = b.z; a[i * 7 + 3] = b.qw; a[i * 7 + 4] = b.qx; a[i * 7 + 5] = b.qy; a[i * 7 + 6] = b.qz; }); w.trace.push(a); }
+  /* what a body shows: a die: 1..6 (the face that is up: +z 1, +x 2, +y 3, -y 4, -x 5, -z 6); a coin: 1 = the face with +y up ("heads"), 0 = the other one */
+  function top(b) {
+    mat(b); const r = b.r;
+    if (b.k) return r[4] > 0 ? 1 : 0;
+    const a = Math.abs(r[3]), c = Math.abs(r[4]), d = Math.abs(r[5]);
+    if (c >= a && c >= d) return r[4] > 0 ? 3 : 4;
+    if (a >= d) return r[3] > 0 ? 2 : 5;
+    return r[5] > 0 ? 1 : 6;
+  }
+  /* the whole throw: from 13 numbers per body to what every body shows. kind: 0 dice, 1 coins. */
+  function play(kind, list, every) { const w = world(kind, list); run(w, every || 0); return { w, res: w.bs.map(top) }; }
+
+  /* ---- making a throw (the server does this; the page only plays what it is given) ---- */
+  const r3 = v => Math.round(v * 1000) / 1000;
+  function cleanFlick(fl) {   // what the player's hand did: sideways (-1..1) and how hard (0.5..1.8); anything else counts as a plain throw
+    let vx = 0, sp = 1;
+    if (fl && typeof fl === 'object') { vx = Number(fl.vx); sp = Number(fl.sp); }
+    vx = Number.isFinite(vx) ? Math.max(-1, Math.min(1, vx)) : 0; sp = Number.isFinite(sp) ? Math.max(.5, Math.min(1.8, sp)) : 1;
+    return { vx: r3(vx), sp: r3(sp) };
+  }
+  function rq(rnd) {   // a random orientation, every orientation equally likely
+    const u1 = rnd(), u2 = rnd() * 6.283185307179586, u3 = rnd() * 6.283185307179586, s1 = Math.sqrt(1 - u1), s2 = Math.sqrt(u1);
+    return [s1 * Math.sin(u2), s1 * Math.cos(u2), s2 * Math.sin(u3), s2 * Math.cos(u3)];
+  }
+  function rw(rnd, m) {   // a random spin: any direction, a speed between m[0] and m[1]
+    const z = 2 * rnd() - 1, p = rnd() * 6.283185307179586, s = Math.sqrt(1 - z * z), a = m[0] + (m[1] - m[0]) * rnd();
+    return [a * s * Math.cos(p), a * s * Math.sin(p), a * z];
+  }
+  function makeThrow(kind, n, rnd, flick) {
+    const fl = cleanFlick(flick), tr = TRAY[kind], out = [];
+    if (kind === 0) {
+      const cols = n <= 4 ? n : Math.ceil(n / 2), sp = Math.min(1.9, (2 * tr[0] - 1.6) / cols);
+      for (let i = 0; i < n; i++) {
+        const c = i % cols, row = (i / cols) | 0, q = rq(rnd), w = rw(rnd, [18, 42]);
+        const x = (c - (cols - 1) / 2) * sp + (rnd() - .5) * .3 + fl.vx * 1.2, y = 3.6 + row * 2.1 + rnd() * 1.4, z = tr[1] - 1.1 - row * .5 + (rnd() - .5) * .4;
+        const vz = -(7 + 8 * rnd()) * fl.sp, vx = (rnd() - .5) * 3.2 + fl.vx * 7, vy = (rnd() - .5) * 3;
+        out.push([x, y, z, q[0], q[1], q[2], q[3], vx, vy, vz, w[0], w[1], w[2]].map(r3));
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const q = rq(rnd), w = rw(rnd, [30, 60]), x = (i - (n - 1) / 2) * 2.4 + (rnd() - .5) * .3 + fl.vx * .8;
+        out.push([x, 1.4 + rnd() * .5, tr[1] - 1.2, q[0], q[1], q[2], q[3], (rnd() - .5) * 2 + fl.vx * 3 + (i - (n - 1) / 2) * .8, (12 + 3.5 * rnd()) * (.85 + .15 * fl.sp), -(2.5 + 2 * rnd()) * fl.sp, w[0], w[1], w[2]].map(r3));
+      }
+    }
+    return out;
+  }
+  /* a whole roll for the server: throws again (new random start) when something ends up leaning or lying on another body; the test does not care which face is up, so every face stays equally likely */
+  function roll(kind, n, rnd, flick) {
+    let best = null;
+    for (let t = 0; t < 8; t++) {
+      const list = makeThrow(kind, n, rnd, flick), p = play(kind, list, 0);
+      if (!best || p.w.bad < best.bad) best = { list, res: p.res, te: p.w.te, bad: p.w.bad, tries: t + 1 };
+      if (!p.w.bad) break;
+    }
+    return best;
+  }
+  return { H, TMAX, TRAY, GRAV, CR, CH, step, run, play, roll, world, body, top, flat, makeThrow, cleanFlick, mat };
+})();
+/*DPH:END*/
+/*RSP:BEGIN*/
+/* =====================================================================
+   v18.26 — RSP: the physics of one slot reel. A reel is a drum with seven faces. A motor spins it up (it kicks back a little first,
+   like the real thing), runs it at speed, then the stop is called: a brake slows the drum, a spring-loaded pawl clicks over the
+   teeth between the faces one after the other and finally catches the drum in a groove, where it clunks and wobbles to rest.
+   The same text runs on the server and in every page, and it only uses + - * / comparisons and Math.round (no sin, cos or pow),
+   so every machine gets the very same numbers. The server draws the symbol first (every symbol exactly as likely as every other)
+   and then looks for a real throw that ends on it: a throw is 4 numbers [from, vr, tb, B] =
+   the face the drum stood on, the running speed (faces/s), the time the stop is called (s) and the brake (faces/s²).
+   Units: one face = 1 (51.4 degrees). The drum turns forward = s grows; the picture shows u = -s (face k in front when u = k).
+   ===================================================================== */
+const RSP = (() => {
+  const H = 1 / 240, N = 7, TMAX = 9;
+  const VW = 6, TAU = .12, ENG = .15, VS = 3;            // wind-back kick (faces/s), motor lag, pawl engages over ENG s, softness of the brake near rest
+  const AD0 = 25, AD1 = 340, CV0 = .8, CV1 = 30;        // pawl strength (loose while fast, firm when slow), drag (light while fast, heavy when slow)
+  const V0 = 1.5, V1 = 7;                                // below V0 the pawl is firm, above V1 it is loose
+  const STILL = 24;                                      // steps of rest before the drum counts as stopped
+  const q4 = x => Math.round(x * 1e4) / 1e4;
+  /* the shape of the groove: about sin(2 pi f) for f from -1/2 to 1/2, made of exact operations only */
+  const P = f => { const x = 2 * (f < 0 ? -f : f), y = x * (1 - x), r = 16 * y / (5 - 4 * y); return f < 0 ? -r : r; };
+  /* run one throw. every > 0 keeps the picture (u every `every` steps, in tr); 0 keeps nothing but the result.
+     Returns { k: the face it ended on, ts: seconds until it is still, tc: seconds until the pawl caught it, tr, ev: knocks [t, kind, speed] (0 click over a tooth, 1 the catch, 2 a bounce in the groove) } */
+  const sim = (th, every) => {
+    const from = th[0], vr = th[1], tb = th[2], B = th[3];
+    let s = -from, v = -VW, st = 0, tc = -1, rest = 0, prevK = Math.round(s), pv = v, n = 0;
+    const tr = every > 0 ? [-s] : null, ev = every > 0 ? [] : null, steps = Math.round(TMAX / H);
+    for (; n < steps; n++) {
+      const t = n * H;
+      let a;
+      if (t < tb) a = (vr - v) / TAU;
+      else {
+        const q = t - tb >= ENG ? 1 : (t - tb) / ENG, f = s - Math.round(s), av = v < 0 ? -v : v;
+        const c = av >= V1 ? 0 : av <= V0 ? 1 : (V1 - av) / (V1 - V0);
+        a = -B * v / (av + VS) - (CV0 + CV1 * c) * v - (AD0 + (AD1 - AD0) * c) * q * P(f);
+      }
+      v += a * H; s += v * H;
+      const t1 = (n + 1) * H;
+      if (t1 >= tb) {
+        const kk = Math.round(s);
+        if (kk !== prevK) { prevK = kk; if (ev) ev.push([t1, 0, v < 0 ? -v : v]); }
+        if ((pv > 0) !== (v > 0) && pv !== 0 && t1 > tb + ENG) {
+          const av = pv < 0 ? -pv : pv;
+          if (tc < 0 && av < V1) { tc = t1; if (ev) ev.push([t1, 1, av]); } else if (tc >= 0 && ev && av > .3) ev.push([t1, 2, av]);
+        }
+        const f2 = s - Math.round(s), av2 = v < 0 ? -v : v;
+        if (t1 > tb + ENG && av2 < .03 && (f2 < 0 ? -f2 : f2) < .003) { if (++rest >= STILL) { n++; break; } } else rest = 0;
+      }
+      pv = v;
+      if (tr && (n + 1) % every === 0) tr.push(-s);
+    }
+    const fin = Math.round(s), ts = n * H, k = (((-fin) % N) + N) % N;
+    if (tr) tr.push(-fin);
+    return { k, ts, tc: tc < 0 ? ts : tc, tr, ev, every, end: -fin };
+  };
+  /* the picture of a throw: u (in faces, a drum angle of u * 360 / 7 degrees) at t seconds */
+  const play = (th, every) => { const e = every || 2, w = sim(th, e); w.th = th; return w; };
+  const pose = (w, t) => {
+    const tr = w.tr, d = w.every * H, x = t / d; if (!(x > 0)) return tr[0];
+    const i = Math.floor(x); if (i >= tr.length - 1) return tr[tr.length - 1];
+    return tr[i] + (tr[i + 1] - tr[i]) * (x - i);
+  };
+  /* a throw that ends on face `target`: the stop is called at a random moment of a window that moves later with the reel's place j
+     (reels stop one after the other, left to right); minTs: the reel before it was still at that time, this one is still later */
+  const rollTo = (target, rnd, from, j, minTs) => {
+    let last = null;
+    for (let n = 0; n < 500; n++) {
+      const th = [from, q4(14 + 3 * rnd()), q4(.5 + .36 * j + .5 * rnd()), q4(14 + 8 * rnd())], x = sim(th, 0);
+      last = { th, k: x.k, ts: x.ts, tc: x.tc, tries: n + 1 };
+      if (x.k === target && x.ts >= (minTs || 0)) return last;
+    }
+    last.miss = true; return last;   // (never in practice: then the reel simply ends on the face this throw reached)
+  };
+  return { H, N, TMAX, sim, play, pose, rollTo, q4, P };
+})();
+/*RSP:END*/
+/*RWP:BEGIN*/
+/* =====================================================================
+   v18.25 — RWP: the physics of the roulette wheel (ball, wheel, ball track, little diamonds, pocket ring, frets). ONE copy of this code is spliced into server.js AND into the page.
+   A spin is described by numbers only: where the ball starts on the track, how fast it runs, where the wheel stands and how fast it turns. The server turns the numbers into a
+   pocket by running this simulation; the page runs the very same simulation from the same numbers, so the ball you watch is the ball the server played, and nobody can change a result.
+   Everything in step() is plain + - * / and sqrt (no sin, cos, exp, pow), so every browser and the server get the very same numbers.
+   Units: 1 = the radius of the bowl. X to the right, Y up (as seen from above); angles run CLOCKWISE from straight up (Y). The wheel turns clockwise, the ball runs against it.
+   Fairness: the pockets are M equal sectors and the bowl is round, so turning the whole picture by one pocket gives the same game with every number moved on by one place. The ball
+   starts at a random angle all the way round the track, so every pocket is equally likely whatever the speed is (the little diamonds only make the path more lively, and the
+   ball arrives at the ring at a moment that changes by a second or more from spin to spin, which spreads the wheel's angle evenly again).
+   ===================================================================== */
+const RWP = (() => {
+  const H = 1 / 240, TMAX = 24;
+  const RW = .9, RL = .74, RI = .46, RV = .6, BR = .04;           // the track (ball centre), the lip where the cone ends and the pockets begin, the inner edge of the ring, the middle of the pockets, the ball's radius
+  const ZL = .12, RS = .3;                                       // the ball's centre height at the lip (the pocket floor is at BR) and how steep the cone is (height per unit of radius)
+  const GZ = 30;                                                 // gravity
+  const G0 = 14, MU = .55, CD = .012;                             // the cone pulls the ball inwards; rolling resistance and air drag: dv/dt = -MU - CD v^2
+  const EW = .15, ED = .62, EF = .8, EZ = .65, EI = .4;          // bounce of the outer wall, the diamonds, the frets, the pocket floor, the inner wall
+  const RD = .8, DR = .028;                                      // the diamonds: their distance from the middle and their size
+  const S22 = .3826834323650898, C22 = .9238795325112867;
+  const DX = [S22, C22, C22, S22, -S22, -C22, -C22, -S22], DY = [C22, S22, -S22, -C22, -C22, -S22, S22, C22];   // 8 diamonds at 22.5, 67.5 ... degrees
+  const HF = .04, RF = .006;                                     // a fret: its height and half its thickness
+  const RLX = .985, VZM = 2.6, KS = .35, KV = 1, LIP = .4, KC = .6, KRV = 14, KRD = 4, KAIR = .05;                   // the felt carries the ball along; a gentle pull to the middle of the pockets; sliding across the pockets slows; air drag
+  const KW = .05, MW = .08, MW2 = 1.6;                            // the wheel slows down (a little in proportion to its speed and a little all the time) and stops fast after the ball has settled
+  const RAMP = .35;                                              // the wheel gets up to speed in this many seconds
+  const STILL_V = .05, STILL_N = 48;
+
+  function sc(x) {   // cos and sin of a small angle by a series (only + - * /): [cos, sin]
+    const x2 = x * x;
+    return [1 - x2 / 2 * (1 - x2 / 12 * (1 - x2 / 30 * (1 - x2 / 56 * (1 - x2 / 90 * (1 - x2 / 132 * (1 - x2 / 182)))))),
+      x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 * (1 - x2 / 156 * (1 - x2 / 210)))))))];
+  }
+  const TABS = {};
+  function tab(M) {   // the M frets round the wheel: fret k stands at (k - 1/2) pockets clockwise from the middle of pocket 0. u = its direction, n = the way clockwise (across it)
+    if (TABS[M]) return TABS[M];
+    const D = 2 * 3.141592653589793 / M, a = sc(D / 2), b = sc(D);
+    let x = -a[1], y = a[0]; const ux = [], uy = [];
+    for (let k = 0; k <= M; k++) { ux.push(x); uy.push(y); const nx = x * b[0] + y * b[1], ny = -x * b[1] + y * b[0]; x = nx; y = ny; }
+    return (TABS[M] = { M, D, ux, uy });
+  }
+  /* a spin from 7 numbers: [x, y, vx, vy, c, s, om] = where the ball starts, its velocity, the wheel's angle (cos, sin) and its top speed; M = the number of pockets */
+  function world(M, a) {
+    const T = tab(M);
+    return { M, T, x: a[0], y: a[1], vx: a[2], vy: a[3], z: ZL + (a[0] * a[0] + a[1] * a[1] > RL * RL ? RS * (Math.sqrt(a[0] * a[0] + a[1] * a[1]) - RL) : 0), vz: 0,
+      c: a[4], s: a[5], om: 0, omT: a[6], th: 0, t: 0, zone: 0, j: -1, on: 0, still: 0, ts: -1, te: -1, td: -1, res: -1, n: 0, lastH: 0, trace: null, ev: null, bad: 0, hits: 0 };
+  }
+  const dot = (ax, ay, bx, by) => ax * bx + ay * by;
+  function findSector(w, px, py) {   // which pocket is the point (wheel frame) in?
+    const T = w.T, M = T.M;
+    for (let j = 0; j < M; j++) {
+      const cr0 = T.ux[j] * py - T.uy[j] * px, cr1 = T.ux[j + 1] * py - T.uy[j + 1] * px;
+      if (cr0 <= 0 && cr1 > 0 && dot(T.ux[j] + T.ux[j + 1], T.uy[j] + T.uy[j + 1], px, py) > 0) return j;
+    }
+    return 0;
+  }
+  function ev(w, kind, sp) { if (w.ev) w.ev.push([w.t, kind, sp]); w.hits++; }
+  function step(w) {
+    const T = w.T, M = T.M, dt = H;
+    // the wheel
+    if (w.t < RAMP) w.om = w.omT * (w.t / RAMP);
+    else { const dec = (KW * w.om + (w.on ? MW2 : MW)) * dt; w.om = w.om > dec ? w.om - dec : 0; }
+    const dl = w.om * dt, cs = sc(dl);
+    { const c = w.c * cs[0] - w.s * cs[1], s = w.s * cs[0] + w.c * cs[1]; w.c = c; w.s = s; }
+    w.th += dl; w.n++;
+    if ((w.n & 63) === 0) { const k = 1 / Math.sqrt(w.c * w.c + w.s * w.s); w.c *= k; w.s *= k; }
+    const om = w.om;
+    let x = w.x, y = w.y, vx = w.vx, vy = w.vy, z = w.z, vz = w.vz;
+    if (w.on) {   // settled: the ball rides with the wheel (and rolls to the middle of its pocket)
+      let nx = x * cs[0] + y * cs[1], ny = -x * cs[1] + y * cs[0];
+      const rr = Math.sqrt(nx * nx + ny * ny) || 1e-9, kk = (RV + (rr - RV) * RLX) / rr; nx *= kk; ny *= kk;
+      w.x = nx; w.y = ny; w.vx = om * ny; w.vy = -om * nx; w.t += dt; return;
+    }
+    if (w.zone === 0) {   // the track and the cone
+      const r = Math.sqrt(x * x + y * y), v = Math.sqrt(vx * vx + vy * vy);
+      let ax = -G0 * x / r, ay = -G0 * y / r;
+      if (v > 1e-9) { const dr = (MU + CD * v * v) / v; ax -= dr * vx; ay -= dr * vy; }
+      vx += ax * dt; vy += ay * dt; x += vx * dt; y += vy * dt;
+      let r2 = Math.sqrt(x * x + y * y); const ux = x / r2, uy = y / r2;
+      if (r2 > RW) { x = ux * RW; y = uy * RW; r2 = RW; const vr = vx * ux + vy * uy; if (vr > 0) { vx -= (1 + EW) * vr * ux; vy -= (1 + EW) * vr * uy; if (vr > 1) ev(w, 3, vr); } }
+      for (let k = 0; k < 8; k++) {   // the diamonds
+        const px = x - DX[k] * RD, py = y - DY[k] * RD, d2 = px * px + py * py, md = BR + DR;
+        if (d2 < md * md) {
+          const d = Math.sqrt(d2) || 1e-9, nx = px / d, ny = py / d, vn = vx * nx + vy * ny;
+          x = DX[k] * RD + nx * md; y = DY[k] * RD + ny * md;
+          if (vn < 0) { vx -= (1 + ED) * vn * nx; vy -= (1 + ED) * vn * ny; ev(w, 0, -vn); }
+        }
+      }
+      w.z = ZL + (r2 > RL ? RS * (r2 - RL) : 0); w.vz = 0;
+      if (r2 <= RL) {   // over the lip: into the pocket ring (a short fall)
+        const vr = (vx * x + vy * y) / r2; w.zone = 1; w.td = w.t; w.vz = vr < 0 ? RS * vr : 0;
+        if (vr < 0) { vx -= (1 - LIP) * vr * x / r2; vy -= (1 - LIP) * vr * y / r2; }   // (over the edge the ball loses most of its way inwards)
+        w.j = findSector(w, x * w.c - y * w.s, x * w.s + y * w.c);
+      }
+      w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.t += dt; return;
+    }
+    // the pocket ring (the ball may fly up and over the frets)
+    vz -= GZ * dt;
+    const floor = z <= BR + 1e-6;
+    const r0 = Math.sqrt(x * x + y * y) || 1e-9, rx = x / r0, ry = y / r0;
+    let ax = 0, ay = 0;
+    if (floor) {
+      const rvx = om * y, rvy = -om * x;
+      ax = KC * (rvx - vx); ay = KC * (rvy - vy);
+      const vr = vx * rx + vy * ry; ax -= (KRV * (r0 - RV) + KRD * vr) * rx; ay -= (KRV * (r0 - RV) + KRD * vr) * ry;
+    } else { ax = -KAIR * vx; ay = -KAIR * vy; }
+    vx += ax * dt; vy += ay * dt;
+    if (floor) {   // rubbing on the felt: a steady drag against the wheel's own movement (so the ball really stops)
+      const qx = vx - om * y, qy = vy + om * x, qq = Math.sqrt(qx * qx + qy * qy);
+      if (qq <= KS * dt) { vx = om * y; vy = -om * x; } else { vx -= KS * dt * qx / qq; vy -= KS * dt * qy / qq; }
+    }
+    x += vx * dt; y += vy * dt; z += vz * dt;
+    if (z < BR) { z = BR; if (vz < -.3) { ev(w, 2, -vz); vz = -EZ * vz; } else vz = 0; }
+    let r1 = Math.sqrt(x * x + y * y) || 1e-9, qx = x / r1, qy = y / r1;
+    if (r1 < RI + BR) { x = qx * (RI + BR); y = qy * (RI + BR); const vr = vx * qx + vy * qy; if (vr < 0) { vx -= (1 + EI) * vr * qx; vy -= (1 + EI) * vr * qy; if (vr < -.8) ev(w, 3, -vr); } r1 = RI + BR; }
+    if (r1 > RL + .02 && z < ZL + .01) { const lim = RL + .02; x = qx * lim; y = qy * lim; const vr = vx * qx + vy * qy; if (vr > 0) { vx -= (1 + .3) * vr * qx; vy -= (1 + .3) * vr * qy; } r1 = lim; }
+    // frets: the two on either side of the pocket the ball is in
+    const px = x * w.c - y * w.s, py = x * w.s + y * w.c;   // the ball in the wheel's frame
+    let j = w.j;
+    for (let g = 0; g < 3; g++) {
+      if (T.ux[j] * py - T.uy[j] * px > 0) j = (j + M - 1) % M;
+      else if (T.ux[j + 1] * py - T.uy[j + 1] * px <= 0) j = (j + 1) % M;
+      else break;
+    }
+    w.j = j;
+    for (let q = 0; q < 2; q++) {
+      const k = q ? (j + 1) % M : j, kx = T.ux[k === 0 && q ? M : k], ky = T.uy[k === 0 && q ? M : k];   // (fret M is the same as fret 0)
+      const d = -(kx * py - ky * px);                                                                  // how far the ball is from the fret, clockwise (negative = the other side)
+      if (d > BR + RF + .001 || d < -(BR + RF + .001)) continue;
+      const zc = z < 0 ? 0 : z > HF ? HF : z, dz = z - zc, dist = Math.sqrt(d * d + dz * dz);
+      if (dist >= BR + RF) continue;
+      const hx = (ky), hy = (-kx);                                                                    // across the fret, clockwise (wheel frame)
+      const wx = hx * w.c + hy * w.s, wy = -hx * w.s + hy * w.c;                                       // ... in the picture's frame
+      const nd = dist > 1e-9 ? d / dist : (q ? -1 : 1), nzv = dist > 1e-9 ? dz / dist : 0;
+      const nx = wx * nd, ny = wy * nd;
+      const rvx = vx - om * y, rvy = vy + om * x, vn = rvx * nx + rvy * ny + vz * nzv;
+      const pen = BR + RF - dist; x += nx * pen; y += ny * pen; z += nzv * pen;
+      if (vn < 0) { const jn = -(1 + EF) * vn; vx += jn * nx; vy += jn * ny; vz += jn * nzv * KV; if (vz > VZM) vz = VZM; if (-vn > .6) ev(w, 1, -vn); }
+    }
+    if (z < BR) z = BR;
+    // settled? (on the felt, hardly moving against the wheel)
+    const onF = z <= BR + 1e-3, svx = vx - om * y, svy = vy + om * x;
+    if (onF && svx * svx + svy * svy < STILL_V * STILL_V) w.still++; else w.still = 0;
+    w.x = x; w.y = y; w.vx = vx; w.vy = vy; w.z = z; w.vz = vz; w.t += dt;
+    if (w.t > 11) { w.vx -= (w.vx - om * w.y) * .06; w.vy -= (w.vy + om * w.x) * .06; }   // (never rattles on forever)
+    if (w.still >= STILL_N || w.t > 16) { w.on = 1; w.ts = w.t; w.res = w.j; w.z = BR; w.vz = 0; }
+  }
+  function push(w) { w.trace.push(w.x, w.y, w.z, w.th); }
+  function run(w, every) {
+    if (every) { w.trace = []; w.ev = []; push(w); }
+    let k = 0;
+    while (w.t < TMAX) {
+      step(w); k++;
+      if (every && k % every === 0) push(w);
+      if (w.on && w.om === 0) break;
+    }
+    if (!w.on) { w.on = 1; w.ts = w.t; w.res = w.j >= 0 ? w.j : 0; w.bad = 1; }
+    w.te = w.t; if (every) push(w);
+    return w.t;
+  }
+  function play(M, a, every) { const w = world(M, a); run(w, every || 0); return { w, res: w.res }; }
+  /* a spin for the server. The ball starts at a random angle all the way round, runs against the wheel at a random speed, and the wheel (which keeps the angle it stopped at last time) turns at a random speed.
+     rollTo draws throws until the physics lands the ball in the pocket the server has already chosen at random: every pocket is exactly as likely as every other, and what you see is a real throw. */
+  function throwOf(rnd, rest) {   // (trig is fine here: only the server throws, and the finished numbers travel to the screens)
+    const f = 6.283185307179586 * rnd(), v0 = 8.2 + 2.6 * rnd(), om = 3.2 + 1 * rnd(), r0 = rest || 0;
+    return [RW * Math.sin(f), RW * Math.cos(f), -v0 * Math.cos(f), v0 * Math.sin(f), Math.cos(r0), Math.sin(r0), om];
+  }
+  function roll(M, rnd, rest, every) {
+    const a = throwOf(rnd, rest), x = play(M, a, every || 0), w = x.w;
+    return { l: a, j: x.res, ts: w.ts, te: w.te, rest: Math.atan2(w.s, w.c), bad: w.bad, w };
+  }
+  function rollTo(M, target, rnd, rest, every) {
+    let x = null;
+    for (let k = 1; k <= 900; k++) {
+      x = roll(M, rnd, rest, 0);
+      if (x.j === target && !x.bad) { x.tries = k; if (every) x.w = play(M, x.l, every).w; return x; }
+    }
+    x.tries = 900; x.miss = 1; return x;   // (never in practice: the caller then simply takes the pocket this throw really reached)
+  }
+  return { H, TMAX, RW, RL, RI, RV, BR, RD, DR, DX, DY, ZL, HF, RS, tab, sc, world, step, run, play, throwOf, roll, rollTo, findSector };
+})();
+/*RWP:END*/
 /* =====================================================================================================
    v16 — WORLDS (server part 1): rooms, presence, saves, leaderboards, play-coin limits, the obstacle-course referee.
    The server owns every payout and every record: a client can say "I finished in 61 seconds" or "my tycoon is worth this much", and the server only
@@ -13607,7 +14580,7 @@ function ttmNew(opt) {
 }
 function ttmSeat(m, i, team, bot, lvl) {
   const sk = ttmClamp(TTM.SK[lvl || m.opt.l] + (Math.random() - .5) * .12, .2, .95);
-  const s = { i, team, bot: !!bot, sk, pz: 0, d: .38, tz: 0, td: .38, sw: 0, cd: 0, ax: 0, ad: 0, ty: 'd', best: 9, inR: false, wait: 1, plan: null, touch: false, hits: 0, pts: 0 };
+  const s = { i, team, bot: !!bot, sk, pz: 0, d: .38, tz: 0, td: .38, sw: 0, cd: 0, ax: 0, ad: 0, ty: 'd', best: 9, inR: false, wait: 1, plan: null, touch: false, hits: 0, pts: 0, swp: null };
   m.seats[i] = s; return s;
 }
 function ttmStart(m) { m.started = true; m.ph = 'count'; m.t = 0; m.ev.push({ k: 'ph', ph: 'count' }); }
@@ -13630,7 +14603,7 @@ function ttmServeStart(m) {
   const s = m.seats[m.srvI], side = ttmSide(s);
   m.ball = ttBall(side * (TT.L - .12), .26, ttmClamp(s.pz, -.45, .45));
   s.wait = .8 + Math.random() * .9;
-  for (const q of m.seats) { q.sw = 0; q.cd = 0; q.inR = false; q.best = 9; q.plan = null; }
+  for (const q of m.seats) { q.sw = 0; q.cd = 0; q.inR = false; q.best = 9; q.plan = null; q.swp = null; }
   m.ev.push({ k: 'srv', i: m.srvI, sc: m.sc.slice(), b: ttmB(m.ball) });
 }
 function ttmDoServe(m, s, o) {
@@ -13651,9 +14624,16 @@ function ttmSwing(m, i, o) {
   const s = m.seats[i]; if (!s || s.cd > 0 || s.sw > 0) return false;
   o = o || {};
   s.ax = ttmClamp(Number(o.ax) || 0, -1, 1); s.ad = ttmClamp(Number(o.ad) || 0, -1, 1); s.ty = o.ty === 't' || o.ty === 'c' || o.ty === 's' ? o.ty : 'd';
+  // v18.21: a real swing comes with how hard (pw) and which way sideways (dz) the hand moved; a plain click or a bot has neither and keeps the old way
+  s.swp = null;
+  if (typeof o.pw === 'number' && isFinite(o.pw)) {
+    const pw = ttmClamp(o.pw, 0, 1.2), dz = ttmClamp(Number(o.dz) || 0, -1, 1), A = ttSwingAim(pw, dz, s.ax, s.ad);
+    s.swp = { pw, dz, pu: A.pu, tk: A.tk, ek: A.ek, sk: A.sk }; s.ax = A.ax; s.ad = A.ad;
+  }
   if (m.ph === 'serve') { if (i === m.srvI) ttmDoServe(m, s, { ax: s.ax, ad: s.ad }); return true; }
   s.sw = TTM.SWING; s.cd = TTM.SWING_CD + TTM.SWING; s.inR = false; s.best = 9; m.swings++;
-  m.ev.push({ k: 'sw', i, ty: s.ty });
+  const e = { k: 'sw', i, ty: s.ty }; if (s.swp) { e.pw = ttmR(s.swp.pw); e.dz = ttmR(s.swp.dz); }
+  m.ev.push(e);
   return true;
 }
 function ttmReach(s, b) {   // 0 at the middle of the paddle, 1 at the edge of what it can reach (null if the ball is too high or low)
@@ -13666,19 +14646,22 @@ function ttmHittable(m, s) {
   const side = ttmSide(s); return m.bn[s.team] >= 1 && m.ball.vx * side > 0;
 }
 function ttmHit(m, s, q) {
-  const b = m.ball, side = ttmSide(s);
+  const b = m.ball, side = ttmSide(s), W = s.swp;   // W = the swing of a person (how hard, which way); null = a click or a bot
   let ty = s.ty; if (ty === 's' && b.y < .18) ty = 't';
+  if (W && ty === 'd' && b.y > .33 && W.pu >= .85) ty = 's';   // a hard swing at a high ball is a smash
   let T0 = ({ d: .5, t: .43, c: .64, s: .29 })[ty] * TTM.DBL[m.opt.l];
+  if (W) T0 *= W.tk * ttmClamp(1.08 - .03 * (Math.hypot(b.vx, b.vy, b.vz) - 5), .88, 1.08);   // a harder swing and a faster ball both send it back faster
   if (b.y < -.1) { T0 = Math.max(T0, .78); }
-  const spin = ({ d: 0, t: .8, c: -.8, s: .3 })[ty];
-  const err = (.03 + (1 - q) * (1 - q) * .3 + (s.bot ? (1 - s.sk) * .11 : 0)) * (ty === 's' ? 1.3 : 1);
+  const spin = ({ d: 0, t: .8, c: -.8, s: .3 })[ty] * (W ? W.sk : 1) + (W && ty === 'd' ? .25 * W.pu : 0);
+  const err = (.03 + (1 - q) * (1 - q) * .3 + (s.bot ? (1 - s.sk) * .11 : 0)) * (ty === 's' ? 1.3 : 1) * (W ? W.ek : 1);
   const tz = ttmClamp(s.ax * .62 + ttmClamp((b.z - s.pz) * .5, -.2, .2) + ttmGauss() * err, -1.1, 1.1);
   const ta = ttmClamp(.45 + .75 * ((s.ad + 1) / 2) + ttmGauss() * err * .8, .12, 1.7);
   const a = ttShot(b, -side * ta, tz, T0, spin);
   b.vx = a.vx; b.vy = a.vy; b.vz = a.vz; b.s = spin;
   m.bn = [0, 0]; m.last = s.team; m.hit++; m.rally++; s.hits++; m.hits++; m.serving = false; m.rt = 0;
   m.best = Math.max(m.best, m.rally);
-  m.ev.push({ k: 'hit', i: s.i, ty, q: ttmR(q), b: ttmB(b) });
+  const he = { k: 'hit', i: s.i, ty, q: ttmR(q), b: ttmB(b) }; if (W) he.pw = ttmR(W.pw);
+  m.ev.push(he); s.swp = null;
 }
 /* ---------- the calls ---------- */
 function ttmPoint(m, w, why) {
@@ -13937,7 +14920,7 @@ H.xwsp = (c, m) => {
   const a = c.xw; if (!a || !m) return; const r = a.r; if (r.k !== 'sp') return;
   const p = r.ps[a.i]; if (!p || p.c !== c) return;
   if (m.a === 'pos') { if (r.ph === 'play' && r.m) ttmPaddle(r.m, p.i, m.pz, m.d, m.tc ? 1 : 0); }
-  else if (m.a === 'sw') { if (r.ph === 'play' && r.m) ttmSwing(r.m, p.i, { ax: m.ax, ad: m.ad, ty: m.ty }); }
+  else if (m.a === 'sw') { if (r.ph === 'play' && r.m) ttmSwing(r.m, p.i, { ax: m.ax, ad: m.ad, ty: m.ty, pw: m.pw, dz: m.dz }); }
   else if (m.a === 'pg') { const now = Date.now(); if (now - (a.pgAt || 0) < 700) return; a.pgAt = now; try { c.send({ t: 'xwev', k: 'pg', c: Number(m.c) || 0 }); } catch (_) { /* gone */ } }   // (screens measure the delay with this to follow the ball smoothly)
   else if (m.a === 'rm') {
     if (r.ph !== 'over' || p.rm) return;
@@ -14432,6 +15415,12 @@ H.xwsay = (c, m) => {
   const text = String(m.m || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, XRS.SAY_MAX), now = Date.now();
   if (!text || now - p.chatAt < XRS.SAY_GAP) return; if (DB.mutes.includes(key(c.user.name))) return toast(c, 'You are muted.');
   if (chatLock && !c.user.admin) return toast(c, 'Chat is locked by an admin.');
+  if (c.actAs && c.user.admin) {   // v18.24: an admin who is acting as a player (Chat Control): in a Fun Room the line is said by that player, when they are in this same room
+    const t = find(c.actAs), why = chatBlock(c, t); if (why) { chatActStop(c); return toast(c, '🎭 You stopped acting as a player: ' + why); }
+    const tc = online.get(key(t.name)), q = tc && tc.xw && tc.xw.r === r ? r.ps[tc.xw.i] : null;
+    if (!q || q.c !== tc) return toast(c, '🎭 ' + t.name + ' is not in this room, so nothing was said.  (actas off  to talk as yourself)');
+    p.chatAt = now; xwSay(r, q, text, 'chat'); chatAuditAdd(c.user.name, t.name, 'actas room', text); return;
+  }
   if (!xwCanSpeak(r, p)) return c.send({ t: 'xwev', k: 'note', txt: '🙊 You are the mute monkey: you cannot talk or type. Use the pings!' });
   p.chatAt = now; xwSay(r, p, text, 'chat');
 };
@@ -20831,6 +21820,2329 @@ H.wrdchalinfo = (c, m) => {
 setInterval(() => { const now = Date.now(); for (const [k, g] of wrdGames) if (now - g.last > WRDC.IDLE) wrdGames.delete(k); for (const [k, g] of wrdLast) if (now - g.at > 30 * 60000) wrdLast.delete(k); }, 5 * 60000).unref();
 /*WRD:END*/
 
+/*MD:BEGIN — generated from srcmd/md_*.js (do not edit between the markers by hand without updating the source)*/
+/* ============================ v18.28: THE ADMIN CONSOLE AND THE MODERATION CORE ============================
+   (source: srcmd/md_*.js, put into server.js between the MD markers by splice_md.py)
+   One place for everything staff do to players: warnings, timed mutes, jail, freeze, per-feature restrictions, global locks, case files, notes,
+   an audit log nobody can clear, and the live log of the console. The gate (MD.gate) sees EVERY message a signed-in player sends, so a sanction really
+   stops the thing it says it stops. Nothing in here changes a game rule: it only decides whether a message is let through.
+   Who may do what (the same rules as the older commands):
+     · the creator account can not be touched; an owner can only be sanctioned by an owner;
+     · an admin may warn, mute, kick, watch and note another admin, but not jail, freeze, restrict or ban one;
+     · nobody can take anything out of an owner's inventory (the older safety net in runLine still applies to every command);
+     · the codes are never printed by anything in here. */
+const MD_VER = 'v18.30';   // the version the console and serverstatus print (one place, so a release changes one line)
+const MD = { t0: Date.now(), ring: [], seq: 0, subs: new Set(), CASES: 4000, AUDIT: 3000, RING: 600, FEATS: Object.create(null), TYPE: Object.create(null), FREE: new Set(), made: [] };
+if (!Array.isArray(DB.cases)) DB.cases = [];
+if (!Number.isFinite(DB.caseN)) DB.caseN = 0;
+if (!Array.isArray(DB.audit)) DB.audit = [];
+if (!DB.md || typeof DB.md !== 'object') DB.md = {};
+if (!DB.md.locks || typeof DB.md.locks !== 'object') DB.md.locks = {};
+if (!DB.md.cd || typeof DB.md.cd !== 'object') DB.md.cd = {};
+
+/* ---------- durations: "10m", "1h30m", "2d", "90" (minutes), "perm" ---------- */
+const MD_UN = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 };
+function mdDur(w, dflt) {   // → milliseconds · 0 = permanent · null = that is not a duration (dflt is what an empty word gives)
+  const s = String(w == null ? '' : w).trim().toLowerCase();
+  if (!s) return dflt === undefined ? null : dflt;
+  if (/^(perm|permanent|forever|never)$/.test(s)) return 0;
+  if (/^\d+(\.\d+)?$/.test(s)) return (+s * 6e4) > 0 ? Math.min(+s * 6e4, 3650 * 864e5) : null;   // a bare number is minutes
+  let ms = 0, r = s, m;
+  while (r) { m = /^(\d+(?:\.\d+)?)([smhdw])/.exec(r); if (!m) return null; ms += +m[1] * MD_UN[m[2]]; r = r.slice(m[0].length); }
+  return ms > 0 ? Math.min(ms, 3650 * 864e5) : null;
+}
+function mdFmt(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + 's';
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  if (d) return d + 'd' + (h ? ' ' + h + 'h' : '');
+  if (h) return h + 'h' + (m ? ' ' + m + 'm' : '');
+  return m + 'm' + (x && m < 10 ? ' ' + x + 's' : '');
+}
+/* "[time] [reason ...]" → { e: expiry (0 = permanent), ms, why } (the time is optional: dflt is used when the first word is not a duration) */
+function mdTR(words, dflt) {
+  const w = words.slice(); let ms = dflt;
+  if (w.length && mdDur(w[0]) !== null) ms = mdDur(w.shift());
+  return { ms, e: ms === 0 ? 0 : Date.now() + ms, why: w.join(' ').replace(/[<>]/g, '').trim().slice(0, 160) };
+}
+const mdAct = r => Boolean(r && (r.e === 0 || r.e > Date.now()));
+const mdLeft = r => r.e === 0 ? 'permanently' : 'for ' + mdFmt(r.e - Date.now());
+const mdLeftN = r => r.e === 0 ? 'permanent' : mdFmt(r.e - Date.now()) + ' left';
+function mdRec(u, f) { const r = u && u.md && u.md[f]; return mdAct(r) ? r : null; }
+function mdRs(u, f) { const r = u && u.md && u.md.rs && u.md.rs[f]; return mdAct(r) ? r : null; }
+function mdPut(u, f, r) { if (!u.md) u.md = {}; u.md[f] = r; saveSoon(); return r; }
+function mdDel(u, f) { if (u.md && u.md[f] !== undefined) { delete u.md[f]; saveSoon(); return true; } return false; }
+const mdName = x => typeof x === 'string' ? x : (x && x.user ? x.user.name : (x && x.name) || '?');
+
+/* ---------- the live log of the console (kept in memory; the permanent records are the cases and the audit log) ---------- */
+function mdLog(k, x) {
+  const e = { n: ++MD.seq, t: Date.now(), k, x: String(x).replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 400) };
+  MD.ring.push(e); if (MD.ring.length > MD.RING) MD.ring.shift();
+  if (MD.subs.size) {
+    const s = JSON.stringify({ t: 'adc', a: 'log', e });
+    for (const c of MD.subs) { if (c.closed || !c.user || !c.user.admin) { MD.subs.delete(c); continue; } c.raw(s); }
+  }
+  return e;
+}
+
+/* ---------- cases (every sanction) and the audit log (every staff command) ---------- */
+function mdCase(kind, who, by, why, ex) {
+  const e = { id: ++DB.caseN, t: Date.now(), k: kind, u: mdName(who), by: mdName(by), why: String(why || '').slice(0, 200) };
+  if (ex) Object.assign(e, ex);
+  DB.cases.push(e); if (DB.cases.length > MD.CASES) DB.cases.splice(0, DB.cases.length - MD.CASES);
+  mdLog('mod', `#${e.id} ${e.by} → ${kind} ${e.u}${e.e !== undefined ? ' (' + (e.e === 0 ? 'permanent' : mdFmt(e.e - e.t)) + ')' : ''}${e.why ? ' · ' + e.why : ''}`);
+  saveSoon();
+  return e;
+}
+function mdAudit(c, line, ok) {
+  DB.audit.push({ t: Date.now(), by: c.tk ? c.tk.by : c.user.name, line: (c.tk ? '[as ' + c.user.name + '] ' : '') + String(line).slice(0, 200), ok: ok ? 1 : 0 });   // (an owner who controls an account is written down as the owner)
+  if (DB.audit.length > MD.AUDIT) DB.audit.splice(0, DB.audit.length - MD.AUDIT);
+  saveSoon();
+}
+/* a line typed by staff (the old admin box and the console both end up here): run it, write it in the audit log and show it in the live log */
+function mdRun(c, line, smart) {
+  const out = runLine(c, line, smart);
+  mdAudit(c, line, !/^(I did not understand|Admins only|👑 Owners only)/.test(out));
+  mdLog('cmd', `${c.tk ? c.tk.by + ' (as ' + c.user.name + ')' : c.user.name} issued: ${String(line).slice(0, 160)}`);
+  return out;
+}
+
+/* ---------- who may do what to whom ---------- */
+function mdFind(name) { const raw = String(name || '').replace(/^@/, '').trim(); return raw ? userArg(raw) : null; }
+function mdWho(c, name, heavy) {   // → { u } or { err }
+  const raw = String(name || '').replace(/^@/, '').trim();
+  if (!raw) return { err: 'Which player? (type a name)' };
+  const u = userArg(raw);
+  if (!u) return { err: `No such player: ${raw.slice(0, 20)}` };
+  const blk = punishBlock(c, u, Boolean(heavy)); if (blk) return { err: blk.replace('Only an owner can ban an admin.', 'Only an owner can do that to an admin.') };
+  return { u };
+}
+const mdConn = u => online.get(key(u.name)) || null;
+
+/* ---------- what the player sees ---------- */
+function mdStatus(u) {
+  const o = {}, md = u.md || {};
+  for (const f of ['mu', 'jl', 'fz']) if (mdAct(md[f])) o[f] = { e: md[f].e, why: md[f].why || '' };
+  if (md.rs) { const rs = {}; for (const f in md.rs) if (mdAct(md.rs[f])) rs[f] = { e: md.rs[f].e, why: md.rs[f].why || '', l: mdFeatLabel(f) }; if (Object.keys(rs).length) o.rs = rs; }
+  const w = (md.w || []).length; if (w) o.w = w;
+  return o;
+}
+function mdSend(c) { if (c && c.user) c.send({ t: 'modst', st: mdStatus(c.user), now: Date.now() }); }
+function mdTell(u, text, kind) { const c = mdConn(u); if (c) { toast(c, text, kind || 'bad'); mdSend(c); } }
+const MD_LAB = { mu: 'mute', jl: 'jail', fz: 'freeze' };
+
+/* ---------- the features a sanction can switch off: every kind of message a player can send belongs to exactly one of them (or is free) ---------- */
+function mdFeats(list) {   // [id, label, emoji, [message types]]
+  for (const [id, label, emoji, types] of list) { MD.FEATS[id] = { id, label, emoji, types }; for (const t of types) MD.TYPE[t] = id; }
+}
+mdFeats([
+  ['chat', 'Chat', '💬', ['chat', 'xwsay']],
+  ['whisper', 'Private messages', '🤫', []],
+  ['emote', 'Emotes', '😀', ['emote', 'wdemote', 'wdsay', 'xwemote']],
+  ['voice', 'Voice chat', '🎙️', ['voice_join', 'voice_sig']],
+  ['trade', 'Trading', '🔁', ['trade']],
+  ['shop', 'Shop', '🛒', ['buy']],
+  ['cosmetics', 'Cosmetics shop', '👗', ['cbuy']],
+  ['items', 'Item shop', '🧪', ['ibuy']],
+  ['winshop', 'Winter shop', '🛍️', ['wbuy']],
+  ['convert', 'Currency exchange', '💱', ['convert']],
+  ['crates', 'Crates', '📦', ['crate']],
+  ['eggs', 'Eggs', '🥚', ['egg']],
+  ['equip', 'Equipment', '🎒', ['equip', 'releq', 'ceq']],
+  ['fuse', 'Pet fusing and upgrades', '🧬', ['fuse', 'upg']],
+  ['skills', 'Skills', '🌟', ['skup']],
+  ['rebirth', 'Rebirth', '♻️', ['rebirth']],
+  ['vault', 'Vault', '🏦', ['vault']],
+  ['daily', 'Daily reward', '📅', ['daily']],
+  ['wheel', 'Lucky wheel', '🎡', ['wheel']],
+  ['quests', 'Quests', '📜', ['qclaim']],
+  ['advent', 'Advent calendar', '🎄', ['advopen']],
+  ['battle', 'Battles and bosses', '⚔️', ['act', 'mv', 'pickb', 'summonfight']],
+  ['pvp', 'Player duels', '🥊', []],
+  ['coop', 'Co-op raids', '🤝', []],
+  ['arcade', 'Arcade games', '🕹️', []],
+  ['casino', 'Casino', '🎰', []],
+  ['sports', 'Soccer', '⚽', ['socjoin', 'socin', 'sockick', 'socdash']],
+  ['pens', 'Penalties and table tennis', '🥅', ['pen', 'spcode']],
+  ['squid', 'Squid games', '🦑', ['sqjoin', 'sqopen', 'sqm', 'sqck', 'sqtap', 'sqgm']],
+  ['steal', 'Steal a Pet', '🧺', ['spjoin', 'spm', 'spbat', 'spsteal', 'spsell', 'spup', 'splock', 'spstop', 'spbuy']],
+  ['winter', 'Winter Wonderland', '❄️', ['wdjoin', 'wdm', 'wdcatch', 'wdcatchstop', 'wdride', 'wdthrow', 'wdtp', 'wdinvite', 'wdpeace']],
+  ['worlddrop', 'World Drop', '🌍', ['wrdstart', 'wrdguess', 'wrdnext', 'wrdchal', 'wrdready', 'wrdresume']],
+  ['funroom', 'Fun Room and Worlds', '🧩', ['xwjoin', 'xwpos', 'xwstat', 'xwsave', 'xwclaim', 'xwscore', 'xwfire', 'xwswing', 'xwguard', 'xwreload', 'xwslot', 'xwstart', 'xwdig', 'xwact', 'xwsp', 'xwping', 'xwtroll', 'xwlfin', 'xwcham']],
+  ['funbuild', 'Fun Room building and Game Maker', '🔨', ['xwbuild', 'xwfset', 'xwfgame', 'xwfact', 'xwfsave', 'xwfload', 'xwfdel']],
+  ['liveevent', 'Live event', '🔴', ['le_join', 'le_act']],
+  ['machines', 'Machines', '🏭', ['mach']],
+  ['friends', 'Friends', '👥', ['fadd', 'facc', 'fdec', 'funf']],
+  ['avatar', 'Avatar', '🧙', ['avatar']],
+  ['class', 'Class', '🛡️', ['class']],
+  ['ideas', 'Ideas inbox', '💡', ['fb', 'fbvote']],
+  ['polls', 'Polls', '📊', ['vote']],
+  ['reports', 'Player reports', '🚩', ['modrep']]   // v18.29
+]);
+/* messages that are always let through (signing in and out, leaving things, looking at lists and boards, the staff's own tools) */
+for (const t of ['acode', 'actasoff', 'adelpet', 'apets', 'arcback', 'arcleave', 'arclist', 'arcresign', 'bkreq', 'chpass', 'cmd', 'adc', 'devcode', 'devices', 'devlogin', 'faikey', 'fbdel', 'fblist', 'fbset', 'galtrack', 'leave', 'le_adm', 'le_leave',
+  'le_start', 'le_state', 'le_stop', 'login', 'logout', 'namecheck', 'ping', 'plist', 'ppget', 'prof', 'ranks', 'rcnew', 'register', 'reset', 'resume', 'savestat', 'signout', 'soclist', 'socleave', 'socwatch', 'spdefs', 'spinfo', 'spleave', 'sqleave',
+  'sqlist', 'voice_leave', 'wdinfo', 'wdlb', 'wdleave', 'where', 'wrdchalinfo', 'wrdme', 'wrdquit', 'wrdtop', 'xwlist', 'xwleave', 'xwtop', 'modapp', 'modrep']) MD.FREE.add(t);
+const MD_JAIL_OK = new Set(['chat', 'whisper']);   // what a jailed player can still do: talk
+function mdCasino(c, m) {
+  try {
+    if (m.t === 'arcjoin') {
+      if (m.id) { const r = arcRooms.get(Number(m.id)); return Boolean(r && r.ty && r.ty.cas); }
+      const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (code && !m.e) { for (const r of arcRooms.values()) if (r.code === code) return Boolean(r.ty && r.ty.cas); return false; }
+      const pe = m.e ? arcParse(m.e) : null; return Boolean(pe && pe.ty && pe.ty.cas);
+    }
+    const r = c.arc && c.arc.r; return Boolean(r && r.ty && r.ty.cas);
+  } catch (_) { return false; }
+}
+function mdFeat(c, m) {   // the feature this message belongs to ('' = free)
+  const t = m.t;
+  if (t === 'chat') return /^\/w(?:hisper)?\s/i.test(String(m.text || '').trim()) ? 'whisper' : 'chat';
+  if (t === 'queue') { const k = m.k; return k === 'pvp1' || k === 'pvp2' ? 'pvp' : k === 'coop' || k === 'coopgo' ? 'coop' : 'battle'; }
+  const f = MD.TYPE[t]; if (f !== undefined) return f;
+  if (MD.FREE.has(t)) return '';
+  if (t.charCodeAt(0) === 97 && t.startsWith('arc')) return mdCasino(c, m) ? 'casino' : 'arcade';
+  return '';
+}
+/* the gate: true = this message is NOT let through */
+function mdDeny(c, f, kind, rec, what) {
+  const now = Date.now(); if (!c.mdT) c.mdT = {};
+  if (now - (c.mdT[f] || 0) > 1500) {
+    c.mdT[f] = now;
+    const lab = MD.FEATS[f] ? MD.FEATS[f].label : f, why = rec && rec.why ? ' (' + rec.why + ')' : '';
+    const msg = kind === 'fz' ? `🧊 You are frozen ${mdLeft(rec)}${why}. A staff member is looking at your account.`
+      : kind === 'jl' ? `⛓️ You are in jail ${mdLeft(rec)}${why}. You can still talk, but nothing else.`
+      : kind === 'mu' ? `🔇 You are muted ${mdLeft(rec)}${why}.`
+      : kind === 'lock' ? `🔒 ${lab} is switched off for everyone right now${rec && rec.why ? ' (' + rec.why + ')' : ''}${rec && rec.e ? ' — it opens again in ' + mdFmt(rec.e - Date.now()) : ''}.`
+      : kind === 'cd' ? `⏱️ Slow down: ${lab} can only be used once every ${rec.s} seconds.`
+      : kind === 'game' ? `🚫 You may not play ${what || 'that game'} ${mdLeft(rec)}${why}.`
+      : `🚫 ${lab} is switched off for you ${mdLeft(rec)}${why}.`;
+    toast(c, msg, 'bad'); c.send({ t: 'modblock', f, k: kind, e: rec ? rec.e : 0, why: rec && rec.why ? rec.why : '' });
+  }
+  return true;
+}
+const mdNewWatch = u => Boolean(DB.md.wn && u && u.created && Date.now() - u.created < DB.md.wn);   // monitornew: every account younger than this is watched
+const mdIsWatched = u => Boolean(mdRec(u, 'wt') || mdNewWatch(u));
+function mdWatched(c, m, f) {   // a monitored player: what they use shows in the console log (a line of each kind at most every 3 seconds; chat lines are logged by the chat itself)
+  if (m.t === 'chat') return;
+  const now = Date.now(), w = c.mdW || (c.mdW = {}); if (now - (w[m.t] || 0) < 3000) return; w[m.t] = now;
+  mdLog('watch', `${c.user.name} → ${m.t}${f ? ' (' + f + ')' : ''}`);
+}
+function mdGate(c, m) {
+  if (MD.cnt) MD.cnt(m.t);
+  if (m.t !== 'ping') c.mdAt = Date.now();   // v18.30: when the player last did something (idle, idlekick)
+  const f = mdFeat(c, m); if (!f) return false;
+  const u = c.user, md = u.md;
+  if ((md && md.wt && mdAct(md.wt)) || mdNewWatch(u)) mdWatched(c, m, f);
+  if (!u.admin) {
+    const L = DB.md.locks[f]; if (L && (!L.e || L.e > Date.now())) return mdDeny(c, f, 'lock', L);
+    const cs = DB.md.cd[f]; if (cs) { const now = Date.now(), cdm = c.mdCd || (c.mdCd = {}); if (now - (cdm[f] || 0) < cs * 1000) return mdDeny(c, f, 'cd', { s: cs }); cdm[f] = now; }
+  }
+  if (!md) return MD.flt ? MD.flt(c, m, f) : false;
+  if (md.fz && mdAct(md.fz)) return mdDeny(c, f, 'fz', md.fz);
+  if (md.jl && !MD_JAIL_OK.has(f) && mdAct(md.jl)) return mdDeny(c, f, 'jl', md.jl);
+  if ((f === 'chat' || f === 'whisper') && md.mu && mdAct(md.mu)) return mdDeny(c, f, 'mu', md.mu);
+  if (md.rs) {
+    const r = md.rs[f]; if (r && mdAct(r)) return mdDeny(c, f, 'rs', r);
+    if (m.t === 'arcjoin' && m.e && f !== '') { const pe = arcParse(m.e); const g = pe && pe.ty && md.rs['game:' + pe.ty.id]; if (g && mdAct(g)) return mdDeny(c, f, 'game', g, pe.ty.n); }
+  }
+  return MD.flt ? MD.flt(c, m, f) : false;   // v18.29: the chat filters look at what is left
+}
+/* which features a connection is inside of right now (a room, a game, a world) */
+function mdIn(x) {
+  const f = [];
+  try {
+    if (x.arc && x.arc.r) f.push(x.arc.r.ty && x.arc.r.ty.cas ? 'casino' : 'arcade');
+    if (x.soc) f.push('sports'); if (x.pen) f.push('pens'); if (x.sq) f.push('squid'); if (x.sp) f.push('steal'); if (x.wd) f.push('winter'); if (x.xw) f.push('funroom', 'funbuild'); if (x.le) f.push('liveevent');
+    if (x.room) f.push(x.room.pvp ? 'pvp' : x.room.mode === 'coop' ? 'coop' : 'battle');
+    if (x.queue) f.push(x.queue === 'pvp1' || x.queue === 'pvp2' ? 'pvp' : 'battle');
+  } catch (_) { /* a half-built room: nothing to report */ }
+  return f;
+}
+/* a sanction that takes effect at once also pulls the player out of what they are in */
+function mdEject(u, feature) {
+  const c = mdConn(u); if (!c) return;
+  if (feature === 'all' || mdIn(c).includes(feature)) { try { leaveAll(c); } catch (e) { console.error('mdEject', e && e.message); } }
+  mdSend(c);
+}
+
+/* ---------- the timers: a sanction that runs out ends by itself (and the player is told) ---------- */
+function mdSweep() {
+  const now = Date.now();
+  for (const c of online.values()) {
+    const u = c.user, md = u && u.md; if (!md) continue;
+    let ch = false;
+    for (const f of ['mu', 'jl', 'fz']) { const r = md[f]; if (r && r.e !== 0 && r.e <= now) { delete md[f]; ch = true; mdLog('mod', `${u.name}: the ${MD_LAB[f]} ended`); toast(c, f === 'mu' ? '🔊 Your mute is over.' : f === 'jl' ? '🔓 Your time in jail is over.' : '🧊 You are not frozen any more.', 'good'); } }
+    if (md.rs) for (const f in md.rs) { const r = md.rs[f]; if (r.e !== 0 && r.e <= now) { delete md.rs[f]; ch = true; mdLog('mod', `${u.name}: ${f} is allowed again`); const lab = f.startsWith('game:') ? f.slice(5) : (MD.FEATS[f] || { label: f }).label; toast(c, `✅ ${lab} is allowed again.`, 'good'); } }
+    if (md.wt && md.wt.e !== 0 && md.wt.e <= now) { delete md.wt; ch = true; }
+    if (ch) { mdSend(c); saveSoon(); }
+  }
+}
+setInterval(() => { try { mdSweep(); } catch (e) { console.error('mdSweep failed:', e && e.stack || e); } }, 3000).unref();
+
+/* ---------- hooks (called from the connection code) ---------- */
+MD.gate = mdGate;
+MD.onLogin = (c, u) => { mdSend(c); mdLog('join', `${u.name} joined${u.owner ? ' (owner)' : u.admin ? ' (admin)' : ''}`); };
+MD.onLeave = c => { MD.subs.delete(c); if (c.user) mdLog('leave', `${c.user.name} left`); };
+MD.chat = (u, text) => { mdLog('chat', `<${u.name}> ${text}`); };
+MD.whisper = (a, b, text) => { const mon = mdIsWatched(a) || mdIsWatched(b); mdLog('chat', mon ? `[whisper] ${a.name} → ${b.name}: ${text}` : `[whisper] ${a.name} → ${b.name} (text hidden)`); };
+MD.run = mdRun;
+MD.log = mdLog;
+/* ============================ v18.28: moderation commands, part 1 — the sanctions, the case files, the audit log ============================ */
+function mdCmd(name, usage, cat, fn, opt) {   // a command of this module: it never replaces an older command with the same name
+  if (Object.prototype.hasOwnProperty.call(CM, name)) { (MD.dups = MD.dups || []).push(name); return; }
+  def(name, usage, cat, opt && opt.owner ? ownerOnly(fn) : fn);
+  if (opt && opt.owner) OWNER_ONLY.add(name);
+  MD.made.push(name);
+}
+const mdAgo = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 90 ? s + 's ago' : s < 5400 ? Math.round(s / 60) + 'm ago' : s < 172800 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+const mdClock = t => new Date(t).toISOString().slice(5, 16).replace('T', ' ');
+const mdOwn = (c, u) => `${u.name}${u.owner ? ' 👑' : u.admin ? ' 🛡️' : ''}`;
+const mdFeatOf = w => { const k = key(w).replace(/[^a-z0-9:_-]/g, ''); if (MD.FEATS[k]) return MD.FEATS[k].id; if (k.startsWith('game:')) { const g = k.slice(5); try { if (typeof ARC_BY !== 'undefined' && ARC_BY[g]) return 'game:' + g; } catch (_) { /* no table */ } } return ''; };
+const mdFeatLabel = f => f.startsWith('game:') ? (ARC_BY[f.slice(5)] ? ARC_BY[f.slice(5)].n : f) : (MD.FEATS[f] || { label: f }).label;
+
+/* ---------- warnings ---------- */
+function mdSanction(c, u, kind, tr, f) {   // one place that puts a timed sanction on a player: mute / jail / freeze
+  const rec = { e: tr.e, why: tr.why, by: c.user.name, t: Date.now() };
+  mdPut(u, f, rec);
+  const cs = mdCase(kind, u, c, tr.why, { e: tr.e });
+  const msg = f === 'mu' ? `🔇 You were muted ${mdLeft(rec)}${tr.why ? ': ' + tr.why : ''}.` : f === 'jl' ? `⛓️ You were put in jail ${mdLeft(rec)}${tr.why ? ': ' + tr.why : ''}. You can still talk.` : `🧊 You were frozen ${mdLeft(rec)}${tr.why ? ': ' + tr.why : ''}.`;
+  mdTell(u, msg, 'bad'); if (f !== 'mu') mdEject(u, 'all');
+  return cs;
+}
+function mdEscalate(c, u, act, n) {   // an automatic step after the n-th warning
+  const w = String(act).split(/\s+/), what = w[0], tr = mdTR(w.slice(1), what === 'jail' ? 30 * 6e4 : what === 'freeze' ? 5 * 6e4 : what === 'mute' ? 10 * 6e4 : 24 * 36e5);
+  tr.why = `automatic: ${n} warnings`;
+  const heavy = what !== 'mute' && what !== 'kick';
+  if (u.owner || u.creator || (heavy && u.admin && !c.user.owner)) return `(the automatic step "${what}" was not applied: ${mdOwn(c, u)} is protected)`;
+  if (what === 'mute') { mdSanction(c, u, 'mute', tr, 'mu'); return `↳ automatic: muted ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}.`; }
+  if (what === 'jail') { mdSanction(c, u, 'jail', tr, 'jl'); return `↳ automatic: jailed for ${mdFmt(tr.ms)}.`; }
+  if (what === 'freeze') { mdSanction(c, u, 'freeze', tr, 'fz'); return `↳ automatic: frozen for ${mdFmt(tr.ms)}.`; }
+  if (what === 'kick') { const tc = mdConn(u); if (tc) { tc.send({ t: 'kicked', reason: 'You were kicked after ' + n + ' warnings.' }); tc.close(); } mdCase('kick', u, c, tr.why); return '↳ automatic: kicked.'; }
+  if (what === 'tban') { DB.tempbans[key(u.name)] = Date.now() + tr.ms; const tc = mdConn(u); if (tc) { tc.send({ t: 'kicked', reason: 'You were temporarily banned after ' + n + ' warnings.' }); tc.close(); } mdCase('tempban', u, c, tr.why, { e: Date.now() + tr.ms }); saveSoon(); return `↳ automatic: banned for ${mdFmt(tr.ms)}.`; }
+  return '';
+}
+function mdWarn(c, u, why) {
+  const md = u.md || (u.md = {}); if (!md.w) md.w = [];
+  const t = Date.now(); md.w.push({ t, by: c.user.name, why }); if (md.w.length > 50) md.w.shift();
+  const cs = mdCase('warn', u, c, why, { x: t });
+  mdTell(u, `⚠️ Warning ${md.w.length} from staff${why ? ': ' + why : ''}.`, 'bad');
+  const act = (DB.md.esc || {})[md.w.length], extra = act ? '\n' + mdEscalate(c, u, act, md.w.length) : '';
+  saveSoon();
+  return `⚠️ Warned ${mdOwn(c, u)} (warning ${md.w.length}, case #${cs.id})${why ? ': ' + why : ''}.` + extra;
+}
+mdCmd('warn', 'warn <user> [reason]   (a warning goes on their record and the player is told)', 'Warnings', (c, a) => { const r = mdWho(c, a[0], false); return r.err || mdWarn(c, r.u, a.slice(1).join(' ').replace(/[<>]/g, '').slice(0, 160)); });
+mdCmd('unwarn', 'unwarn <user> [number]   (take a warning away: the last one, or number n of warns <user>)', 'Warnings', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const w = (r.u.md && r.u.md.w) || []; if (!w.length) return `${r.u.name} has no warnings.`;
+  const i = a[1] ? Math.floor(num(a[1], 0, 1, w.length)) - 1 : w.length - 1; if (i < 0 || i >= w.length) return 'There is no such warning.';
+  const g = w.splice(i, 1)[0]; mdCase('unwarn', r.u, c, g.why || ''); mdTell(r.u, '✅ A warning was taken off your record.', 'good'); saveSoon();
+  return `✅ Took warning ${i + 1} off ${r.u.name} (${w.length} left).`;
+});
+mdCmd('warns', 'warns <user>   (their warnings)', 'Warnings', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const w = (u.md && u.md.w) || []; return w.length ? `${u.name}: ${w.length} warning(s)\n` + w.map((x, i) => `  ${i + 1}. ${mdClock(x.t)} ${x.by}: ${x.why || '(no reason)'}`).join('\n') : `${u.name} has no warnings.`; });
+mdCmd('clearwarns', 'clearwarns <user>   (remove every warning)', 'Warnings', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const n = ((r.u.md && r.u.md.w) || []).length; if (!n) return `${r.u.name} has no warnings.`; r.u.md.w = []; mdCase('clearwarns', r.u, c, n + ' warnings'); mdTell(r.u, '✅ Your warnings were cleared.', 'good'); saveSoon(); return `✅ Cleared ${n} warning(s) of ${r.u.name}.`; });
+mdCmd('warnaction', 'warnaction <count> <mute|jail|freeze|kick|tban|none> [time]   (what happens by itself at the n-th warning)', 'Warnings', (c, a) => {
+  const n = Math.floor(num(a[0], 0, 0, 50)), what = key(a[1]); if (!n || !['mute', 'jail', 'freeze', 'kick', 'tban', 'none'].includes(what)) return 'Usage: warnaction <count 1-50> <mute|jail|freeze|kick|tban|none> [time]';
+  const esc = DB.md.esc || (DB.md.esc = {});
+  if (what === 'none') { delete esc[n]; saveSoon(); return `Warning ${n}: nothing happens by itself.`; }
+  const tm = a[2] || ''; if (tm && mdDur(tm) === null) return 'That is not a time (try 10m, 2h, 1d).';
+  esc[n] = (what + ' ' + tm).trim(); saveSoon(); mdLog('mod', `${c.user.name} set: warning ${n} → ${esc[n]}`); return `Warning ${n} now means: ${esc[n]}.`;
+});
+mdCmd('warnactions', 'warnactions   (the automatic steps at warning counts)', 'Warnings', () => { const e = DB.md.esc || {}, k = Object.keys(e).map(Number).sort((x, y) => x - y); return k.length ? 'Automatic steps:\n' + k.map(n => `  warning ${n} → ${e[n]}`).join('\n') : 'No automatic steps are set (warnaction 3 mute 10m  makes the third warning a 10 minute mute).'; });
+
+/* ---------- mutes (the older "mute" is permanent; now it also takes a time and a reason) ---------- */
+const mdMuteOld = CM.mute, mdUnmuteOld = CM.unmute;
+CM.mute = (c, a, line) => {
+  const t = mdFind(a[0]); const blk = punishBlock(c, t, false); if (blk) return blk;
+  const tr = mdTR(a.slice(1), 0), k = key(t.name);
+  if (a.length > 1 && tr.ms > 0) { mdSanction(c, t, 'mute', tr, 'mu'); return `🔇 Muted ${mdOwn(c, t)} for ${mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''}.`; }
+  const out = mdMuteOld(c, [t.name], line); if (!DB.mutes.includes(k)) return out;
+  mdPut(t, 'mu', { e: 0, why: tr.why, by: c.user.name, t: Date.now() }); mdCase('mute', t, c, tr.why, { e: 0 }); mdTell(t, `🔇 You were muted${tr.why ? ': ' + tr.why : ''}.`, 'bad');
+  return out + (tr.why ? ` (${tr.why})` : '');
+};
+CMETA.mute = ['mute <user> [time] [reason]   (no time = until an admin unmutes them)', 'Mutes'];
+CM.unmute = (c, a, line) => {
+  const t = mdFind(a[0]); const had = t && (mdRec(t, 'mu') || DB.mutes.includes(key(t.name)));
+  const out = mdUnmuteOld(c, a, line); if (t && mdDel(t, 'mu') || had) { mdCase('unmute', t || a[0], c, ''); if (t) mdTell(t, '🔊 You can talk again.', 'good'); }
+  return out;
+};
+CMETA.unmute = ['unmute <user>   (ends a timed or permanent mute)', 'Mutes'];
+mdCmd('tmute', 'tmute <user> <time> [reason]   (mute for a time, like 10m, 2h or 1d)', 'Mutes', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; if (mdDur(a[1]) === null || mdDur(a[1]) === 0) return 'Usage: tmute <user> <time like 10m> [reason]'; const tr = mdTR(a.slice(1), 10 * 6e4); mdSanction(c, r.u, 'mute', tr, 'mu'); return `🔇 Muted ${mdOwn(c, r.u)} for ${mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''}.`; });
+mdCmd('mutes', 'mutes   (everybody who is muted now)', 'Mutes', () => {
+  const out = []; for (const u of Object.values(DB.users)) { const r = mdRec(u, 'mu'); const p = DB.mutes.includes(key(u.name)); if (r || p) out.push(`  ${u.name}: ${r ? mdLeftN(r) : 'permanent'}${r && r.why ? ' · ' + r.why : ''}`); }
+  return out.length ? out.length + ' muted:\n' + out.slice(0, 60).join('\n') : 'Nobody is muted.';
+});
+mdCmd('muteinfo', 'muteinfo <user>   (is this player muted, by whom, for how long)', 'Mutes', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const r = mdRec(u, 'mu'), p = DB.mutes.includes(key(u.name)); return r || p ? `${u.name} is muted: ${r ? mdLeftN(r) : 'permanent'}${r ? ' · by ' + r.by + (r.why ? ' · ' + r.why : '') : ''}` : `${u.name} is not muted.`; });
+mdCmd('muteall', 'muteall [reason]   (nobody but staff can chat until unmuteall)', 'Mutes', (c, a) => { DB.md.locks.chat = { by: c.user.name, t: Date.now(), why: a.join(' ').slice(0, 100) }; saveSoon(); mdCase('lock', 'everyone', c, 'chat: ' + a.join(' ').slice(0, 100)); return '🔒 Chat is off for everyone but staff.  (unmuteall  turns it on again)'; });
+mdCmd('unmuteall', 'unmuteall   (chat is on for everybody again)', 'Mutes', c => { if (!DB.md.locks.chat) return 'Chat was not switched off by muteall.'; delete DB.md.locks.chat; saveSoon(); mdCase('unlock', 'everyone', c, 'chat'); return '🔊 Chat is on again.'; });
+
+/* ---------- jail and freeze ---------- */
+function mdTimed(name, f, kind, dflt, usage, cat, what, tellOn) {
+  mdCmd(name, usage, cat, (c, a) => {
+    const r = mdWho(c, a[0], true); if (r.err) return r.err;
+    const tr = mdTR(a.slice(1), dflt); mdSanction(c, r.u, kind, tr, f);
+    return `${what} ${mdOwn(c, r.u)} ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''}.`;
+  });
+  mdCmd('un' + name, `un${name} <user>   (ends it at once)`, cat, (c, a) => {
+    const r = mdWho(c, a[0], false); if (r.err) return r.err; if (!mdRec(r.u, f)) return `${r.u.name} is not ${tellOn}.`;
+    mdDel(r.u, f); mdCase('un' + kind, r.u, c, ''); mdTell(r.u, f === 'jl' ? '🔓 You are out of jail.' : '🧊 You are not frozen any more.', 'good'); return `✅ ${r.u.name} is not ${tellOn} any more.`;
+  });
+  mdCmd(name === 'jail' ? 'jailed' : 'frozen', `${name === 'jail' ? 'jailed' : 'frozen'}   (who is ${tellOn} now)`, cat, () => {
+    const out = []; for (const u of Object.values(DB.users)) { const rr = mdRec(u, f); if (rr) out.push(`  ${u.name}: ${mdLeftN(rr)}${rr.why ? ' · ' + rr.why : ''} (by ${rr.by})`); }
+    return out.length ? out.length + ` ${tellOn}:\n` + out.slice(0, 60).join('\n') : `Nobody is ${tellOn}.`;
+  });
+  mdCmd(name + 'info', `${name}info <user>   (is this player ${tellOn}, why, how long)`, cat, (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const rr = mdRec(u, f); return rr ? `${u.name} is ${tellOn}: ${mdLeftN(rr)} · by ${rr.by}${rr.why ? ' · ' + rr.why : ''}` : `${u.name} is not ${tellOn}.`; });
+  mdCmd(name + 'add', `${name}add <user> <time>   (make it longer by this much)`, cat, (c, a) => {
+    const r = mdWho(c, a[0], true); if (r.err) return r.err; const rr = mdRec(r.u, f); if (!rr) return `${r.u.name} is not ${tellOn}.`;
+    const ms = mdDur(a[1]); if (!ms) return 'Usage: ' + name + 'add <user> <time like 10m>'; if (rr.e !== 0) rr.e += ms; saveSoon(); mdCase(kind + 'add', r.u, c, '+' + mdFmt(ms)); mdTell(r.u, `⏱️ Your ${kind} was made longer: ${mdLeftN(rr)}.`, 'bad');
+    return `${r.u.name}: ${mdLeftN(rr)}.`;
+  });
+}
+mdTimed('jail', 'jl', 'jail', 10 * 6e4, 'jail <user> [time] [reason]   (can only chat: no games, shops, trades or fights; default 10m)', 'Jail', '⛓️ Jailed', 'in jail');
+mdTimed('freeze', 'fz', 'freeze', 5 * 6e4, 'freeze <user> [time] [reason]   (can do nothing at all, not even chat; default 5m)', 'Freeze', '🧊 Froze', 'frozen');
+mdCmd('release', 'release <user>   (lifts every mute, jail, freeze and restriction at once)', 'Jail', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const u = r.u; let n = 0;
+  for (const f of ['mu', 'jl', 'fz']) if (mdDel(u, f)) n++;
+  if (u.md && u.md.rs) { n += Object.keys(u.md.rs).length; delete u.md.rs; }
+  const k = key(u.name); if (DB.mutes.includes(k)) { DB.mutes = DB.mutes.filter(x => x !== k); n++; }
+  if (!n) return `${u.name} had nothing to lift.`; mdCase('release', u, c, n + ' sanction(s)'); mdTell(u, '✅ Staff lifted everything: you are free to play.', 'good'); saveSoon();
+  return `✅ Lifted ${n} sanction(s) of ${u.name}.`;
+});
+
+/* ---------- restrictions (one feature switched off for one player) and global locks (one feature switched off for everybody but staff) ---------- */
+mdCmd('features', 'features   (every feature that can be restricted or locked)', 'Restrictions', () => `${Object.keys(MD.FEATS).length} features (use the short name):\n` + Object.values(MD.FEATS).map(f => `  ${f.emoji} ${f.id} — ${f.label}`).join('\n') + '\n  game:<id>  — one arcade game, for example game:bj');
+mdCmd('restrict', 'restrict <user> <feature> [time] [reason]   (switch one feature off for one player; default 1h; see: features)', 'Restrictions', (c, a) => {
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const f = mdFeatOf(a[1]); if (!f) return 'Unknown feature. Type "features" for the list.';
+  const tr = mdTR(a.slice(2), 36e5); return mdRestrict(c, r.u, f, tr);
+});
+function mdRestrict(c, u, f, tr) {
+  if (!u.md) u.md = {}; if (!u.md.rs) u.md.rs = {};
+  u.md.rs[f] = { e: tr.e, why: tr.why, by: c.user.name, t: Date.now() }; saveSoon();
+  mdCase('restrict', u, c, tr.why, { e: tr.e, x: f });
+  mdTell(u, `🚫 ${mdFeatLabel(f)} was switched off for you ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''}.`, 'bad'); mdEject(u, f);
+  return `🚫 ${mdFeatLabel(f)} is off for ${mdOwn(c, u)} ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''}.`;
+}
+function mdUnrestrict(c, u, f) {
+  if (f === 'all') { const n = u.md && u.md.rs ? Object.keys(u.md.rs).length : 0; if (!n) return `${u.name} has no restrictions.`; delete u.md.rs; saveSoon(); mdCase('unrestrict', u, c, 'all'); mdTell(u, '✅ Your restrictions were lifted.', 'good'); return `✅ Lifted ${n} restriction(s) of ${u.name}.`; }
+  if (!(u.md && u.md.rs && u.md.rs[f])) return `${u.name} is not restricted from ${mdFeatLabel(f)}.`;
+  delete u.md.rs[f]; saveSoon(); mdCase('unrestrict', u, c, '', { x: f }); mdTell(u, `✅ ${mdFeatLabel(f)} is allowed again.`, 'good'); return `✅ ${u.name} may use ${mdFeatLabel(f)} again.`;
+}
+mdCmd('unrestrict', 'unrestrict <user> <feature|all>   (allow it again)', 'Restrictions', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const f = key(a[1]) === 'all' ? 'all' : mdFeatOf(a[1]); if (!f) return 'Unknown feature. Type "features" for the list.'; return mdUnrestrict(c, r.u, f); });
+mdCmd('restrictions', 'restrictions [user]   (what is switched off, for one player or for everybody)', 'Restrictions', (c, a) => {
+  const rows = (u) => Object.keys((u.md && u.md.rs) || {}).filter(f => mdRs(u, f)).map(f => `${mdFeatLabel(f)} (${mdLeftN(u.md.rs[f])}${u.md.rs[f].why ? ' · ' + u.md.rs[f].why : ''})`);
+  if (a[0]) { const u = mdFind(a[0]); if (!u) return 'No such player.'; const r = rows(u); return r.length ? `${u.name}:\n  ` + r.join('\n  ') : `${u.name} has no restrictions.`; }
+  const out = []; for (const u of Object.values(DB.users)) { const r = rows(u); if (r.length) out.push(`  ${u.name}: ${r.join(', ')}`); }
+  return out.length ? `${out.length} restricted player(s):\n` + out.slice(0, 60).join('\n') : 'Nobody is restricted.';
+});
+function mdLock(c, f, why) {
+  DB.md.locks[f] = { by: c.user.name, t: Date.now(), why }; saveSoon(); mdCase('lock', 'everyone', c, mdFeatLabel(f) + (why ? ': ' + why : ''));
+  let out = 0; for (const x of onlineConns()) if (!x.user.admin && mdIn(x).includes(f)) { try { leaveAll(x); toast(x, `🔒 ${mdFeatLabel(f)} was switched off: you were taken out of it.`, 'bad'); out++; } catch (_) { /* fine */ } }
+  return `🔒 ${mdFeatLabel(f)} is off for everybody but staff${why ? ' (' + why + ')' : ''}${out ? ` · ${out} player(s) were taken out of it` : ''}.  (unlockfeature ${f}  opens it again)`;
+}
+mdCmd('lockfeature', 'lockfeature <feature> [reason]   (switch a feature off for every player; staff can still use it)', 'Locks', (c, a) => { const f = mdFeatOf(a[0]); if (!f || f.startsWith('game:')) return 'Unknown feature. Type "features" for the list.'; return mdLock(c, f, a.slice(1).join(' ').slice(0, 100)); });
+mdCmd('unlockfeature', 'unlockfeature <feature>   (open it again)', 'Locks', (c, a) => { const f = mdFeatOf(a[0]); if (!f || !DB.md.locks[f]) return 'That feature is not locked.'; delete DB.md.locks[f]; saveSoon(); mdCase('unlock', 'everyone', c, mdFeatLabel(f)); return `🔓 ${mdFeatLabel(f)} is open again.`; });
+mdCmd('locks', 'locks   (every feature that is switched off for everybody)', 'Locks', () => { const k = Object.keys(DB.md.locks); return k.length ? `${k.length} lock(s):\n` + k.map(f => `  ${mdFeatLabel(f)} — by ${DB.md.locks[f].by} ${mdAgo(DB.md.locks[f].t)}${DB.md.locks[f].e ? ' · opens in ' + mdFmt(DB.md.locks[f].e - Date.now()) : ''}${DB.md.locks[f].why ? ' · ' + DB.md.locks[f].why : ''}`).join('\n') : 'Nothing is locked.'; });
+mdCmd('unlockfeatures', 'unlockfeatures   (open every locked feature)', 'Locks', c => { const k = Object.keys(DB.md.locks); if (!k.length) return 'Nothing is locked.'; DB.md.locks = {}; saveSoon(); mdCase('unlock', 'everyone', c, 'all (' + k.length + ')'); return `🔓 Opened ${k.length} feature(s).`; });
+
+/* ---------- cases, notes, flags, monitoring ---------- */
+const mdCaseLine = e => `#${e.id} ${mdClock(e.t)} ${e.k} ${e.u} by ${e.by}${e.e !== undefined ? ' (' + (e.e === 0 ? 'permanent' : mdFmt(e.e - e.t)) + ')' : ''}${e.x && typeof e.x === 'string' ? ' [' + e.x + ']' : ''}${e.why ? ' · ' + e.why : ''}${e.rv ? ' · undone by ' + e.rv.by : ''}`;
+mdCmd('case', 'case <number>   (one case in full)', 'Cases', (c, a) => { const e = DB.cases.find(x => x.id === Math.floor(num(a[0], 0))); return e ? mdCaseLine(e) : 'No such case.'; });
+mdCmd('cases', 'cases <user> [count]   (the case file of a player, newest last)', 'Cases', (c, a) => { const u = mdFind(a[0]); const nm = u ? u.name : String(a[0] || '').slice(0, 16); const l = DB.cases.filter(e => key(e.u) === key(nm)); const n = Math.floor(num(a[1], 15, 1, 60)); return l.length ? `${nm}: ${l.length} case(s)\n` + l.slice(-n).map(e => '  ' + mdCaseLine(e)).join('\n') : `${nm} has no cases.`; });
+mdCmd('caselist', 'caselist [count]   (the newest cases of everybody)', 'Cases', (c, a) => { const n = Math.floor(num(a[0], 15, 1, 60)); return DB.cases.length ? DB.cases.slice(-n).map(mdCaseLine).join('\n') : 'No cases yet.'; });
+mdCmd('casecount', 'casecount   (how many cases of each kind)', 'Cases', () => { const m = {}; for (const e of DB.cases) m[e.k] = (m[e.k] || 0) + 1; const k = Object.keys(m).sort((x, y) => m[y] - m[x]); return k.length ? `${DB.cases.length} cases: ` + k.map(x => x + ' ' + m[x]).join(' · ') : 'No cases yet.'; });
+mdCmd('reason', 'reason <case> <text>   (change the reason of a case)', 'Cases', (c, a) => { const e = DB.cases.find(x => x.id === Math.floor(num(a[0], 0))); if (!e) return 'No such case.'; const w = a.slice(1).join(' ').replace(/[<>]/g, '').slice(0, 200); if (!w) return 'Usage: reason <case> <text>'; e.why = w; saveSoon(); mdLog('mod', `${c.user.name} changed the reason of #${e.id}`); return `Case #${e.id}: ${w}`; });
+mdCmd('undo', 'undo <case>   (take back a warning, mute, jail, freeze, restriction or ban of that case)', 'Cases', (c, a) => {
+  const e = DB.cases.find(x => x.id === Math.floor(num(a[0], 0))); if (!e) return 'No such case.'; if (e.rv) return 'That case was already undone.';
+  const u = find(e.u); if (!u) return 'That player does not exist any more.'; const blk = punishBlock(c, u, false); if (blk) return blk;
+  let did = '';
+  if (e.k === 'warn') { const w = (u.md && u.md.w) || [], i = w.findIndex(x => x.t === e.x); if (i >= 0) { w.splice(i, 1); did = 'warning removed'; } }
+  else if (e.k === 'mute') { const a1 = mdDel(u, 'mu'), k1 = key(u.name), a2 = DB.mutes.includes(k1); if (a2) DB.mutes = DB.mutes.filter(x => x !== k1); if (a1 || a2) did = 'mute lifted'; }
+  else if (e.k === 'jail') { if (mdDel(u, 'jl')) did = 'out of jail'; }
+  else if (e.k === 'freeze') { if (mdDel(u, 'fz')) did = 'unfrozen'; }
+  else if (e.k === 'restrict') { if (u.md && u.md.rs && u.md.rs[e.x]) { delete u.md.rs[e.x]; saveSoon(); did = mdFeatLabel(e.x) + ' allowed again'; } }
+  else if (e.k === 'ban' || e.k === 'tempban') { if (!c.user.owner && u.admin) return 'Only an owner can lift the ban of an admin.'; const k = key(u.name); const had = DB.bans.includes(k) || DB.tempbans[k]; DB.bans = DB.bans.filter(x => x !== k); delete DB.tempbans[k]; if (had) did = 'unbanned'; }
+  else return `A "${e.k}" case is a record of something that happened; it cannot be undone.`;
+  if (!did) return 'That is already over (it ran out or was lifted before).';
+  e.rv = { t: Date.now(), by: c.user.name }; mdCase('undo', u, c, '#' + e.id); mdTell(u, '✅ Staff took back: ' + did + '.', 'good'); saveSoon();
+  return `✅ Case #${e.id} undone: ${did} (${u.name}).`;
+});
+mdCmd('note', 'note <user> <text>   (a private note for staff on their record)', 'Notes', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const x = a.slice(1).join(' ').replace(/[<>]/g, '').slice(0, 200); if (!x) return 'Usage: note <user> <text>'; const md = u.md || (u.md = {}); if (!md.n) md.n = []; md.n.push({ t: Date.now(), by: c.user.name, x }); if (md.n.length > 100) md.n.shift(); saveSoon(); mdLog('mod', `${c.user.name} noted ${u.name}`); return `📝 Note ${md.n.length} added to ${u.name}.`; });
+mdCmd('notes', 'notes <user>   (the staff notes of a player)', 'Notes', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const n = (u.md && u.md.n) || []; return n.length ? `${u.name}: ${n.length} note(s)\n` + n.slice(-20).map((x, i) => `  ${n.length - Math.min(20, n.length) + i + 1}. ${mdClock(x.t)} ${x.by}: ${x.x}`).join('\n') : `${u.name} has no notes.`; });
+mdCmd('delnote', 'delnote <user> <number>   (remove one note)', 'Notes', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; const n = (u.md && u.md.n) || [], i = Math.floor(num(a[1], 0)) - 1; if (i < 0 || i >= n.length) return 'There is no such note.'; n.splice(i, 1); saveSoon(); return `Note ${i + 1} removed.`; });
+mdCmd('flag', 'flag <user> <text>   (mark a player as suspicious: it shows in flags and in whois)', 'Notes', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const x = a.slice(1).join(' ').replace(/[<>]/g, '').slice(0, 160) || 'suspicious'; const md = r.u.md || (r.u.md = {}); if (!md.fl) md.fl = []; md.fl.push({ t: Date.now(), by: c.user.name, x }); if (md.fl.length > 30) md.fl.shift(); mdCase('flag', r.u, c, x); saveSoon(); return `🚩 Flagged ${r.u.name} (${md.fl.length}).`; });
+mdCmd('flags', 'flags [user]   (flagged players, or the flags of one)', 'Notes', (c, a) => {
+  if (a[0]) { const u = mdFind(a[0]); if (!u) return 'No such player.'; const f = (u.md && u.md.fl) || []; return f.length ? `${u.name}:\n` + f.map((x, i) => `  ${i + 1}. ${mdClock(x.t)} ${x.by}: ${x.x}`).join('\n') : `${u.name} has no flags.`; }
+  const out = []; for (const u of Object.values(DB.users)) { const f = u.md && u.md.fl; if (f && f.length) out.push(`  ${u.name}: ${f.length} · ${f[f.length - 1].x}`); } return out.length ? out.length + ' flagged:\n' + out.slice(0, 60).join('\n') : 'Nobody is flagged.';
+});
+mdCmd('unflag', 'unflag <user> [number]   (remove one flag, or all of them)', 'Notes', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const f = (r.u.md && r.u.md.fl) || []; if (!f.length) return `${r.u.name} has no flags.`; if (a[1]) { const i = Math.floor(num(a[1], 0)) - 1; if (i < 0 || i >= f.length) return 'There is no such flag.'; f.splice(i, 1); } else r.u.md.fl = []; saveSoon(); return `Flags of ${r.u.name}: ${(r.u.md.fl || []).length} left.`; });
+mdCmd('monitor', 'monitor <user> [time]   (what they type and use appears in the console log: chat, whispers, features; default 30m)', 'Monitor', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const tr = mdTR(a.slice(1), 30 * 6e4); mdPut(r.u, 'wt', { e: tr.e, by: c.user.name, t: Date.now() }); mdCase('monitor', r.u, c, '', { e: tr.e }); return `👁️ Monitoring ${r.u.name} ${tr.ms === 0 ? 'until unmonitor' : 'for ' + mdFmt(tr.ms)}: what they do shows in the console log.`; });
+mdCmd('unmonitor', 'unmonitor <user>', 'Monitor', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; return mdDel(u, 'wt') ? `Stopped monitoring ${u.name}.` : `${u.name} was not monitored.`; });
+mdCmd('monitoring', 'monitoring   (who is being monitored)', 'Monitor', () => { const out = []; for (const u of Object.values(DB.users)) { const r = mdRec(u, 'wt'); if (r) out.push(`  ${u.name}: ${mdLeftN(r)} (by ${r.by})`); } return out.length ? out.length + ' monitored:\n' + out.join('\n') : 'Nobody is monitored.'; });
+
+/* ---------- the audit log (every staff command; it can not be cleared, not even by an owner) ---------- */
+const mdAuditLine = e => `${mdClock(e.t)} ${e.by}: ${e.line}${e.ok ? '' : '  (did not run)'}`;
+mdCmd('audit', 'audit [count]   (what staff typed, newest last; the log can not be cleared)', 'Audit', (c, a) => { const n = Math.floor(num(a[0], 20, 1, 80)); return DB.audit.length ? DB.audit.slice(-n).map(mdAuditLine).join('\n') : 'The audit log is empty.'; });
+mdCmd('auditby', 'auditby <staff> [count]   (what one staff member typed)', 'Audit', (c, a) => { const n = Math.floor(num(a[1], 20, 1, 80)), k = key(a[0]); const l = DB.audit.filter(e => key(e.by) === k); return l.length ? l.slice(-n).map(mdAuditLine).join('\n') : 'Nothing from them.'; });
+mdCmd('auditfind', 'auditfind <text>   (search the audit log)', 'Audit', (c, a) => { const q = a.join(' ').toLowerCase(); if (!q) return 'Usage: auditfind <text>'; const l = DB.audit.filter(e => e.line.toLowerCase().includes(q)); return l.length ? `${l.length} match(es)\n` + l.slice(-25).map(mdAuditLine).join('\n') : 'No match.'; });
+
+/* ---------- looking players up (nothing secret is ever shown: no password data, no recovery codes, no tokens, no codes) ---------- */
+function mdCard(u) {
+  const c = mdConn(u), md = u.md || {}, st = [];
+  for (const f of ['mu', 'jl', 'fz']) { const r = mdRec(u, f); if (r) st.push(MD_LAB[f] + ' ' + mdLeftN(r)); }
+  if (DB.mutes.includes(key(u.name)) && !mdRec(u, 'mu')) st.push('mute permanent');
+  if (DB.bans.includes(key(u.name))) st.push('BANNED'); else if (DB.tempbans[key(u.name)] > Date.now()) st.push('temp-banned ' + mdFmt(DB.tempbans[key(u.name)] - Date.now()));
+  const rs = Object.keys(md.rs || {}).filter(f => mdRs(u, f));
+  return [`${mdOwn(null, u)}${u.creator ? ' (creator)' : ''} · level ${u.level}${u.stars ? ' ★' + u.stars : ''} · ${c ? '🟢 online (' + (c.room ? 'battle' : c.where || '?') + ')' : '⚪ last seen ' + (u.lastSeen ? mdAgo(u.lastSeen) : 'never')}`,
+    `  account made ${u.created ? mdAgo(u.created) : '?'} · played ${hrs(u.played)} · coins ${u.coins} · drapkins ${u.drapkins} · ${baseCount(u)} pets`,
+    `  warnings ${(md.w || []).length} · notes ${(md.n || []).length} · flags ${(md.fl || []).length} · cases ${DB.cases.filter(e => key(e.u) === key(u.name)).length}`,
+    `  status: ${st.length ? st.join(', ') : 'clean'}${rs.length ? ' · restricted: ' + rs.map(mdFeatLabel).join(', ') : ''}`].join('\n');
+}
+mdCmd('whois', 'whois <user>   (a short card: level, coins, warnings, cases, what is switched off)', 'Lookup', (c, a) => { const u = mdFind(a[0]); return u ? mdCard(u) : 'No such player.'; });
+mdCmd('seen', 'seen <user>   (when they were last here)', 'Lookup', (c, a) => { const u = mdFind(a[0]); if (!u) return 'No such player.'; return mdConn(u) ? `${u.name} is online now.` : `${u.name} was last seen ${u.lastSeen ? mdAgo(u.lastSeen) : 'never'}.`; });
+mdCmd('lookup', 'lookup <text>   (players whose name has these letters in it)', 'Lookup', (c, a) => { const q = key(a[0]); if (q.length < 2) return 'Type at least two letters.'; const l = Object.values(DB.users).filter(u => key(u.name).includes(q)).slice(0, 30); return l.length ? l.map(u => `  ${mdOwn(c, u)} · level ${u.level}${mdConn(u) ? ' · online' : ''}`).join('\n') : 'No player has that in their name.'; });
+/* ============================ v18.28: moderation commands, part 2 — bans with case files, staff chat, reason shortcuts, warning tools, timed sanctions, games, cases ============================ */
+if (!DB.md.bans || typeof DB.md.bans !== 'object') DB.md.bans = {};          // key → { by, t, why, cs }   (why a player is banned: shown to them, and the base for appeals)
+if (!DB.md.reasons || typeof DB.md.reasons !== 'object') DB.md.reasons = {   // @word shortcuts for the reason of a sanction:   warn Bob @spam
+  spam: 'spamming the chat', rude: 'being rude to other players', cheat: 'cheating or abusing a bug', scam: 'scamming in a trade', ad: 'advertising', name: 'an inappropriate name',
+  swear: 'bad language', troll: 'trolling', grief: 'spoiling the game for others', threat: 'threatening other players', afk: 'being idle in a game', bug: 'abusing a bug'
+};
+MD.staffLog = MD.staffLog || [];
+const mdAlias = (alias, target, usage, cat) => { if (Object.prototype.hasOwnProperty.call(CM, alias) || !CM[target]) return; CM[alias] = CM[target]; CMETA[alias] = [usage, cat]; (MD.aliases = MD.aliases || []).push(alias); };
+const mdWhyOf = words => mdReasonText(words.join(' ')).replace(/[<>]/g, '').trim().slice(0, 160);
+function mdReasonText(s) {   // @spam → "spamming the chat" (only whole words that are a preset)
+  return String(s || '').replace(/(^|\s)@([a-z0-9_-]{1,16})(?=\s|$)/gi, (m, sp, k) => DB.md.reasons[k.toLowerCase()] !== undefined ? sp + DB.md.reasons[k.toLowerCase()] : m);
+}
+/* a line with a preset in it (from the 3rd word on: the 2nd word of a command can be a player called @name) is expanded before it runs, so the audit log keeps the real words */
+const mdRunOld = MD.run;
+MD.run = (c, line, smart) => {
+  const w = String(line).split(/\s+/); if (w.length > 2 && w.slice(2).some(x => /^@[a-z0-9_-]+$/i.test(x))) line = w.slice(0, 2).join(' ') + ' ' + mdReasonText(w.slice(2).join(' '));
+  return mdRunOld(c, line, smart);
+};
+
+/* ---------- bans: the older ban, tempban, unban and kick now take a reason and leave a case behind ---------- */
+const mdBanOld = CM.ban, mdTempOld = CM.tempban, mdUnbanOld = CM.unban, mdKickOld = CM.kick;
+function mdKickMsg(kind, why, e, cs) { return { t: 'kicked', reason: kind === 'ban' ? 'This account was banned.' : kind === 'tban' ? 'You were banned for a while.' : 'You were kicked.', k: kind, why: why || '', left: e ? mdFmt(e - Date.now()) : '', cs: cs || 0 }; }
+function mdBanSet(k, c, why, e, cs) { DB.md.bans[k] = { by: c.user.name, t: Date.now(), why, e, cs }; saveSoon(); }
+function mdBanWhy(k) {   // the sentence a banned player gets when they try to sign in
+  const r = DB.md.bans[k]; return r && r.why ? ' Reason: ' + r.why + '.' : '';
+}
+MD.banWhy = mdBanWhy;
+CM.ban = (c, a) => {
+  const t = mdFind(a[0]); if (!t) return 'No such player: ' + String(a[0] || '').slice(0, 20);
+  const blk = punishBlock(c, t, true); if (blk) return blk;
+  const k = key(t.name), why = mdWhyOf(a.slice(1)), had = DB.bans.includes(k);
+  if (!had) DB.bans.push(k); delete DB.tempbans[k];
+  const cs = mdCase('ban', t, c, why, { e: 0 }); mdBanSet(k, c, why, 0, cs.id);
+  const tc = online.get(k); if (tc) { tc.send(mdKickMsg('ban', why, 0, cs.id)); tc.close(); }
+  saveSoon(); return `Banned ${k}${why ? ': ' + why : ''} (case #${cs.id})${had ? ' — the account was banned already, the reason was updated' : ''}`;
+};
+CMETA.ban = ['ban <user> [reason]   (a permanent ban: they are kicked and cannot sign in; the reason is shown to them)', 'Moderation'];
+CM.tempban = (c, a) => {
+  const t = mdFind(a[0]); if (!t) return 'No such player: ' + String(a[0] || '').slice(0, 20);
+  const blk = punishBlock(c, t, true); if (blk) return blk;
+  const tr = mdTR(a.slice(1), 10 * 6e4); if (!tr.ms) return 'Usage: tempban <user> <time like 30m, 2h or 1d> [reason]   (for a permanent ban use ban)';
+  tr.why = mdReasonText(tr.why); const k = key(t.name);
+  DB.tempbans[k] = tr.e; const cs = mdCase('tempban', t, c, tr.why, { e: tr.e }); mdBanSet(k, c, tr.why, tr.e, cs.id);
+  const tc = online.get(k); if (tc) { tc.send(mdKickMsg('tban', tr.why, tr.e, cs.id)); tc.close(); }
+  saveSoon(); return `Temp-banned ${k} for ${mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''} (case #${cs.id})`;
+};
+CMETA.tempban = ['tempban <user> [time] [reason]   (a ban that ends by itself; default 10m)', 'Moderation'];
+CM.unban = (c, a, line) => {
+  const t = mdFind(a[0]), k = t ? key(t.name) : key(a[0]);
+  const was = DB.bans.includes(k) || (DB.tempbans[k] && DB.tempbans[k] > Date.now());
+  const out = mdUnbanOld(c, [k], line); if (!/^Unbanned/.test(out)) return out;
+  if (!was) return `${k} was not banned.`;
+  delete DB.md.bans[k]; mdCase('unban', t || k, c, mdWhyOf(a.slice(1))); const tc = online.get(k); if (tc) toast(tc, '✅ Your ban was lifted.', 'good'); saveSoon(); return out;
+};
+CMETA.unban = ['unban <user> [reason]   (lifts a permanent or timed ban)', 'Moderation'];
+CM.kick = (c, a) => {
+  const t = mdFind(a[0]); const tc = t && online.get(key(t.name)); if (!tc) return 'Not online';
+  const blk = punishBlock(c, tc.user, false); if (blk) return blk;
+  const why = mdWhyOf(a.slice(1)), cs = mdCase('kick', tc.user, c, why);
+  tc.send(mdKickMsg('kick', why, 0, cs.id)); tc.close(); return `Kicked ${tc.user.name}${why ? ': ' + why : ''} (case #${cs.id})`;
+};
+CMETA.kick = ['kick <user> [reason]   (disconnects them; they can come back at once)', 'Moderation'];
+mdAlias('tban', 'tempban', 'tban <user> <time> [reason]   (same as tempban)', 'Moderation');
+function mdBanLine(k) {
+  const u = find(k), perm = DB.bans.includes(k), tb = DB.tempbans[k] > Date.now() ? DB.tempbans[k] : 0, r = DB.md.bans[k] || {};
+  if (!perm && !tb) return '';
+  return `  ${u ? u.name : k}: ${perm ? 'permanent' : mdFmt(tb - Date.now()) + ' left'}${r.why ? ' · ' + r.why : ''}${r.by ? ' (by ' + r.by + (r.cs ? ', case #' + r.cs : '') + ')' : ''}`;
+}
+mdCmd('bans', 'bans   (every banned account, with the reason)', 'Bans', () => {
+  const ks = [...new Set([...DB.bans, ...Object.keys(DB.tempbans)])], out = ks.map(mdBanLine).filter(Boolean);
+  return out.length ? `${out.length} banned:\n` + out.slice(0, 80).join('\n') + (out.length > 80 ? `\n  … and ${out.length - 80} more` : '') : 'Nobody is banned.';
+});
+mdCmd('tbans', 'tbans   (the bans that end by themselves, soonest first)', 'Bans', () => {
+  const now = Date.now(), ks = Object.keys(DB.tempbans).filter(k => DB.tempbans[k] > now).sort((x, y) => DB.tempbans[x] - DB.tempbans[y]), out = ks.map(mdBanLine).filter(Boolean);
+  return out.length ? `${out.length} timed ban(s):\n` + out.slice(0, 80).join('\n') : 'No timed bans.';
+});
+mdCmd('baninfo', 'baninfo <user>   (is this account banned, why, by whom, for how long)', 'Bans', (c, a) => {
+  const u = mdFind(a[0]); const k = u ? key(u.name) : key(a[0]); const l = mdBanLine(k); const r = DB.md.bans[k];
+  return l ? l.trim() + (r && r.t ? `\n  since ${mdClock(r.t)} (${mdAgo(r.t)})` : '') : `${u ? u.name : String(a[0] || '?').slice(0, 20)} is not banned.`;
+});
+mdCmd('banreason', 'banreason <user> <text>   (change the reason of a ban: it is shown to the player)', 'Bans', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const k = key(u.name); if (!DB.bans.includes(k) && !(DB.tempbans[k] > Date.now())) return `${u.name} is not banned.`;
+  const why = mdWhyOf(a.slice(1)); if (!why) return 'Usage: banreason <user> <text>';
+  const r = DB.md.bans[k] || (DB.md.bans[k] = { by: c.user.name, t: Date.now() }); r.why = why;
+  for (let i = DB.cases.length - 1; i >= 0; i--) { const e = DB.cases[i]; if (key(e.u) === k && (e.k === 'ban' || e.k === 'tempban')) { e.why = why; break; } }
+  saveSoon(); mdLog('mod', `${c.user.name} changed the ban reason of ${u.name}: ${why}`); return `Reason of the ban of ${u.name}: ${why}`;
+});
+mdCmd('bantime', 'bantime <user> <time|perm>   (make a ban last this long from now; perm = permanent)', 'Bans', (c, a) => {
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const k = key(r.u.name); if (!DB.bans.includes(k) && !(DB.tempbans[k] > Date.now())) return `${r.u.name} is not banned.`;
+  const ms = mdDur(a[1]); if (ms === null) return 'Usage: bantime <user> <time like 2h or 3d, or perm>';
+  if (ms === 0) { if (!DB.bans.includes(k)) DB.bans.push(k); delete DB.tempbans[k]; mdCase('bantime', r.u, c, 'permanent', { e: 0 }); saveSoon(); return `${r.u.name} is banned permanently.`; }
+  DB.bans = DB.bans.filter(x => x !== k); DB.tempbans[k] = Date.now() + ms; mdCase('bantime', r.u, c, mdFmt(ms), { e: DB.tempbans[k] }); saveSoon(); return `${r.u.name} is banned for ${mdFmt(ms)} from now.`;
+});
+mdCmd('banadd', 'banadd <user> <time>   (make a timed ban longer by this much)', 'Bans', (c, a) => {
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const k = key(r.u.name); if (DB.bans.includes(k)) return `${r.u.name} is banned permanently already.`; if (!(DB.tempbans[k] > Date.now())) return `${r.u.name} has no timed ban.`;
+  const ms = mdDur(a[1]); if (!ms) return 'Usage: banadd <user> <time like 1h>'; DB.tempbans[k] += ms; mdCase('banadd', r.u, c, '+' + mdFmt(ms), { e: DB.tempbans[k] }); saveSoon(); return `${r.u.name}: ${mdFmt(DB.tempbans[k] - Date.now())} left.`;
+});
+mdCmd('kickall', 'kickall [reason]   (owners: disconnect every player who is not staff, for example before a restart)', 'Bans', (c, a) => {
+  const why = mdWhyOf(a); let n = 0;
+  for (const x of onlineConns()) if (x.user && !x.user.admin) { try { x.send(mdKickMsg('kick', why, 0, 0)); x.close(); n++; } catch (_) { /* gone already */ } }
+  mdCase('kickall', 'everyone', c, (why || 'no reason') + ' · ' + n + ' player(s)'); return `Kicked ${n} player(s).`;
+}, { owner: true });
+mdCmd('pardon', 'pardon <user>   (a clean slate: lifts the ban, mute, jail, freeze, restrictions and clears the warnings)', 'Bans', (c, a) => {
+  const t = mdFind(a[0]); if (!t) return 'No such player.'; if ((t.admin || t.owner) && !c.user.owner && (DB.bans.includes(key(t.name)) || DB.tempbans[key(t.name)] > Date.now())) return `${mdOwn(c, t)} is staff: only an owner can lift that ban.`;
+  const k = key(t.name), md = t.md || {}; let n = 0;
+  if (DB.bans.includes(k)) { DB.bans = DB.bans.filter(x => x !== k); n++; } if (DB.tempbans[k]) { delete DB.tempbans[k]; n++; } delete DB.md.bans[k];
+  if (DB.mutes.includes(k)) { DB.mutes = DB.mutes.filter(x => x !== k); n++; }
+  for (const f of ['mu', 'jl', 'fz']) if (mdDel(t, f)) n++;
+  if (md.rs) { n += Object.keys(md.rs).length; delete md.rs; } if (md.w && md.w.length) { n += md.w.length; md.w = []; }
+  if (!n) return `${t.name} had nothing to pardon.`; mdCase('pardon', t, c, n + ' item(s)'); mdTell(t, '✅ Staff gave you a clean slate.', 'good'); saveSoon();
+  return `✅ Pardoned ${t.name} (${n} item(s) lifted).`;
+});
+
+/* ---------- staff: a chat nobody else sees ---------- */
+mdCmd('staffchat', 'staffchat <text>   (a message that only staff who are online can see)', 'Staff', (c, a) => {
+  const text = a.join(' ').replace(/[<>]/g, '').trim().slice(0, 200); if (!text) return 'Usage: staffchat <text>';
+  MD.staffLog.push({ t: Date.now(), by: c.user.name, x: text }); if (MD.staffLog.length > 100) MD.staffLog.shift();
+  mdLog('staff', `${c.user.name}: ${text}`); let n = 0;
+  for (const x of onlineConns()) if (x.user.admin && x !== c) { toast(x, `🛡️ ${c.user.name}: ${text}`, 'good'); n++; }
+  return `🛡️ Sent to ${n} other staff member(s) online.`;
+});
+mdAlias('sc', 'staffchat', 'sc <text>   (same as staffchat)', 'Staff');
+mdCmd('stafflog', 'stafflog [count]   (the latest staff chat lines)', 'Staff', (c, a) => { const n = Math.floor(num(a[0], 15, 1, 100)), l = MD.staffLog.slice(-n); return l.length ? l.map(e => `${mdClock(e.t)} ${e.by}: ${e.x}`).join('\n') : 'No staff chat yet.'; });
+mdCmd('staff', 'staff   (the staff who are online, and what they are doing)', 'Staff', () => {
+  const l = onlineConns().filter(x => x.user.admin).map(x => `  ${mdOwn(null, x.user)} · ${mdIn(x).length ? 'in ' + mdIn(x).join(', ') : 'tab ' + (x.where || '?')}${MD.subs.has(x) ? ' · console open' : ''}`);
+  return l.length ? `${l.length} staff online:\n` + l.join('\n') : 'No staff online.';
+});
+
+/* ---------- reason shortcuts ---------- */
+mdCmd('reasons', 'reasons   (the @shortcuts for reasons: warn Bob @spam)', 'Reasons', () => { const k = Object.keys(DB.md.reasons).sort(); return `${k.length} shortcuts (put @word in a reason, from the third word on):\n` + k.map(x => `  @${x} → ${DB.md.reasons[x]}`).join('\n'); });
+mdCmd('addreason', 'addreason <word> <text>   (make or change a reason shortcut)', 'Reasons', (c, a) => {
+  const k = key(a[0]).replace(/[^a-z0-9_-]/g, '').slice(0, 16), text = a.slice(1).join(' ').replace(/[<>@]/g, '').trim().slice(0, 100); if (!k || !text) return 'Usage: addreason <word> <text>';
+  if (!DB.md.reasons[k] && Object.keys(DB.md.reasons).length >= 40) return 'There are 40 shortcuts already: delete one first (delreason).';
+  DB.md.reasons[k] = text; saveSoon(); return `@${k} → ${text}`;
+});
+mdCmd('delreason', 'delreason <word>   (remove a reason shortcut)', 'Reasons', (c, a) => { const k = key(a[0]).replace(/^@/, ''); if (DB.md.reasons[k] === undefined) return 'There is no such shortcut.'; delete DB.md.reasons[k]; saveSoon(); return `Removed @${k}.`; });
+
+/* ---------- warning tools ---------- */
+const mdWarned = () => Object.values(DB.users).filter(u => u.md && u.md.w && u.md.w.length).sort((x, y) => y.md.w.length - x.md.w.length || x.name.localeCompare(y.name));
+mdCmd('warnlist', 'warnlist   (everybody who has warnings)', 'Warnings', () => { const l = mdWarned(); return l.length ? `${l.length} player(s) with warnings:\n` + l.slice(0, 60).map(u => `  ${u.name}: ${u.md.w.length}`).join('\n') : 'Nobody has warnings.'; });
+mdCmd('topwarned', 'topwarned [count]   (the most warned players, with the last reason)', 'Warnings', (c, a) => { const l = mdWarned().slice(0, Math.floor(num(a[0], 5, 1, 30))); return l.length ? l.map((u, i) => `  ${i + 1}. ${u.name}: ${u.md.w.length} · last: ${u.md.w[u.md.w.length - 1].why || '(no reason)'}`).join('\n') : 'Nobody has warnings.'; });
+mdCmd('warnexpire', 'warnexpire <days|off>   (warnings that are older than this are removed by themselves; 30 means 30 days, 12h and 2d work too)', 'Warnings', (c, a) => {
+  const w = key(a[0]); if (!w) return DB.md.warnMs ? `Warnings expire after ${mdFmt(DB.md.warnMs)}.` : 'Warnings never expire.';
+  if (w === 'off' || w === 'never') { delete DB.md.warnMs; saveSoon(); return 'Warnings never expire.'; }
+  const ms = /^\d+(\.\d+)?$/.test(w) ? Number(w) * 864e5 : mdDur(w); if (!ms || ms < 1000) return 'Usage: warnexpire <days like 30, or 12h, 2d | off>';
+  DB.md.warnMs = Math.min(ms, 3650 * 864e5); saveSoon(); mdLog('mod', `${c.user.name} set: warnings expire after ${mdFmt(DB.md.warnMs)}`); return `Warnings now expire after ${mdFmt(DB.md.warnMs)}.`;
+});
+function mdExpireWarnings() {
+  const d = DB.md.warnMs; if (!d) return 0; const cut = Date.now() - d; let n = 0;
+  for (const u of Object.values(DB.users)) if (u.md && u.md.w && u.md.w.length) { const keep = u.md.w.filter(x => x.t > cut); if (keep.length !== u.md.w.length) { n += u.md.w.length - keep.length; u.md.w = keep; const c = mdConn(u); if (c) mdSend(c); } }
+  if (n) { saveSoon(); mdLog('mod', `${n} old warning(s) ran out (after ${mdFmt(d)})`); } return n;
+}
+setInterval(() => { try { mdExpireWarnings(); } catch (e) { console.error('mdExpireWarnings failed:', e && e.stack || e); } }, process.env.MD_FAST ? 1000 : 60000).unref();
+MD.expireWarnings = mdExpireWarnings;
+
+/* ---------- shorten a timed sanction (the add commands make it longer) ---------- */
+function mdCut(name, f, kind, label, heavy, tellEnd) {
+  mdCmd(name, `${name} <user> <time>   (take this much off the ${label}; if nothing is left it ends)`, label === 'mute' ? 'Mutes' : label === 'jail' ? 'Jail' : 'Freeze', (c, a) => {
+    const r = mdWho(c, a[0], heavy); if (r.err) return r.err; const rr = mdRec(r.u, f); if (!rr) return `${r.u.name} has no timed ${label}.`; if (rr.e === 0) return `The ${label} of ${r.u.name} is permanent: use un${kind === 'mute' ? 'mute' : kind} to end it.`;
+    const ms = mdDur(a[1]); if (!ms) return `Usage: ${name} <user> <time like 5m>`;
+    rr.e -= ms; if (rr.e <= Date.now()) { mdDel(r.u, f); mdCase(kind + 'cut', r.u, c, 'ended'); mdTell(r.u, tellEnd, 'good'); return `✅ ${r.u.name}: the ${label} is over.`; }
+    saveSoon(); mdCase(kind + 'cut', r.u, c, '-' + mdFmt(ms)); mdTell(r.u, `⏱️ Your ${label} was made shorter: ${mdLeftN(rr)}.`, 'good'); return `${r.u.name}: ${mdLeftN(rr)}.`;
+  });
+}
+mdCut('mutecut', 'mu', 'mute', 'mute', false, '🔊 You can talk again.');
+mdCut('jailcut', 'jl', 'jail', 'jail', true, '🔓 You are out of jail.');
+mdCut('freezecut', 'fz', 'freeze', 'freeze', true, '🧊 You are not frozen any more.');
+mdCmd('muteadd', 'muteadd <user> <time>   (make a timed mute longer by this much)', 'Mutes', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const rr = mdRec(r.u, 'mu'); if (!rr) return `${r.u.name} has no timed mute.`; if (rr.e === 0) return `The mute of ${r.u.name} is permanent already.`;
+  const ms = mdDur(a[1]); if (!ms) return 'Usage: muteadd <user> <time like 10m>'; rr.e += ms; saveSoon(); mdCase('muteadd', r.u, c, '+' + mdFmt(ms)); mdTell(r.u, `⏱️ Your mute was made longer: ${mdLeftN(rr)}.`, 'bad'); return `${r.u.name}: ${mdLeftN(rr)}.`;
+});
+
+/* ---------- games: switch one arcade game off for one player ---------- */
+mdCmd('games', 'games [word]   (the short names of the arcade games, for nogame and for restrict <user> game:<id>)', 'Restrictions', (c, a) => {
+  const q = key(a.join(' ')), l = Object.values(ARC_BY).filter(g => g && g.id && g.n && (!q || key(g.id).includes(q) || key(g.n).includes(q)));
+  if (!l.length) return 'No game has that in its name.'; return `${l.length} game(s)${q ? ' matching' : ''}:\n` + l.slice(0, 50).map(g => `  ${g.id} — ${g.n}${g.cas ? ' (casino)' : ''}`).join('\n') + (l.length > 50 ? `\n  … and ${l.length - 50} more: type a word to narrow it down (games chess)` : '');
+});
+mdCmd('nogame', 'nogame <user> <game> [time] [reason]   (they can not play that one game; default 1h; see: games)', 'Restrictions', (c, a) => {
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const g = key(a[1]).replace(/^game:/, ''); if (!g || !ARC_BY[g]) return 'Unknown game. Type  games <word>  to find its short name.';
+  return mdRestrict(c, r.u, 'game:' + g, mdTR(a.slice(2), 36e5));
+});
+mdCmd('allowgame', 'allowgame <user> <game>   (let them play it again)', 'Restrictions', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; const g = key(a[1]).replace(/^game:/, ''); if (!g || !ARC_BY[g]) return 'Unknown game. Type  games <word>  to find its short name.'; return mdUnrestrict(c, r.u, 'game:' + g); });
+mdCmd('clearrestrict', 'clearrestrict <feature>   (lift that restriction from every player who has it)', 'Restrictions', (c, a) => {
+  const f = mdFeatOf(a[0]); if (!f) return 'Unknown feature. Type "features" for the list.'; let n = 0;
+  for (const u of Object.values(DB.users)) if (u.md && u.md.rs && u.md.rs[f]) { delete u.md.rs[f]; n++; const x = mdConn(u); if (x) { toast(x, `✅ ${mdFeatLabel(f)} is allowed again.`, 'good'); mdSend(x); } }
+  if (!n) return `Nobody is restricted from ${mdFeatLabel(f)}.`; saveSoon(); mdCase('unrestrict', 'everyone', c, mdFeatLabel(f) + ' · ' + n + ' player(s)'); return `✅ ${n} player(s) may use ${mdFeatLabel(f)} again.`;
+});
+
+/* ---------- a timed global lock ---------- */
+mdCmd('locktime', 'locktime <feature> <time> [reason]   (switch a feature off for everybody but staff; it opens by itself)', 'Locks', (c, a) => {
+  const f = mdFeatOf(a[0]); if (!f || f.startsWith('game:')) return 'Unknown feature. Type "features" for the list.'; const tr = mdTR(a.slice(1), 0); if (!tr.ms) return 'Usage: locktime <feature> <time like 10m> [reason]';
+  const out = mdLock(c, f, tr.why); DB.md.locks[f].e = tr.e; saveSoon(); return out.replace(/\.  \(unlockfeature.*$/, '') + ` · it opens by itself in ${mdFmt(tr.ms)}.`;
+});
+
+/* ---------- more ways into the case files ---------- */
+mdCmd('casesby', 'casesby <staff> [count]   (the cases one staff member made)', 'Cases', (c, a) => { const k = key(a[0]); if (!k) return 'Usage: casesby <staff> [count]'; const l = DB.cases.filter(e => key(e.by) === k).slice(-Math.floor(num(a[1], 15, 1, 60))); return l.length ? `${l.length} case(s) by ${a[0]}:\n  ` + l.map(mdCaseLine).join('\n  ') : 'No cases by that name.'; });
+mdCmd('casefind', 'casefind <text> [count]   (search the reasons, names and kinds of all cases)', 'Cases', (c, a) => { const n = /^\d+$/.test(a[a.length - 1] || '') && a.length > 1 ? Math.floor(num(a.pop(), 15, 1, 60)) : 15, q = key(a.join(' ')); if (q.length < 2) return 'Usage: casefind <text> [count]'; const l = DB.cases.filter(e => key(`${e.k} ${e.u} ${e.by} ${e.why}`).includes(q)).slice(-n); return l.length ? `${l.length} match(es):\n  ` + l.map(mdCaseLine).join('\n  ') : 'No case matches.'; });
+mdCmd('lastcase', 'lastcase [user]   (the newest case, of everybody or of one player)', 'Cases', (c, a) => { const k = key(a[0]); const l = k ? DB.cases.filter(e => key(e.u).startsWith(k)) : DB.cases; return l.length ? mdCaseLine(l[l.length - 1]) : 'There is no case yet.'; });
+mdCmd('mycases', 'mycases [count]   (the cases you made yourself)', 'Cases', (c, a) => { const k = key(c.user.name), l = DB.cases.filter(e => key(e.by) === k).slice(-Math.floor(num(a[0], 10, 1, 60))); return l.length ? l.map(mdCaseLine).join('\n') : 'You have not made a case yet.'; });
+mdCmd('casestats', 'casestats   (how many cases each staff member made)', 'Cases', () => { const by = {}; for (const e of DB.cases) by[e.by] = (by[e.by] || 0) + 1; const k = Object.keys(by).sort((x, y) => by[y] - by[x]); return k.length ? `${DB.cases.length} cases:\n` + k.slice(0, 30).map(x => `  ${x}: ${by[x]}`).join('\n') : 'There is no case yet.'; });
+
+/* ---------- more ways into the notes ---------- */
+mdCmd('notesall', 'notesall   (every player who has staff notes)', 'Notes', () => { const l = Object.values(DB.users).filter(u => u.md && u.md.n && u.md.n.length); return l.length ? `${l.length} player(s) with notes:\n` + l.slice(0, 60).map(u => `  ${u.name}: ${u.md.n.length} · last: ${u.md.n[u.md.n.length - 1].x || u.md.n[u.md.n.length - 1].why || ''}`).join('\n') : 'Nobody has notes.'; });
+mdCmd('findnote', 'findnote <text>   (search every staff note)', 'Notes', (c, a) => {
+  const q = key(a.join(' ')); if (q.length < 2) return 'Usage: findnote <text>'; const out = [];
+  for (const u of Object.values(DB.users)) if (u.md && u.md.n) u.md.n.forEach((n, i) => { const x = n.x || n.why || ''; if (key(x).includes(q)) out.push(`  ${u.name} #${i + 1} (${n.by}): ${x}`); });
+  return out.length ? `${out.length} note(s):\n` + out.slice(0, 40).join('\n') : 'No note matches.';
+});
+/* ============================ v18.28: moderation commands, part 3 — logs and chat search, who is where, the server's health, rules, several players at once, panic, alert words, automatic spam protection, cooldowns ============================ */
+if (!Array.isArray(DB.md.alerts)) DB.md.alerts = [];
+if (!DB.md.cd || typeof DB.md.cd !== 'object') DB.md.cd = {};
+if (!Array.isArray(DB.md.rules)) DB.md.rules = ['Be kind to everyone.', 'No spamming and no advertising.', 'No cheating and no abusing bugs.', 'No scamming in trades.', 'Listen to staff.'];
+if (!DB.md.as || typeof DB.md.as !== 'object') DB.md.as = { on: false, n: 6, s: 8, mute: 2 * 6e4 };
+MD.chatlog = []; MD.CHATLOG = 2000;
+const MD_AUTO = { user: { name: 'AutoMod', admin: true, owner: false } };
+let mdPingAt = 0;
+function mdStaffPing(text) { const now = Date.now(); if (now - mdPingAt < 4000) return; mdPingAt = now; for (const x of onlineConns()) if (x.user.admin) toast(x, text, 'good'); }
+const mdLine = e => `${new Date(e.t).toTimeString().slice(0, 8)} ${String(e.k).toUpperCase().padEnd(5)} ${e.x}`;
+const mdN = (w, d) => Math.floor(num(w, d, 1, 200));
+
+/* a timed lock (locktime) opens by itself */
+setInterval(() => {
+  const now = Date.now();
+  for (const f of Object.keys(DB.md.locks)) { const L = DB.md.locks[f]; if (L.e && L.e <= now) { delete DB.md.locks[f]; saveSoon(); mdCase('unlock', 'everyone', MD_AUTO, mdFeatLabel(f) + ' (the timed lock ran out)'); mdStaffPing(`🔓 ${mdFeatLabel(f)} is open again (the timed lock ran out)`); } }
+}, 3000).unref();
+
+/* ---------- the chat log (for searching) and the two things that watch it: alert words and the spam guard ---------- */
+const mdChatOld = MD.chat;
+MD.chat = (u, text) => {
+  mdChatOld(u, text);
+  MD.chatlog.push({ t: Date.now(), u: u.name, x: String(text).slice(0, 300) }); if (MD.chatlog.length > MD.CHATLOG) MD.chatlog.splice(0, MD.chatlog.length - MD.CHATLOG);
+  if (u.admin || (u.md && u.md.tr)) return;
+  const low = String(text).toLowerCase();
+  for (const w of DB.md.alerts) if (low.includes(w)) { mdLog('warn', `alert word "${w}": <${u.name}> ${String(text).slice(0, 120)}`); mdStaffPing(`🔔 "${w}" — ${u.name}: ${String(text).slice(0, 60)}`); break; }
+  mdSpam(u, text);
+};
+const mdSp = new Map();
+function mdSpam(u, text) {
+  const as = DB.md.as; if (!as.on || mdRec(u, 'mu')) return;
+  const k = key(u.name), now = Date.now(); let s = mdSp.get(k); if (!s) mdSp.set(k, s = { t: [], last: '', same: 0, at: now });
+  s.at = now; s.t.push(now); while (s.t.length && now - s.t[0] > as.s * 1000) s.t.shift();
+  const norm = String(text).trim().toLowerCase(); s.same = norm === s.last ? s.same + 1 : 1; s.last = norm;
+  const rep = s.same >= 4, fast = s.t.length >= as.n; if (!rep && !fast) return;
+  s.t.length = 0; s.same = 0;
+  const why = 'automatic: ' + (rep ? 'repeating the same message' : 'sending messages too fast'), tr = { ms: as.mute, e: as.mute ? Date.now() + as.mute : 0, why };
+  mdSanction(MD_AUTO, u, 'mute', tr, 'mu'); mdLog('warn', `AutoMod muted ${u.name} for ${as.mute ? mdFmt(as.mute) : 'good'} (${rep ? 'same message' : 'too fast'})`); mdStaffPing(`🤖 AutoMod muted ${u.name} (${rep ? 'same message' : 'too fast'})`);
+}
+setInterval(() => { const cut = Date.now() - 6e4; for (const [k, s] of mdSp) if (s.at < cut) mdSp.delete(k); }, 6e4).unref();
+
+/* ---------- counting messages (msgrate) and measuring the server's lag ---------- */
+MD.rate = { sec: 0, n: new Array(60).fill(0), ty: Array.from({ length: 60 }, () => ({})) };
+MD.cnt = t => {
+  const s = Math.floor(Date.now() / 1000), r = MD.rate;
+  if (s !== r.sec) { for (let i = r.sec + 1; i <= s && i <= r.sec + 60; i++) { r.n[i % 60] = 0; r.ty[i % 60] = {}; } r.sec = s; }
+  r.n[s % 60]++; r.ty[s % 60][t] = (r.ty[s % 60][t] || 0) + 1;
+};
+MD.lag = []; let mdLagLast = Date.now();
+setInterval(() => { const now = Date.now(); MD.lag.push(Math.max(0, now - mdLagLast - 500)); mdLagLast = now; if (MD.lag.length > 120) MD.lag.shift(); }, 500).unref();
+const mdAvg = l => l.length ? Math.round(l.reduce((x, y) => x + y, 0) / l.length) : 0;
+
+mdCmd('serverstatus', 'serverstatus   (a health report: uptime, players, memory, lag, message rate, records)', 'Server', () => {
+  const m = process.memoryUsage(), mb = x => Math.round(x / 1048576), r = MD.rate, s = Math.floor(Date.now() / 1000); let n10 = 0; for (let i = 1; i <= 10; i++) n10 += r.sec >= s - i + 1 ? r.n[(s - i + 1) % 60] : 0;
+  return [`EXPLODED UNIVERSE ${MD_VER} · up ${mdFmt(process.uptime() * 1000)}`,
+    `  players: ${onlineConns().length} online · ${Object.keys(DB.users).length} accounts · ${onlineConns().filter(x => x.user.admin).length} staff online`,
+    `  memory: ${mb(m.heapUsed)} MB used of ${mb(m.heapTotal)} MB · ${mb(m.rss)} MB in total`,
+    `  event loop lag: ${MD.lag.length ? MD.lag[MD.lag.length - 1] : 0} ms now · ${mdAvg(MD.lag)} ms average · ${Math.max(0, ...MD.lag)} ms worst (last minute)`,
+    `  messages: ${(n10 / 10).toFixed(1)} per second (last 10 seconds)`,
+    `  records: ${DB.cases.length} cases · ${DB.audit.length} audit lines · ${DB.bans.length + Object.keys(DB.tempbans).length} bans · ${Object.keys(DB.md.locks).length} locks`].join('\n');
+});
+mdCmd('memory', 'memory   (how much memory the server is using)', 'Server', () => { const m = process.memoryUsage(), mb = x => Math.round(x / 1048576); return `heap ${mb(m.heapUsed)} MB used of ${mb(m.heapTotal)} MB · rss ${mb(m.rss)} MB · external ${mb(m.external)} MB`; });
+mdCmd('lag', 'lag   (how late the server is running: the event loop delay of the last minute)', 'Server', () => `${MD.lag.length ? MD.lag[MD.lag.length - 1] : 0} ms now · ${mdAvg(MD.lag)} ms average · ${Math.max(0, ...MD.lag)} ms worst (${MD.lag.length} samples)`);
+mdCmd('msgrate', 'msgrate   (messages per second from players, and which kinds there are most of)', 'Server', () => {
+  const r = MD.rate, s = Math.floor(Date.now() / 1000); let n = 0; const ty = {};
+  for (let i = 0; i < 60; i++) { const sec = s - i; if (sec < r.sec - 59 || sec > r.sec) continue; n += r.n[sec % 60]; for (const t in r.ty[sec % 60]) ty[t] = (ty[t] || 0) + r.ty[sec % 60][t]; }
+  const top = Object.keys(ty).sort((x, y) => ty[y] - ty[x]).slice(0, 8);
+  return `${n} messages in the last minute (${(n / 60).toFixed(1)} per second)\n` + (top.length ? top.map(t => `  ${t}: ${ty[t]}`).join('\n') : '  (nothing yet)');
+});
+mdCmd('consolesubs', 'consolesubs   (which staff have the console open)', 'Server', () => { const l = [...MD.subs].filter(x => x.user).map(x => x.user.name); return l.length ? `${l.length} console(s) open: ${l.join(', ')}` : 'Nobody has the console open.'; });
+
+/* ---------- chat and log search ---------- */
+mdCmd('chatlog', 'chatlog [count]   (the last public chat lines the console saw)', 'Chat Log', (c, a) => { const l = MD.chatlog.slice(-mdN(a[0], 20)); return l.length ? l.map(e => `${new Date(e.t).toTimeString().slice(0, 8)} <${e.u}> ${e.x}`).join('\n') : 'No chat lines yet.'; });
+mdCmd('chatof', 'chatof <user> [count]   (what one player said in public chat lately)', 'Chat Log', (c, a) => {
+  const q = key(a[0]); if (!q) return 'Usage: chatof <user> [count]'; const u = mdFind(a[0]), k = u ? key(u.name) : q;
+  const l = MD.chatlog.filter(e => key(e.u) === k).slice(-mdN(a[1], 15)); return l.length ? l.map(e => `${new Date(e.t).toTimeString().slice(0, 8)} ${e.x}`).join('\n') : `${u ? u.name : a[0]} has not said anything the console saw.`;
+});
+mdCmd('findchat', 'findchat <text> [count]   (search the public chat lines)', 'Chat Log', (c, a) => {
+  const n = a.length > 1 && /^\d+$/.test(a[a.length - 1]) ? mdN(a.pop(), 15) : 15, q = a.join(' ').toLowerCase().trim(); if (q.length < 2) return 'Usage: findchat <text> [count]';
+  const l = MD.chatlog.filter(e => e.x.toLowerCase().includes(q)).slice(-n); return l.length ? `${l.length} line(s):\n` + l.map(e => `${new Date(e.t).toTimeString().slice(0, 8)} <${e.u}> ${e.x}`).join('\n') : 'No chat line has that.';
+});
+mdCmd('chatstats', 'chatstats [minutes]   (who talked most in public chat: good for spotting spam)', 'Chat Log', (c, a) => {
+  const mins = num(a[0], 10, 1, 1440), cut = Date.now() - mins * 6e4, by = {}; let n = 0;
+  for (const e of MD.chatlog) if (e.t >= cut) { by[e.u] = (by[e.u] || 0) + 1; n++; }
+  const k = Object.keys(by).sort((x, y) => by[y] - by[x]).slice(0, 12); return k.length ? `${n} line(s) in the last ${Math.round(mins)} minute(s):\n` + k.map(x => `  ${x}: ${by[x]}`).join('\n') : 'Nobody talked in that time.';
+});
+mdCmd('userlog', 'userlog <user> [count]   (every console line that mentions this player: joins, chat, commands, sanctions)', 'Chat Log', (c, a) => {
+  const q = key(a[0]); if (q.length < 2) return 'Usage: userlog <user> [count]'; const u = mdFind(a[0]), nm = (u ? u.name : a[0]).toLowerCase();
+  const l = MD.ring.filter(e => e.x.toLowerCase().includes(nm)).slice(-mdN(a[1], 20)); return l.length ? l.map(mdLine).join('\n') : 'The console has no line about that player (it keeps about the last 600 lines).';
+});
+mdCmd('logtail', 'logtail [count]   (the last lines of the live console log)', 'Chat Log', (c, a) => MD.ring.slice(-mdN(a[0], 20)).map(mdLine).join('\n') || 'The log is empty.');
+mdCmd('logfind', 'logfind <text> [count]   (search the live console log)', 'Chat Log', (c, a) => {
+  const n = a.length > 1 && /^\d+$/.test(a[a.length - 1]) ? mdN(a.pop(), 20) : 20, q = a.join(' ').toLowerCase().trim(); if (q.length < 2) return 'Usage: logfind <text> [count]';
+  const l = MD.ring.filter(e => e.x.toLowerCase().includes(q)).slice(-n); return l.length ? `${l.length} line(s):\n` + l.map(mdLine).join('\n') : 'No log line has that.';
+});
+mdCmd('modlog', 'modlog [count]   (the last moderation lines of the console log)', 'Chat Log', (c, a) => MD.ring.filter(e => e.k === 'mod').slice(-mdN(a[0], 20)).map(mdLine).join('\n') || 'No moderation lines yet.');
+mdCmd('joinlog', 'joinlog [count]   (who joined and left lately)', 'Chat Log', (c, a) => MD.ring.filter(e => e.k === 'join' || e.k === 'leave').slice(-mdN(a[0], 20)).map(mdLine).join('\n') || 'No joins yet.');
+
+/* ---------- who is where ---------- */
+mdCmd('newest', 'newest [count]   (the newest accounts)', 'Lookup', (c, a) => { const l = Object.values(DB.users).filter(u => u.created).sort((x, y) => y.created - x.created).slice(0, mdN(a[0], 10)); return l.map(u => `  ${mdOwn(c, u)} · made ${mdAgo(u.created)} · level ${u.level}${mdConn(u) ? ' · online' : ''}`).join('\n') || 'No accounts.'; });
+mdCmd('lately', 'lately [count]   (who was here lately, online or not)', 'Lookup', (c, a) => { const l = Object.values(DB.users).filter(u => u.lastSeen || mdConn(u)).sort((x, y) => (mdConn(y) ? Date.now() : y.lastSeen) - (mdConn(x) ? Date.now() : x.lastSeen)).slice(0, mdN(a[0], 15)); return l.map(u => `  ${mdOwn(c, u)} · ${mdConn(u) ? 'online now' : mdAgo(u.lastSeen)}`).join('\n') || 'Nobody yet.'; });
+mdCmd('whereis', 'whereis <user>   (what a player is doing right now)', 'Lookup', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const x = mdConn(u); if (!x) return `${u.name} is offline (${u.lastSeen ? 'last seen ' + mdAgo(u.lastSeen) : 'never seen'}).`;
+  const f = mdIn(x), det = []; try { if (x.arc && x.arc.r && x.arc.r.ty) det.push(`${x.arc.r.ty.n}${x.arc.r.code ? ' room ' + x.arc.r.code : ''}`); if (x.room) det.push('a battle'); } catch (_) { /* half-built room */ }
+  return `${u.name} is online · menu: ${x.where || '?'} · ${f.length ? 'inside: ' + f.map(y => MD.FEATS[y] ? MD.FEATS[y].label : y).join(', ') + (det.length ? ' (' + det.join(', ') + ')' : '') : 'not in a game'}`;
+});
+mdCmd('activity', 'activity   (how many players are in which kind of game right now)', 'Lookup', () => {
+  const cnt = {}; let menus = 0; for (const x of onlineConns()) { const f = mdIn(x); if (!f.length) menus++; for (const y of f) cnt[y] = (cnt[y] || 0) + 1; }
+  const k = Object.keys(cnt).sort((p, q) => cnt[q] - cnt[p]); return `${onlineConns().length} online · ${menus} in the menus` + (k.length ? '\n' + k.map(y => `  ${MD.FEATS[y] ? MD.FEATS[y].label : y}: ${cnt[y]}`).join('\n') : '');
+});
+mdCmd('monitornew', 'monitornew <age|off>   (watch every account made in the last <age>, like 2h or 1d: what they do shows in the console log)', 'Monitor', (c, a) => {
+  const w = key(a[0]); if (!w) return DB.md.wn ? `Accounts younger than ${mdFmt(DB.md.wn)} are watched.` : 'New accounts are not watched.';
+  if (w === 'off') { delete DB.md.wn; saveSoon(); return 'New accounts are not watched any more.'; }
+  const ms = mdDur(a[0]); if (!ms) return 'Usage: monitornew <age like 2h or 1d | off>'; DB.md.wn = ms; saveSoon(); mdLog('mod', `${c.user.name} set: accounts younger than ${mdFmt(ms)} are watched`); return `👁️ Every account younger than ${mdFmt(ms)} is watched now (their chat, whispers and what they use show in the console log).`;
+});
+
+/* ---------- the rules of the server ---------- */
+mdCmd('rules', 'rules   (the rules of the server)', 'Rules', () => DB.md.rules.length ? DB.md.rules.map((r, i) => `  ${i + 1}. ${r}`).join('\n') : 'There are no rules yet (setrule add <text>).');
+mdCmd('setrule', 'setrule <number|add> <text>   (change a rule, or add a new one; at most 12)', 'Rules', (c, a) => {
+  const text = a.slice(1).join(' ').replace(/[<>]/g, '').trim().slice(0, 100); if (!text) return 'Usage: setrule <number|add> <text>';
+  if (key(a[0]) === 'add') { if (DB.md.rules.length >= 12) return 'There are 12 rules already.'; DB.md.rules.push(text); saveSoon(); return `Rule ${DB.md.rules.length}: ${text}`; }
+  const n = Math.floor(num(a[0], 0, 0, 12)); if (n < 1 || n > DB.md.rules.length) return `Which rule? 1 to ${DB.md.rules.length}, or "add".`; DB.md.rules[n - 1] = text; saveSoon(); return `Rule ${n}: ${text}`;
+});
+mdCmd('delrule', 'delrule <number>   (remove a rule)', 'Rules', (c, a) => { const n = Math.floor(num(a[0], 0, 0, 12)); if (n < 1 || n > DB.md.rules.length) return `Which rule? 1 to ${DB.md.rules.length}.`; const r = DB.md.rules.splice(n - 1, 1)[0]; saveSoon(); return `Removed rule ${n}: ${r}`; });
+mdCmd('showrules', 'showrules <user|all>   (show the rules to a player, or to everybody online)', 'Rules', (c, a) => {
+  if (!DB.md.rules.length) return 'There are no rules yet.'; const all_ = key(a[0]) === 'all'; let targets;
+  if (all_) targets = onlineConns(); else { const u = mdFind(a[0]); if (!u) return 'No such player.'; const x = mdConn(u); if (!x) return `${u.name} is not online.`; targets = [x]; }
+  for (const x of targets) DB.md.rules.forEach((r, i) => setTimeout(() => { try { if (!x.closed) toast(x, `📜 Rule ${i + 1}: ${r}`, 'good'); } catch (_) { /* gone */ } }, i * 900));
+  return `📜 Showing ${DB.md.rules.length} rule(s) to ${all_ ? targets.length + ' player(s)' : targets[0].user.name}.`;
+});
+
+/* ---------- several players at once (names separated by commas, up to 20) ---------- */
+function mdMass(c, names, fn) {
+  const list = [...new Set(String(names || '').split(',').map(x => x.trim()).filter(Boolean))].slice(0, 20); if (!list.length) return 'Which players? (names separated by commas, no spaces)';
+  return `${list.length} player(s):\n` + list.map(nm => `  ${nm}: ${String(fn(nm) || '').split('\n')[0].slice(0, 120)}`).join('\n');
+}
+mdCmd('massmute', 'massmute <name,name,…> <time> [reason]   (mute several players at once)', 'Mass', (c, a) => mdMass(c, a[0], nm => CM.tmute(c, [nm, ...a.slice(1)])));
+mdCmd('masswarn', 'masswarn <name,name,…> [reason]   (warn several players at once)', 'Mass', (c, a) => mdMass(c, a[0], nm => CM.warn(c, [nm, ...a.slice(1)])));
+mdCmd('massjail', 'massjail <name,name,…> [time] [reason]   (jail several players at once)', 'Mass', (c, a) => mdMass(c, a[0], nm => CM.jail(c, [nm, ...a.slice(1)])));
+mdCmd('massrelease', 'massrelease <name,name,…>   (lift every sanction of several players at once)', 'Mass', (c, a) => mdMass(c, a[0], nm => CM.release(c, [nm])));
+mdCmd('massrestrict', 'massrestrict <name,name,…> <feature> [time] [reason]   (switch a feature off for several players at once)', 'Mass', (c, a) => mdMass(c, a[0], nm => CM.restrict(c, [nm, ...a.slice(1)])));
+
+/* ---------- panic: one command that stops the things a raid uses ---------- */
+const MD_PANIC = ['chat', 'whisper', 'trade', 'emote', 'voice', 'friends', 'ideas'];
+mdCmd('panic', 'panic [reason]   (an emergency brake: chat, private messages, trading, emotes, voice, friends and ideas go off for everybody but staff; unpanic ends it)', 'Locks', (c, a) => {
+  if (DB.md.panic) return 'Panic mode is on already (unpanic ends it).';
+  const why = mdWhyOf(a) || 'panic mode', list = []; for (const f of MD_PANIC) if (!DB.md.locks[f]) { DB.md.locks[f] = { by: c.user.name, t: Date.now(), why, p: 1 }; list.push(f); }
+  DB.md.panic = { by: c.user.name, t: Date.now(), why, list }; saveSoon(); mdCase('panic', 'everyone', c, why); mdStaffPing(`🚨 ${c.user.name} switched on panic mode: ${why}`);
+  return `🚨 Panic mode: ${list.length} feature(s) are off for everybody but staff (${why}). unpanic ends it.`;
+});
+mdCmd('unpanic', 'unpanic   (ends panic mode: opens what panic switched off)', 'Locks', c => {
+  const p = DB.md.panic; if (!p) return 'Panic mode is not on.'; let n = 0; for (const f of p.list) if (DB.md.locks[f] && DB.md.locks[f].p) { delete DB.md.locks[f]; n++; }
+  delete DB.md.panic; saveSoon(); mdCase('unpanic', 'everyone', c, n + ' feature(s)'); return `✅ Panic mode is over: ${n} feature(s) are open again.`;
+});
+
+/* ---------- alert words (a line in the console and a note to staff when a player says one; nothing is blocked) ---------- */
+mdCmd('alertword', 'alertword <word> [more words]   (tell staff whenever a player says it; use _ for a space inside a phrase)', 'Alerts', (c, a) => {
+  const add = a.map(x => key(x).replace(/_/g, ' ').replace(/[<>]/g, '').slice(0, 24)).filter(x => x.length >= 2); if (!add.length) return 'Usage: alertword <word> [more words]   (at least 2 letters each)';
+  let n = 0; for (const w of add) if (!DB.md.alerts.includes(w) && DB.md.alerts.length < 60) { DB.md.alerts.push(w); n++; } saveSoon(); return `${n} word(s) added. Now watching: ${DB.md.alerts.length}.`;
+});
+mdCmd('delalert', 'delalert <word>   (stop watching for a word)', 'Alerts', (c, a) => { const w = key(a.join(' ')).replace(/_/g, ' '); const i = DB.md.alerts.indexOf(w); if (i < 0) return 'That word is not on the list.'; DB.md.alerts.splice(i, 1); saveSoon(); return `Removed "${w}".`; });
+mdCmd('alerts', 'alerts   (the words staff are told about)', 'Alerts', () => DB.md.alerts.length ? `${DB.md.alerts.length} alert word(s): ` + DB.md.alerts.join(', ') : 'No alert words (alertword <word> adds one).');
+
+/* ---------- spam protection ---------- */
+mdCmd('antispam', 'antispam [on|off]   (mutes a player by itself who sends many messages fast or the same one again and again; staff are never touched)', 'Spam', (c, a) => {
+  const w = key(a[0]), as = DB.md.as;
+  if (w === 'on' || w === 'off') { as.on = w === 'on'; saveSoon(); mdLog('mod', `${c.user.name} switched the spam guard ${w}`); }
+  return `Spam guard: ${as.on ? 'ON' : 'off'} — ${as.n} messages in ${as.s} seconds (or the same message 4 times) → ${as.mute ? 'mute for ' + mdFmt(as.mute) : 'a permanent mute'}.  (antispamset changes the numbers)`;
+});
+mdCmd('antispamset', 'antispamset <messages> <seconds> <mute time>   (for example: antispamset 6 8 2m)', 'Spam', (c, a) => {
+  const n = Math.floor(num(a[0], 0, 2, 50)), s = Math.floor(num(a[1], 0, 1, 120)), ms = mdDur(a[2]); if (!n || !s || ms === null) return 'Usage: antispamset <messages 2-50> <seconds 1-120> <mute time like 2m or 10m>';
+  Object.assign(DB.md.as, { n, s, mute: ms }); saveSoon(); return `Spam guard: ${n} messages in ${s} seconds → mute for ${ms ? mdFmt(ms) : 'good'}${DB.md.as.on ? '' : '  (it is off: antispam on)'}`;
+});
+
+/* ---------- cooldowns: a feature a player can use only once every few seconds ---------- */
+const MD_CD_OK = new Set(['chat', 'whisper', 'emote', 'trade', 'shop', 'cosmetics', 'items', 'winshop', 'convert', 'crates', 'eggs', 'equip', 'fuse', 'skills', 'rebirth', 'vault', 'daily', 'wheel', 'quests', 'advent', 'friends', 'avatar', 'class', 'ideas', 'polls', 'machines']);
+mdCmd('cooldown', 'cooldown <feature> <seconds|off>   (players can use that feature only once every so many seconds; staff are not slowed)', 'Locks', (c, a) => {
+  const f = mdFeatOf(a[0]); if (!f || f.startsWith('game:')) return 'Unknown feature. Type "features" for the list.';
+  if (!MD_CD_OK.has(f)) return `A cooldown would break ${mdFeatLabel(f)} (it sends many messages a second). Use restrict or lockfeature for that one.`;
+  const w = key(a[1]); if (w === 'off' || w === '0') { delete DB.md.cd[f]; saveSoon(); return `${mdFeatLabel(f)} has no cooldown.`; }
+  const s = Math.floor(num(a[1], 0, 1, 3600)); if (!s) return 'Usage: cooldown <feature> <seconds 1-3600|off>'; DB.md.cd[f] = s; saveSoon(); mdLog('mod', `${c.user.name} set: ${f} cooldown ${s}s`); return `⏱️ ${mdFeatLabel(f)}: players can use it once every ${s} second(s).`;
+});
+mdCmd('cooldowns', 'cooldowns   (the features that have a cooldown)', 'Locks', () => { const k = Object.keys(DB.md.cd); return k.length ? `${k.length} cooldown(s):\n` + k.map(f => `  ${mdFeatLabel(f)}: once every ${DB.md.cd[f]}s`).join('\n') : 'No cooldowns (cooldown <feature> <seconds>).'; });
+
+/* ---------- taking people out, signing them out, wiping a record ---------- */
+mdCmd('eject', 'eject <user> [feature]   (take a player out of the game or room they are in, without punishing them)', 'Staff', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const x = mdConn(r.u); if (!x) return `${r.u.name} is not online.`;
+  const f = a[1] ? mdFeatOf(a[1]) : 'all'; if (!f) return 'Unknown feature. Type "features" for the list.'; const ins = mdIn(x);
+  if (f === 'all' ? !ins.length : !ins.includes(f)) return `${r.u.name} is not ${f === 'all' ? 'in a game or room' : 'in ' + mdFeatLabel(f)}.`;
+  mdEject(r.u, f); toast(x, '🚪 Staff took you out of that game.', 'bad'); mdCase('eject', r.u, c, ins.join(', ')); return `🚪 Took ${r.u.name} out (${ins.join(', ')}).`;
+});
+mdCmd('ejectall', 'ejectall <feature>   (take every player who is not staff out of one kind of game)', 'Staff', (c, a) => {
+  const f = mdFeatOf(a[0]); if (!f || f.startsWith('game:')) return 'Unknown feature. Type "features" for the list.'; let n = 0;
+  for (const x of onlineConns()) if (!x.user.admin && mdIn(x).includes(f)) { try { leaveAll(x); toast(x, '🚪 Staff closed that game: you were taken out of it.', 'bad'); mdSend(x); n++; } catch (_) { /* gone */ } }
+  if (n) mdCase('ejectall', 'everyone', c, mdFeatLabel(f) + ' · ' + n + ' player(s)'); return n ? `🚪 Took ${n} player(s) out of ${mdFeatLabel(f)}.` : `Nobody is in ${mdFeatLabel(f)}.`;
+});
+mdCmd('forcelogout', 'forcelogout <user>   (signs them out on every device: remembered sign-ins stop working; they can sign in again with the password)', 'Staff', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const k = key(r.u.name); let n = 0;
+  for (const h of Object.keys(DB.tokens)) if (DB.tokens[h].k === k) { delete DB.tokens[h]; n++; }
+  const x = online.get(k); if (x) { x.send(mdKickMsg('kick', 'you were signed out by staff', 0, 0)); x.close(); }
+  mdCase('forcelogout', r.u, c, n + ' device(s)'); saveSoon(); return `Signed ${r.u.name} out of ${n} remembered device(s)${x ? ' and disconnected them' : ''}.`;
+});
+mdCmd('modreset', 'modreset <user>   (owners: wipe the whole moderation record of a player: warnings, notes, flags and sanctions; the case file stays)', 'Staff', (c, a) => {
+  const t = mdFind(a[0]); if (!t) return 'No such player.'; if (t.creator && !c.user.creator) return 'That account can not be touched.';
+  const k = key(t.name), had = Boolean(t.md); delete t.md; DB.mutes = DB.mutes.filter(x => x !== k); mdCase('modreset', t, c, ''); saveSoon(); const x = mdConn(t); if (x) mdSend(x);
+  return had ? `Wiped the moderation record of ${t.name}.` : `${t.name} had no record.`;
+}, { owner: true });
+
+/* ---------- small tools for the console ---------- */
+mdCmd('echo', 'echo <text>   (prints the text back: for testing macros and the console)', 'Console', (c, a) => a.join(' ').slice(0, 300) || '(nothing)');
+mdCmd('time', 'time   (the server\'s date and time)', 'Console', () => { const d = new Date(); return `${d.toISOString().replace('T', ' ').slice(0, 19)} UTC · server clock ${d.toTimeString().slice(0, 8)}`; });
+mdCmd('whoami', 'whoami   (who you are to the server: your rank and what the console knows about you)', 'Console', c => `${c.user.name} · ${c.user.creator ? 'creator' : c.user.owner ? 'owner 👑' : 'admin 🛡️'} · console ${MD.subs.has(c) ? 'open' : 'closed'} · ${Object.keys(CM).length} commands`);
+
+/* ---------- trusted players (staff vouch for them: alert words and the spam guard leave them alone) and signup / join counts ---------- */
+mdCmd('trust', 'trust <user>   (mark a player as trusted: alert words and the spam guard leave them alone)', 'Staff', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; if (r.u.md && r.u.md.tr) return `${r.u.name} is trusted already.`; const md = r.u.md || (r.u.md = {}); md.tr = { by: c.user.name, t: Date.now() }; mdCase('trust', r.u, c, ''); saveSoon(); return `🤝 ${r.u.name} is trusted now.`; });
+mdCmd('untrust', 'untrust <user>   (take the trusted mark away)', 'Staff', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; if (!(r.u.md && r.u.md.tr)) return `${r.u.name} is not trusted.`; delete r.u.md.tr; mdCase('untrust', r.u, c, ''); saveSoon(); return `${r.u.name} is not trusted any more.`; });
+mdCmd('trusted', 'trusted   (the trusted players)', 'Staff', () => { const l = Object.values(DB.users).filter(u => u.md && u.md.tr); return l.length ? `${l.length} trusted:\n` + l.slice(0, 60).map(u => `  ${u.name} (by ${u.md.tr.by}, ${mdAgo(u.md.tr.t)})`).join('\n') : 'Nobody is marked as trusted (trust <user>).'; });
+mdCmd('signups', 'signups [hours]   (how many accounts were made lately: a jump can mean a raid)', 'Lookup', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 720)), now = Date.now(), made = Object.values(DB.users).filter(u => u.created && now - u.created < h * 36e5);
+  const per = []; for (let i = 5; i >= 0; i--) per.push(Object.values(DB.users).filter(u => u.created && now - u.created >= i * 36e5 && now - u.created < (i + 1) * 36e5).length);
+  return `${made.length} account(s) in the last ${h}h · ${Object.values(DB.users).filter(u => u.created && now - u.created < 36e5).length} in the last hour\n  hour by hour, the last 6 (newest on the right): ${per.join('  ')}`;
+});
+mdCmd('joins', 'joins [minutes]   (who joined lately: players that signed in, once each)', 'Lookup', (c, a) => {
+  const m = num(a[0], 10, 1, 600), cut = Date.now() - m * 6e4, names = [...new Set(MD.ring.filter(e => e.k === 'join' && e.t >= cut).map(e => String(e.x).replace(/ joined.*$/, '')))];
+  return `${names.length} player(s) joined in the last ${Math.round(m)} minute(s)` + (names.length ? ': ' + names.slice(0, 40).join(', ') : '');
+});
+/* ============================ v18.28: the console (server side) ============================
+   Messages (admins and owners only; everything else is ignored):
+     { t: 'adc', a: 'sub' }            start the live log: the answer is { t: 'adc', a: 'hello', info } and { t: 'adc', a: 'backlog', list } and then every new line as { t: 'adc', a: 'log', e }
+     { t: 'adc', a: 'unsub' }          stop it
+     { t: 'adc', a: 'run', line, id }  run a line: the answer is { t: 'adc', a: 'out', id, line, out }   (runs through the same door as the old admin box, so every safety rule and the audit log apply)
+     { t: 'adc', a: 'info' }           the numbers at the top of the console again */
+function adcInfo(c) {
+  return { players: onlineConns().length, up: Math.round((Date.now() - MD.t0) / 1000), cmds: Object.keys(CM).length, mod: MD.made.length, feats: Object.keys(MD.FEATS), names: onlineConns().filter(x => x.user).map(x => x.user.name).slice(0, 400), me: c.user.name, owner: Boolean(c.user.owner), now: Date.now(), seq: MD.seq, ver: MD_VER };
+}
+H.adc = (c, m) => {
+  const u = c.user; if (!u || !u.admin || !m || typeof m !== 'object') return;
+  if (m.a === 'sub') { const had = MD.subs.has(c); MD.subs.add(c); c.send({ t: 'adc', a: 'hello', info: adcInfo(c) }); if (!had) c.send({ t: 'adc', a: 'backlog', list: MD.ring.slice(-200) }); }
+  else if (m.a === 'unsub') MD.subs.delete(c);
+  else if (m.a === 'info') c.send({ t: 'adc', a: 'hello', info: adcInfo(c) });
+  else if (m.a === 'run') {
+    const line = String(m.line || '').replace(/^\/+/, '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 400); if (!line) return;
+    const now = Date.now(); if (now - (c.adcAt || 0) < 120) return c.send({ t: 'adc', a: 'out', id: m.id | 0, line, out: 'Slow down a little (one line every 0.1 seconds).' }); c.adcAt = now;
+    c.send({ t: 'adc', a: 'out', id: m.id | 0, line, out: MD.run(c, line, true).slice(0, 20000) });
+  }
+};
+
+/* ---------- help: the whole list, by category, in the console ---------- */
+function mdCats() { const cats = Object.create(null); for (const n of Object.keys(CM)) { const cat = (CMETA[n] || ['', 'Core'])[1]; (cats[cat] = cats[cat] || []).push(n); } return cats; }
+CM.help = (c, a) => {
+  const cats = mdCats(), total = Object.keys(CM).length, ks = Object.keys(cats).sort((x, y) => cats[y].length - cats[x].length);
+  const w = key(a.join(' '));
+  if (!w) return [
+    `EXPLODED UNIVERSE console · ${total} commands in ${ks.length} categories (${MD.made.length} of them moderation commands)`,
+    '  help <category>    the commands of one group (like  help Warnings  or  help Jail)',
+    '  help <command>     what one command does and how to type it',
+    '  cmds <word>        search every command (try: cmds pet · cmds mute)',
+    '  Tab completes a name · ↑ ↓ bring back what you typed · /command works too',
+    'Plain words work as well:  give me 1000 coins · poll Best pet? dog, cat, dragon · announce hello · steal on · happy hour 30',
+    'Categories: ' + ks.map(k => `${k} (${cats[k].length})`).join(' · ')
+  ].join('\n');
+  const exact = Object.prototype.hasOwnProperty.call(CM, w.replace(/\s+/g, '')) ? w.replace(/\s+/g, '') : (Object.prototype.hasOwnProperty.call(CM, w) ? w : '');
+  if (exact) { const m = CMETA[exact] || [exact, 'Core']; return `${m[0]}\n  category: ${m[1]}${OWNER_ONLY.has(exact) ? '  ·  owners only' : ''}`; }
+  const cat = ks.find(k => key(k) === w);
+  if (cat) return `${cat}: ${cats[cat].length} commands\n` + cats[cat].map(n => '  ' + (CMETA[n] || [n])[0]).join('\n');
+  return CM.cmds(c, a);
+};
+CMETA.help = ['help [category|command]   (the list of commands)', 'Help'];
+mdCmd('cmdcount', 'cmdcount   (how many commands there are, and how many are moderation commands)', 'Help', () => {
+  const cats = mdCats(), total = Object.keys(CM).length, made = new Set(MD.made), byCat = {};
+  for (const n of MD.made) { const k = (CMETA[n] || ['', '?'])[1]; byCat[k] = (byCat[k] || 0) + 1; }
+  return `${total} commands in total.\n${MD.made.length} moderation commands from this system in ${Object.keys(byCat).length} groups:\n` + Object.keys(byCat).sort((x, y) => byCat[y] - byCat[x]).map(k => `  ${k}: ${byCat[k]}`).join('\n') + `\n(aliases are not counted; ${Object.keys(cats).length} categories in all)`;
+});
+
+/* a message type nobody classified is reported once, so a new feature is never left without a switch */
+setTimeout(() => {
+  const free = MD.FREE, miss = Object.keys(H).filter(t => !MD.TYPE[t] && !free.has(t) && !t.startsWith('arc') && !['chat', 'queue'].includes(t));
+  MD.unclassified = miss;
+  if (miss.length) { console.warn('[moderation] message types without a feature: ' + miss.join(', ')); mdLog('warn', `${miss.length} message type(s) are not in any moderation feature: ${miss.slice(0, 12).join(', ')}`); }
+  mdLog('info', `Console ready: ${Object.keys(CM).length} commands, ${MD.made.length} of them moderation commands, ${Object.keys(MD.FEATS).length} features that can be restricted.`);
+}, 50).unref();
+
+mdCmd('modcheck', 'modcheck   (owners: a self-check of the moderation system: names that were skipped because an older command has them, message types without a feature)', 'Help', () => {
+  const miss = Object.keys(H).filter(t => !MD.TYPE[t] && !MD.FREE.has(t) && !t.startsWith('arc') && !['chat', 'queue'].includes(t));
+  return `moderation commands made: ${MD.made.length}\nnames skipped (an older command has them): ${(MD.dups || []).join(', ') || 'none'}\nmessage types without a feature: ${miss.join(', ') || 'none'}\nfeatures: ${Object.keys(MD.FEATS).length} · cases ${DB.cases.length} · audit lines ${DB.audit.length} · live log ${MD.ring.length}`;
+}, { owner: true });
+/* ============================ v18.29: moderation commands, part 4 — one set of commands for each feature ============================
+   For every one of the features (42 with the reports switch): no<f> (switch it off for one player), allow<f> (on again), lock<f> (off for everybody but staff, with an optional time),
+   unlock<f> (open again), who<f> (what is going on with that feature), and slow<f> for the features that can take a cooldown (once every N seconds).
+   They are the same actions as restrict, unrestrict, locktime, unlockfeature and cooldown, written the short way, so they use the same gate, the same case files,
+   the same audit log and the same safety rules. A name an older command already has is skipped (modcheck lists what was skipped). */
+const MD_PLACE = new Set(['battle', 'pvp', 'coop', 'arcade', 'casino', 'sports', 'pens', 'squid', 'steal', 'winter', 'funroom', 'funbuild', 'liveevent']);   // features that are a place a player can be inside of
+function mdUnlockOne(c, f) { if (!DB.md.locks[f]) return `${mdFeatLabel(f)} is not locked.`; delete DB.md.locks[f]; saveSoon(); mdCase('unlock', 'everyone', c, mdFeatLabel(f)); return `🔓 ${mdFeatLabel(f)} is open again.`; }
+function mdWhoFeature(f) {
+  const F = MD.FEATS[f], L = DB.md.locks[f], cd = DB.md.cd[f], now = Date.now(), out = [`${F.emoji} ${F.label}  (${f})`];
+  out.push(L && (!L.e || L.e > now) ? `  🔒 locked for everybody but staff · by ${L.by} ${mdAgo(L.t)}${L.e ? ' · opens in ' + mdFmt(L.e - now) : ''}${L.why ? ' · ' + L.why : ''}` : '  open for everybody');
+  if (cd) out.push(`  ⏱️ cooldown: once every ${cd}s`);
+  if (MD_PLACE.has(f)) { const ins = onlineConns().filter(x => x.user && mdIn(x).includes(f)).map(x => x.user.name); out.push(`  inside now: ${ins.length ? ins.slice(0, 30).join(', ') + (ins.length > 30 ? ' …' : '') : 'nobody'}`); }
+  const rs = Object.values(DB.users).filter(u => mdRs(u, f)).map(u => `${u.name} (${mdLeftN(u.md.rs[f])})`);
+  out.push(`  switched off for: ${rs.length ? rs.slice(0, 30).join(', ') + (rs.length > 30 ? ' … (+' + (rs.length - 30) + ')' : '') : 'nobody'}`);
+  return out.join('\n');
+}
+for (const f of Object.keys(MD.FEATS)) {
+  const L = MD.FEATS[f].label;
+  mdCmd('no' + f, `no${f} <user> [time] [reason]   (switch ${L} off for one player; default 1h)`, 'Feature Off', (c, a) => { const r = mdWho(c, a[0], true); if (r.err) return r.err; return mdRestrict(c, r.u, f, mdTR(a.slice(1), 36e5)); });
+  mdCmd('allow' + f, `allow${f} <user>   (${L} is allowed again for that player)`, 'Feature On', (c, a) => { const r = mdWho(c, a[0], false); if (r.err) return r.err; return mdUnrestrict(c, r.u, f); });
+  mdCmd('lock' + f, `lock${f} [time] [reason]   (switch ${L} off for everybody but staff; with a time it opens by itself)`, 'Feature Locks', (c, a) => {
+    const tr = mdTR(a, 0), out = mdLock(c, f, tr.why);
+    if (tr.ms) { DB.md.locks[f].e = tr.e; saveSoon(); return out.replace(/\.  \(unlockfeature.*$/, '') + ` · it opens by itself in ${mdFmt(tr.ms)}.`; }
+    return out.replace('(unlockfeature ' + f + '  opens it again)', '(unlock' + f + '  opens it again)');
+  });
+  mdCmd('unlock' + f, `unlock${f}   (${L} is open for everybody again)`, 'Feature Unlocks', c => mdUnlockOne(c, f));
+  mdCmd('who' + f, `who${f}   (${L}: is it locked, has it a cooldown, who is inside it, who is switched off from it)`, 'Feature Info', () => mdWhoFeature(f));
+  if (MD_CD_OK.has(f)) mdCmd('slow' + f, `slow${f} <seconds|off>   (players can use ${L} only once every so many seconds; staff are not slowed)`, 'Feature Slow', (c, a) => CM.cooldown(c, [f, a[0] || '']));
+}
+/* ============================ v18.29: chat filters ============================
+   One place that looks at every public chat line, whisper and Fun Room chat line of a normal player BEFORE it is sent (staff and trusted players are never filtered):
+     · a list of words the admins choose (it starts EMPTY: no word list comes with the game), each with an action: mask (the letters become stars), block (the line is not sent),
+       warn (not sent, and a warning goes on the record: the older warning steps like "3 warnings = mute" apply) or mute (not sent, muted for 5 minutes);
+       a word matches as a whole word by default, or "inside" other words and with separators spread between its letters (b.a.d), which can also hit innocent words;
+       look-alike signs (b@d), accents and extra letters (baaad) are seen through in both modes;
+     · too many capital letters (the line is written in small letters, only the first letter stays big), links (the line is not sent unless the site is allowed),
+       a letter repeated many times in a row (shortened) and a longest allowed line (longer lines are not sent).
+   It is a simple filter: it does not understand meaning, so a determined player gets around it. The staff see every hit in the console log (kind MODERATION) and in filterlog. */
+const MD_FL = (() => {
+  const F = DB.md.fl && typeof DB.md.fl === 'object' ? DB.md.fl : (DB.md.fl = {});
+  if (typeof F.on !== 'boolean') F.on = true;
+  if (!F.w || typeof F.w !== 'object') F.w = {};
+  for (const k of ['caps', 'link', 'rep']) if (!F[k] || typeof F[k] !== 'object') F[k] = { on: false };
+  if (!Number.isFinite(F.caps.pct)) F.caps.pct = 70;
+  if (!Number.isFinite(F.caps.min)) F.caps.min = 8;
+  if (!Number.isFinite(F.rep.n)) F.rep.n = 3;
+  if (!Array.isArray(F.allow)) F.allow = [];
+  if (!Number.isFinite(F.max)) F.max = 0;
+  if (!F.st || typeof F.st !== 'object') F.st = { n: 0, w: {}, k: {}, since: Date.now() };
+  return F;
+})();
+const MD_FLOG = [];   // the latest hits (in memory only)
+const MD_FL_ACT = { mask: 1, block: 2, warn: 3, mute: 4 };
+const MD_LEET = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i', '|': 'i', '+': 't' };
+const mdFlIsW = ch => /[\p{L}\p{N}]/u.test(ch);
+function mdFlNorm(text) {   // one character in, one character out (so a hit can be found in the original line again): small letters, no accents, look-alike signs → letters
+  const cps = Array.from(String(text)), n = new Array(cps.length);
+  for (let i = 0; i < cps.length; i++) { let ch = (Array.from(cps[i].normalize('NFKD'))[0] || cps[i]).toLowerCase(); if (Array.from(ch).length !== 1) ch = cps[i]; n[i] = MD_LEET[ch] || ch; }
+  return { cps, n };
+}
+const mdFlSquash = (t, keep) => t.replace(/(.)\1{2,}/gsu, (x, ch) => ch.repeat(keep));
+function mdFlWord(w) { const { n } = mdFlNorm(String(w || '').slice(0, 40)); return n.filter(mdFlIsW).join(''); }   // a word the way it is looked for
+function mdFlFind(text) {   // → { cps, hits: [{ w, a, s, e }] }  s/e = first and last character of the hit in the line
+  const { cps, n } = mdFlNorm(text), hits = [], words = Object.keys(MD_FL.w);
+  if (!words.length) return { cps, hits };
+  const tok = []; let s = -1;
+  for (let i = 0; i <= n.length; i++) { const isw = i < n.length && mdFlIsW(n[i]); if (isw && s < 0) s = i; else if (!isw && s >= 0) { tok.push([s, i]); s = -1; } }
+  let st = ''; const u2k = [];
+  for (let i = 0; i < n.length; i++) if (mdFlIsW(n[i])) { st += n[i]; for (let j = 0; j < n[i].length; j++) u2k.push(i); }
+  for (const w of words) {
+    const e = MD_FL.w[w];
+    if (e.in) { let from = 0, at; while ((at = st.indexOf(w, from)) >= 0) { hits.push({ w, a: e.a, s: u2k[at], e: u2k[at + w.length - 1] }); from = at + w.length; } }
+    else for (const [a, b] of tok) { const t = n.slice(a, b).join(''); if (t === w || mdFlSquash(t, 1) === w || mdFlSquash(t, 2) === w) hits.push({ w, a: e.a, s: a, e: b - 1 }); }
+  }
+  return { cps, hits };
+}
+function mdFlMask(cps, hits) { const o = cps.slice(); for (const h of hits) for (let i = h.s; i <= h.e; i++) if (mdFlIsW(o[i])) o[i] = '*'; return o.join(''); }
+const MD_URL = /(?:https?:\/\/|ftp:\/\/|www\.)[^\s]+|\b[a-z0-9][a-z0-9-]{1,40}(?:\.[a-z0-9-]{2,24})*\.(?:com|net|org|io|gg|co|me|xyz|tv|ly|app|dev|info|biz|ru|de|uk|us|ca|fr|es|it|nl|br|in|au|jp|cn|to|cc|link|site|online|store|shop|club|fun|live|pro|gl|be|sh)\b(?:\/[^\s]*)?/gi;
+function mdFlLinks(text) {   // the links of a line that are not on the allowed list
+  const out = [], list = text.match(MD_URL) || [];
+  for (const raw of list) {
+    const host = raw.toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[\/?#:]/)[0];
+    if (!host || /^\d+(\.\d+)*$/.test(host)) continue;   // a number like 3.5 is not a link
+    if (!MD_FL.allow.some(d => host === d || host.endsWith('.' + d))) out.push(host);
+  }
+  return out;
+}
+function mdFlCheck(textIn) {   // the whole decision for one line (no side effects): → { act: ''|'mask'|'block'|'warn'|'mute', text, why: [..], words: [..] }
+  const F = MD_FL, res = { act: '', text: String(textIn), why: [], words: [], kinds: [] };
+  if (F.max && res.text.length > F.max) { res.act = 'block'; res.kinds.push('long'); res.why.push('longer than ' + F.max + ' letters'); }
+  const lk = F.link.on ? mdFlLinks(res.text) : []; if (lk.length) { if (!res.act) res.act = 'block'; res.kinds.push('link'); res.why.push('a link (' + lk[0] + ')'); }
+  const f = mdFlFind(res.text);
+  if (f.hits.length) {
+    let worst = 'mask'; for (const h of f.hits) { res.words.push(h.w); if (MD_FL_ACT[h.a] > MD_FL_ACT[worst]) worst = h.a; }
+    res.kinds.push('word'); res.why.push('word: ' + [...new Set(res.words)].join(', '));
+    if (!res.act || MD_FL_ACT[worst] > MD_FL_ACT[res.act]) res.act = worst;
+    if (worst === 'mask') res.text = mdFlMask(f.cps, f.hits);
+  }
+  if (!res.act || res.act === 'mask') {   // the friendly fixes: only for a line that is going to be sent
+    if (F.caps.on) {
+      const ls = Array.from(res.text).filter(ch => ch.toLowerCase() !== ch.toUpperCase()), up = ls.filter(ch => ch === ch.toUpperCase());
+      if (ls.length >= F.caps.min && up.length * 100 >= ls.length * F.caps.pct) { const low = res.text.toLowerCase(); res.text = low.charAt(0).toUpperCase() + low.slice(1); res.kinds.push('caps'); res.why.push('capital letters'); if (!res.act) res.act = 'fix'; }
+    }
+    if (F.rep.on) { const re = new RegExp('(.)\\1{' + F.rep.n + ',}', 'gsu'), t2 = res.text.replace(re, (x, ch) => ch.repeat(F.rep.n)); if (t2 !== res.text) { res.text = t2; res.kinds.push('repeat'); res.why.push('a letter repeated'); if (!res.act) res.act = 'fix'; } }
+  }
+  return res;
+}
+const mdFlHit = (u, act, res, text) => {
+  const st = MD_FL.st; st.n++; for (const w of new Set(res.words)) st.w[w] = (st.w[w] || 0) + 1; for (const k of res.kinds) st.k[k] = (st.k[k] || 0) + 1;
+  MD_FLOG.push({ t: Date.now(), u: u.name, a: act, x: String(text).slice(0, 160), why: res.why.join(' · ') }); if (MD_FLOG.length > 300) MD_FLOG.shift();
+  if (st.n % 20 === 0) saveSoon();
+  if (act !== 'fix') mdLog('mod', `🧼 filter (${act}): <${u.name}> ${String(text).slice(0, 100)} · ${res.why.join(' · ')}`);
+};
+MD.flt = (c, m, f) => {   // called by the gate: true = this line is NOT let through (it may also have been changed in place)
+  if (!MD_FL.on || (f !== 'chat' && f !== 'whisper')) return false;
+  const u = c.user; if (!u || u.admin || (u.md && u.md.tr)) return false;
+  const fld = m.t === 'chat' ? 'text' : m.t === 'xwsay' ? 'm' : ''; if (!fld || typeof m[fld] !== 'string') return false;
+  if (m[fld].length > 400) m[fld] = m[fld].slice(0, 400);   // the handlers cut lines at 200 anyway; this keeps the matching fast for a huge one
+  const res = mdFlCheck(m[fld]); if (!res.act) return false;
+  mdFlHit(u, res.act, res, m[fld]);
+  if (res.act === 'mask' || res.act === 'fix') { m[fld] = res.text; return false; }
+  const now = Date.now(); if (now - (c.mdFt || 0) > 1500) { c.mdFt = now; toast(c, `🧼 That message was not sent: ${res.why[0].startsWith('word') ? 'it has a word that is not allowed here' : res.why[0].startsWith('a link') ? 'links are not allowed in the chat here' : 'it is ' + res.why[0]}.`, 'bad'); }
+  if (res.act === 'warn' || res.act === 'mute') {
+    if (now - (c.mdFa || 0) > 20000) {   // an automatic step at most once every 20 seconds per player, so one angry burst is one step
+      c.mdFa = now; const why = 'automatic: filter (' + [...new Set(res.words)].slice(0, 3).join(', ') + ')';
+      if (res.act === 'warn') mdWarn(MD_AUTO, u, why); else mdSanction(MD_AUTO, u, 'mute', { ms: 5 * 6e4, e: now + 5 * 6e4, why }, 'mu');
+    }
+  }
+  return true;
+};
+
+/* ---------- the commands ---------- */
+const mdFlOn = w => /^(on|yes|true|1)$/i.test(w || '') ? true : /^(off|no|false|0)$/i.test(w || '') ? false : null;
+const mdFlAct = w => { const k = key(w); return MD_FL_ACT[k] ? k : ''; };
+mdCmd('filter', 'filter [on|off]   (the chat filters: the switch for all of them, and what they are set to)', 'Chat Filters', (c, a) => {
+  const v = mdFlOn(a[0]); if (v !== null) { MD_FL.on = v; saveSoon(); mdLog('mod', `${c.user.name} switched the chat filters ${v ? 'on' : 'off'}`); }
+  const F = MD_FL, n = Object.keys(F.w).length;
+  return [`🧼 Chat filters are ${F.on ? 'ON' : 'OFF'}${v === null ? '' : ' now'}.`, `  words: ${n}${n ? ' (filterlist)' : '  (filteradd <word> to start: the list begins empty)'}`,
+    `  capital letters: ${F.caps.on ? `on (${F.caps.pct}% of at least ${F.caps.min} letters)` : 'off'} · links: ${F.link.on ? 'on' + (F.allow.length ? ' (allowed: ' + F.allow.join(', ') + ')' : '') : 'off'} · repeated letters: ${F.rep.on ? 'on (more than ' + F.rep.n + ' in a row are shortened)' : 'off'} · longest line: ${F.max ? F.max + ' letters' : 'the normal limit'}`,
+    `  hits so far: ${F.st.n}  (filterstats)  ·  staff and trusted players are never filtered`].join('\n');
+});
+mdCmd('filteradd', 'filteradd <word> [mask|block|warn|mute] [inside]   (a word the chat does not allow; default: block; "inside" also finds it in the middle of other words and with dots between the letters)', 'Chat Filters', (c, a) => {
+  const w = mdFlWord(a[0]); if (w.length < 2) return 'Usage: filteradd <word> [mask|block|warn|mute] [inside]   (at least 2 letters)';
+  let act = 'block', inside = 0; for (const x of a.slice(1)) { if (mdFlAct(x)) act = mdFlAct(x); else if (/^in(side)?$/i.test(x)) inside = 1; }
+  if (Object.keys(MD_FL.w).length >= 400 && !MD_FL.w[w]) return 'The list is full (400 words). Remove some first (filterdel).';
+  const had = Boolean(MD_FL.w[w]); MD_FL.w[w] = { a: act, in: inside, by: c.user.name, t: Date.now() }; saveSoon(); mdLog('mod', `${c.user.name} ${had ? 'changed' : 'added'} a filter word (${act}${inside ? ', inside' : ''})`);
+  return `🧼 ${had ? 'Changed' : 'Added'}: "${w}" → ${act}${inside ? ' (also inside other words)' : ' (whole word)'}.${MD_FL.on ? '' : '  The filters are off: filter on'}`;
+});
+mdCmd('filterwords', 'filterwords <word,word,...> [mask|block|warn|mute] [inside]   (add several words at once)', 'Chat Filters', (c, a) => {
+  const list = String(a[0] || '').split(',').map(mdFlWord).filter(w => w.length >= 2).slice(0, 40); if (!list.length) return 'Usage: filterwords <word,word,...> [mask|block|warn|mute] [inside]';
+  let act = 'block', inside = 0; for (const x of a.slice(1)) { if (mdFlAct(x)) act = mdFlAct(x); else if (/^in(side)?$/i.test(x)) inside = 1; }
+  let n = 0; for (const w of list) { if (Object.keys(MD_FL.w).length >= 400 && !MD_FL.w[w]) break; MD_FL.w[w] = { a: act, in: inside, by: c.user.name, t: Date.now() }; n++; }
+  saveSoon(); mdLog('mod', `${c.user.name} added ${n} filter word(s) (${act})`); return `🧼 ${n} word(s) now ${act}${inside ? ' (also inside other words)' : ''}.`;
+});
+mdCmd('filterdel', 'filterdel <word>   (the chat allows that word again)', 'Chat Filters', (c, a) => { const w = mdFlWord(a[0]); if (!w || !MD_FL.w[w]) return 'That word is not on the list.'; delete MD_FL.w[w]; saveSoon(); mdLog('mod', `${c.user.name} removed a filter word`); return `🧼 Removed "${w}".`; });
+mdCmd('filteraction', 'filteraction <word> <mask|block|warn|mute>   (what happens when a player says it)', 'Chat Filters', (c, a) => { const w = mdFlWord(a[0]), act = mdFlAct(a[1]); if (!w || !MD_FL.w[w]) return 'That word is not on the list.'; if (!act) return 'Usage: filteraction <word> <mask|block|warn|mute>'; MD_FL.w[w].a = act; saveSoon(); return `🧼 "${w}" → ${act}.`; });
+mdCmd('filterlist', 'filterlist   (the words on the list and what each one does)', 'Chat Filters', () => {
+  const k = Object.keys(MD_FL.w).sort(); if (!k.length) return 'The word list is empty (filteradd <word>).';
+  const by = {}; for (const w of k) (by[MD_FL.w[w].a] = by[MD_FL.w[w].a] || []).push(w + (MD_FL.w[w].in ? '*' : ''));
+  return `${k.length} word(s)  ( * = also inside other words ):\n` + Object.keys(by).sort((x, y) => MD_FL_ACT[x] - MD_FL_ACT[y]).map(x => `  ${x}: ${by[x].join(', ')}`).join('\n');
+});
+mdCmd('filtertest', 'filtertest <text>   (what the filters would do with that line; nothing is sent)', 'Chat Filters', (c, a) => {
+  const t = a.join(' '); if (!t) return 'Usage: filtertest <text>'; const r = mdFlCheck(t);
+  if (!r.act) return '✅ The filters let it through as it is.' + (MD_FL.on ? '' : '  (they are off, so nothing would happen anyway)');
+  return `${r.act === 'mask' || r.act === 'fix' ? '✏️ It would be sent, changed:' : '⛔ It would be stopped (' + r.act + '):'} ${r.why.join(' · ')}${r.act === 'mask' || r.act === 'fix' ? '\n  → ' + r.text : ''}${MD_FL.on ? '' : '\n  (the filters are off: filter on)'}`;
+});
+mdCmd('filterstats', 'filterstats   (how often the filters stopped or changed a line, and the words that hit most)', 'Chat Filters', () => {
+  const st = MD_FL.st, top = Object.keys(st.w).sort((x, y) => st.w[y] - st.w[x]).slice(0, 10), ks = Object.keys(st.k).sort((x, y) => st.k[y] - st.k[x]);
+  return `${st.n} hit(s) since ${mdClock(st.since)}\n  by kind: ${ks.length ? ks.map(x => x + ' ' + st.k[x]).join(', ') : 'none'}\n  words: ${top.length ? top.map(w => w + ' ' + st.w[w]).join(', ') : 'none'}`;
+});
+mdCmd('filterlog', 'filterlog [count]   (the latest lines the filters caught, with the player; this is staff only)', 'Chat Filters', (c, a) => {
+  const l = MD_FLOG.slice(-Math.floor(num(a[0], 12, 1, 60))); return l.length ? l.map(e => `${new Date(e.t).toTimeString().slice(0, 8)} [${e.a}] <${e.u}> ${e.x}  · ${e.why}`).join('\n') : 'The filters have caught nothing since the server started.';
+});
+mdCmd('capsfilter', 'capsfilter [on|off] [percent] [minletters]   (a line with too many capital letters is sent in small letters)', 'Chat Filters', (c, a) => {
+  const v = mdFlOn(a[0]), C = MD_FL.caps; if (v !== null) C.on = v; if (a[1]) C.pct = Math.floor(num(a[1], C.pct, 30, 100)); if (a[2]) C.min = Math.floor(num(a[2], C.min, 3, 100)); saveSoon();
+  return `🔠 Capital letters: ${C.on ? 'ON' : 'OFF'} · from ${C.pct}% capitals in a line of at least ${C.min} letters.${MD_FL.on ? '' : '  (the filters are off: filter on)'}`;
+});
+mdCmd('linkfilter', 'linkfilter [on|off]   (a line with a link is not sent, unless the site is on the linkallow list)', 'Chat Filters', (c, a) => { const v = mdFlOn(a[0]); if (v !== null) { MD_FL.link.on = v; saveSoon(); } return `🔗 Links in chat: ${MD_FL.link.on ? 'NOT allowed' : 'allowed'}${MD_FL.link.on && MD_FL.allow.length ? ' except ' + MD_FL.allow.join(', ') : ''}.${MD_FL.on ? '' : '  (the filters are off: filter on)'}`; });
+mdCmd('linkallow', 'linkallow <site>   (a site that may be linked even when links are not allowed, like example.com)', 'Chat Filters', (c, a) => {
+  const d = String(a[0] || '').toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[\/?#:]/)[0]; if (!/^[a-z0-9][a-z0-9.-]{1,60}\.[a-z]{2,24}$/.test(d)) return 'Usage: linkallow <site like example.com>';
+  if (MD_FL.allow.includes(d)) return `${d} is allowed already.`; if (MD_FL.allow.length >= 40) return 'The list is full (40 sites).'; MD_FL.allow.push(d); saveSoon(); return `🔗 ${d} may be linked.`;
+});
+mdCmd('linkdeny', 'linkdeny <site>   (take a site off the allowed list)', 'Chat Filters', (c, a) => { const d = String(a[0] || '').toLowerCase().replace(/^www\./, ''); const i = MD_FL.allow.indexOf(d); if (i < 0) return 'That site is not on the list.'; MD_FL.allow.splice(i, 1); saveSoon(); return `🔗 ${d} is not allowed any more.`; });
+mdCmd('linklist', 'linklist   (the sites that may be linked)', 'Chat Filters', () => MD_FL.allow.length ? `${MD_FL.allow.length} site(s): ${MD_FL.allow.join(', ')}` : 'No site is on the allowed list.');
+mdCmd('repeatfilter', 'repeatfilter [on|off] [letters]   (a letter repeated more than that many times in a row is shortened: hellooooo → helloo)', 'Chat Filters', (c, a) => {
+  const v = mdFlOn(a[0]), R = MD_FL.rep; if (v !== null) R.on = v; if (a[1]) R.n = Math.floor(num(a[1], R.n, 2, 10)); saveSoon();
+  return `🔁 Repeated letters: ${R.on ? 'ON' : 'OFF'} · more than ${R.n} in a row are shortened.${MD_FL.on ? '' : '  (the filters are off: filter on)'}`;
+});
+mdCmd('maxchat', 'maxchat [letters|off]   (the longest chat line a player may send; the normal limit is 200)', 'Chat Filters', (c, a) => {
+  if (a[0]) { if (/^(off|0|none)$/i.test(a[0])) MD_FL.max = 0; else MD_FL.max = Math.floor(num(a[0], 0, 10, 200)); saveSoon(); }
+  return `✂️ Longest chat line: ${MD_FL.max ? MD_FL.max + ' letters (longer lines are not sent)' : 'the normal limit (200)'}.`;
+});
+mdCmd('filterreset', 'filterreset   (owners: empty the word list and switch every chat filter off)', 'Chat Filters', c => {
+  const n = Object.keys(MD_FL.w).length; MD_FL.w = {}; MD_FL.caps.on = MD_FL.link.on = MD_FL.rep.on = false; MD_FL.max = 0; MD_FL.allow = []; MD_FL.st = { n: 0, w: {}, k: {}, since: Date.now() }; saveSoon();
+  mdCase('filterreset', 'everyone', c, n + ' word(s)'); return `🧼 The chat filters are reset (${n} word(s) removed).`;
+}, { owner: true });
+/* ============================ v18.29: player reports ============================
+   A player taps the flag in another player's profile card, picks a reason and may add a few words (H.modrep). The server keeps the report with the last chat lines
+   the console saw from that player (evidence) and tells the staff in the console. Staff list, claim, close or dismiss it, or answer it with a warning, mute or jail in one command.
+   Rules: 1 report every 25 seconds and 8 an hour per player, one open report per player pair every 10 minutes, nobody can report themselves. A report about an admin or an owner
+   can only be read by owners. The reporter is thanked when it is closed (never told what was done). Staff can switch a player's reports off with  restrict <user> reports  . */
+if (!Array.isArray(DB.reports)) DB.reports = [];
+if (!Number.isFinite(DB.repN)) DB.repN = 0;
+const MD_REPS = { spam: 'Spam', rude: 'Rude or mean', swear: 'Bad words', cheat: 'Cheating or a bug', scam: 'A scam in a trade', name: 'A bad name', grief: 'Ruining a game', other: 'Something else' };
+const MD_REPCAP = 3000, REP_GAP = process.env.MD_FAST ? 300 : 25000, REP_PAIR = process.env.MD_FAST ? 1500 : 6e5, REP_HOUR = process.env.MD_FAST ? 3 : 8;   // (MD_FAST is for the tests)
+const repVis = (c, r) => !r.own || Boolean(c.user.owner);
+function repGet(c, w) { const id = Math.floor(Number(String(w || '').replace(/^#/, ''))); const r = id > 0 ? DB.reports.find(x => x.id === id) : null; return r && repVis(c, r) ? r : null; }
+const repLine = r => `#${r.id} [${r.st}] ${r.by} → ${r.on}: ${MD_REPS[r.why] || r.why} · ${mdAgo(r.t)}${r.cb && r.st === 'claimed' ? ' · ' + r.cb + ' is on it' : ''}${r.x ? ' · "' + r.x.slice(0, 50) + '"' : ''}`;
+let repPingAt = 0;
+function repPing(text, ownersOnly) { const now = Date.now(); if (now - repPingAt < 4000) return; repPingAt = now; for (const x of onlineConns()) if (x.user.admin && (!ownersOnly || x.user.owner)) toast(x, text, 'good'); }
+
+H.modrep = (c, m) => {
+  const u = c.user; if (!u || !m || typeof m !== 'object') return;
+  const now = Date.now(), why = MD_REPS[m.why] ? String(m.why) : 'other', t = findLoose(String(m.name || '').slice(0, 24));
+  if (!t) return toast(c, 'That player was not found.', 'bad');
+  if (key(t.name) === key(u.name)) return toast(c, 'You cannot report yourself.', 'bad');
+  if (now - (c.repAt || 0) < REP_GAP) return toast(c, '🚩 Please wait a little before you send another report.', 'bad');
+  const mine = DB.reports.filter(r => key(r.by) === key(u.name) && now - r.t < 36e5);
+  if (mine.length >= REP_HOUR) return toast(c, '🚩 You sent a lot of reports this hour. Staff will look at them: please try again later.', 'bad');
+  if (mine.some(r => key(r.on) === key(t.name) && now - r.t < REP_PAIR && r.st !== 'closed')) return toast(c, '🚩 You reported that player a moment ago. Staff will look at it.', 'good');
+  c.repAt = now;
+  const x = String(m.x || '').replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const ev = MD.chatlog.filter(e => key(e.u) === key(t.name) && now - e.t < 15 * 6e4).slice(-8).map(e => ({ t: e.t, x: String(e.x).slice(0, 120) }));
+  const r = { id: ++DB.repN, t: now, by: u.name, on: t.name, why, x, ev, st: 'open', own: t.admin ? 1 : 0 };
+  DB.reports.push(r);
+  if (DB.reports.length > MD_REPCAP) { const i = DB.reports.findIndex(q => q.st === 'closed'); DB.reports.splice(i >= 0 ? i : 0, 1); }
+  saveSoon();
+  if (r.own) { mdLog('staff', `🚩 report #${r.id} about a staff member (owners can open it)`); repPing(`🚩 Report #${r.id} about a staff member`, true); }
+  else {
+    mdLog('staff', `🚩 report #${r.id}: ${u.name} → ${t.name} (${MD_REPS[why]})${x ? ': ' + x.slice(0, 80) : ''}`); repPing(`🚩 Report #${r.id}: ${t.name} (${MD_REPS[why]})`, false);
+    const recent = DB.reports.filter(q => !q.own && key(q.on) === key(t.name) && q.st !== 'closed' && now - q.t < 30 * 6e4);
+    if (recent.length >= 3 && new Set(recent.map(q => key(q.by))).size >= 3) mdLog('warn', `🚩 ${t.name} has ${recent.length} open reports from ${new Set(recent.map(q => key(q.by))).size} players in 30 minutes`);
+  }
+  c.send({ t: 'modrep', ok: 1, id: r.id }); toast(c, '🚩 Thank you! Staff will look at your report.', 'good');
+};
+
+function repClose(c, r, res, note) {
+  r.st = 'closed'; r.cl = { by: c.user.name, t: Date.now(), res, note: String(note || '').slice(0, 160) }; saveSoon();
+  mdLog('staff', `🚩 ${c.user.name} closed report #${r.id} (${res})`);
+  repTell(r);
+}
+function repTell(r) {   // the reporter is thanked: once, now if they are here, otherwise at their next sign-in
+  if (r.nd) return; const rc = online.get(key(r.by)); if (!rc) return;
+  r.nd = 1; saveSoon(); toast(rc, r.cl && r.cl.res === 'handled' ? `🚩 Thank you! Staff looked at your report #${r.id} and took care of it.` : `🚩 Staff looked at your report #${r.id}. Thanks for telling us.`, 'good'); rc.send({ t: 'modrep', id: r.id, res: r.cl ? r.cl.res : '' });
+}
+const repLoginOld = MD.onLogin;
+MD.onLogin = (c, u) => { repLoginOld(c, u); const k = key(u.name); setTimeout(() => { try { if (!c.closed) for (const r of DB.reports) if (r.st === 'closed' && !r.nd && key(r.by) === k) repTell(r); } catch (_) { /* nothing to tell */ } }, 5000).unref(); };
+
+mdCmd('reports', 'reports [open|claimed|closed|all] [count]   (the player reports, newest last; default: the open ones)', 'Reports', (c, a) => {
+  const w = key(a[0]), st = ['open', 'claimed', 'closed', 'all'].includes(w) ? w : 'open', n = Math.floor(num(/^\d+$/.test(a[0] || '') ? a[0] : a[1], 15, 1, 60));
+  const l = DB.reports.filter(r => repVis(c, r) && (st === 'all' || (st === 'open' ? r.st !== 'closed' : r.st === st)));
+  return l.length ? `${l.length} report(s) (${st === 'open' ? 'open and claimed' : st}):\n  ` + l.slice(-n).map(repLine).join('\n  ') + `\n  (reportinfo <id> opens one)` : `No ${st === 'open' ? 'open ' : ''}reports.`;
+});
+mdCmd('reportinfo', 'reportinfo <id>   (one report with what the player wrote and their last chat lines)', 'Reports', (c, a) => {
+  const r = repGet(c, a[0]); if (!r) return 'No such report (reports  lists them).';
+  const t = find(r.on), cs = t ? DB.cases.filter(e => key(e.u) === key(t.name)).length : 0, wn = t && t.md && t.md.w ? t.md.w.length : 0;
+  return [`🚩 Report #${r.id} · ${r.st}${r.cb ? ' · ' + r.cb : ''} · ${mdAgo(r.t)}`, `  ${r.by} reported ${r.on}: ${MD_REPS[r.why] || r.why}`, r.x ? `  they wrote: "${r.x}"` : '',
+    `  ${r.on}'s latest chat lines the console saw (${r.ev.length}):`, ...(r.ev.length ? r.ev.map(e => `    ${new Date(e.t).toTimeString().slice(0, 8)} ${e.x}`) : ['    none']),
+    t ? `  ${t.name}: ${wn} warning(s) · ${cs} case(s)${mdRec(t, 'mu') ? ' · muted' : ''}${mdRec(t, 'jl') ? ' · in jail' : ''}` : '',
+    ...(r.nt || []).map(n => `  note by ${n.by}: ${n.x}`), r.cl ? `  closed by ${r.cl.by} (${r.cl.res})${r.cl.note ? ': ' + r.cl.note : ''}` : ''].filter(Boolean).join('\n');
+});
+mdAlias('report', 'reportinfo', 'report <id>   (one report with what the player wrote and their last chat lines)', 'Reports');
+mdCmd('claimreport', 'claimreport <id>   (tell the other staff you are looking at it)', 'Reports', (c, a) => { const r = repGet(c, a[0]); if (!r) return 'No such report.'; if (r.st === 'closed') return 'That report is closed already.'; r.st = 'claimed'; r.cb = c.user.name; saveSoon(); mdLog('staff', `🚩 ${c.user.name} claimed report #${r.id}`); return `🚩 Report #${r.id} is yours.`; });
+mdCmd('closereport', 'closereport <id> [note]   (the report is dealt with; the reporter is thanked)', 'Reports', (c, a) => { const r = repGet(c, a[0]); if (!r) return 'No such report.'; if (r.st === 'closed') return 'That report is closed already.'; repClose(c, r, 'handled', a.slice(1).join(' ')); return `🚩 Report #${r.id} closed (handled).`; });
+mdCmd('dismissreport', 'dismissreport <id> [note]   (nothing to do: the reporter is thanked anyway)', 'Reports', (c, a) => { const r = repGet(c, a[0]); if (!r) return 'No such report.'; if (r.st === 'closed') return 'That report is closed already.'; repClose(c, r, 'dismissed', a.slice(1).join(' ')); return `🚩 Report #${r.id} closed (dismissed).`; });
+mdCmd('reopenreport', 'reopenreport <id>   (a closed report is open again)', 'Reports', (c, a) => { const r = repGet(c, a[0]); if (!r) return 'No such report.'; if (r.st !== 'closed') return 'That report is open.'; r.st = 'open'; delete r.cl; delete r.nd; saveSoon(); mdLog('staff', `🚩 ${c.user.name} reopened report #${r.id}`); return `🚩 Report #${r.id} is open again.`; });
+mdCmd('reportnote', 'reportnote <id> <text>   (a note on the report for the other staff)', 'Reports', (c, a) => { const r = repGet(c, a[0]); if (!r) return 'No such report.'; const x = a.slice(1).join(' ').replace(/[<>]/g, '').trim().slice(0, 160); if (!x) return 'Usage: reportnote <id> <text>'; (r.nt = r.nt || []).push({ t: Date.now(), by: c.user.name, x }); if (r.nt.length > 10) r.nt.shift(); saveSoon(); return `📝 Note added to report #${r.id}.`; });
+mdCmd('reportsof', 'reportsof <user>   (the reports about a player)', 'Reports', (c, a) => { const k = key(a[0]); if (!k) return 'Usage: reportsof <user>'; const l = DB.reports.filter(r => repVis(c, r) && key(r.on) === k); return l.length ? `${l.length} report(s) about ${l[0].on}:\n  ` + l.slice(-20).map(repLine).join('\n  ') : 'No reports about that player.'; });
+mdCmd('reportsby', 'reportsby <user>   (the reports a player sent: a long list that staff keep dismissing can be abuse)', 'Reports', (c, a) => {
+  const k = key(a[0]); if (!k) return 'Usage: reportsby <user>'; const l = DB.reports.filter(r => repVis(c, r) && key(r.by) === k); if (!l.length) return 'No reports from that player.';
+  const d = l.filter(r => r.cl && r.cl.res === 'dismissed').length; return `${l.length} report(s) from ${l[0].by} · ${d} dismissed:\n  ` + l.slice(-20).map(repLine).join('\n  ');
+});
+mdCmd('reportstats', 'reportstats   (how many reports there are, the most reported players and the busiest reporters)', 'Reports', c => {
+  const l = DB.reports.filter(r => repVis(c, r)), by = {}, on = {}; let o = 0, cl = 0, ds = 0;
+  for (const r of l) { by[r.by] = (by[r.by] || 0) + 1; on[r.on] = (on[r.on] || 0) + 1; if (r.st === 'closed') { cl++; if (r.cl && r.cl.res === 'dismissed') ds++; } else o++; }
+  const top = m => Object.keys(m).sort((x, y) => m[y] - m[x]).slice(0, 5).map(x => `${x} ${m[x]}`).join(', ') || 'none';
+  return `${l.length} report(s): ${o} open or claimed · ${cl} closed (${ds} dismissed)\n  most reported: ${top(on)}\n  most reports sent: ${top(by)}`;
+});
+const repAct = (c, a, label, fn) => {   // the report shortcuts: answer the report with a sanction and close it
+  const r = repGet(c, a[0]); if (!r) return 'No such report.'; if (r.st === 'closed') return 'That report is closed already.';
+  const t = find(r.on); if (!t) return 'That player does not exist any more.'; const w = mdWho(c, t.name, label !== 'warned' && label !== 'muted'); if (w.err) return w.err;
+  const out = fn(w.u, r); if (out === null) return 'Nothing was done (see the answer above); the report stays open.';
+  repClose(c, r, 'handled', label + ' · case ' + (DB.caseN)); return out + `\n🚩 Report #${r.id} closed (handled).`;
+};
+mdCmd('reportwarn', 'reportwarn <id> [reason]   (warn the reported player and close the report)', 'Reports', (c, a) => repAct(c, a, 'warned', (u, r) => mdWarn(c, u, mdWhyOf(a.slice(1)) || `report #${r.id}: ${MD_REPS[r.why]}`)));
+mdCmd('reportmute', 'reportmute <id> [time] [reason]   (mute the reported player, default 10m, and close the report)', 'Reports', (c, a) => repAct(c, a, 'muted', (u, r) => { const tr = mdTR(a.slice(1), 10 * 6e4); if (!tr.why) tr.why = `report #${r.id}: ${MD_REPS[r.why]}`; mdSanction(c, u, 'mute', tr, 'mu'); return `🔇 Muted ${mdOwn(c, u)} ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}: ${tr.why}.`; }));
+mdCmd('reportjail', 'reportjail <id> [time] [reason]   (jail the reported player, default 30m, and close the report)', 'Reports', (c, a) => repAct(c, a, 'jailed', (u, r) => { const tr = mdTR(a.slice(1), 30 * 6e4); if (!tr.why) tr.why = `report #${r.id}: ${MD_REPS[r.why]}`; mdSanction(c, u, 'jail', tr, 'jl'); return `⛓️ Jailed ${mdOwn(c, u)} ${tr.ms === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}: ${tr.why}.`; }));
+/* ============================ v18.29: usage lines for the older commands that take words ============================
+   These older commands showed only their name, so the console could not tell what to type or complete a player name. Now they say what they take (the console reads <user>, [user], <a|b>
+   and similar words in a usage line). A line that somebody already wrote is never replaced: only a bare name is. */
+const MD_USAGE = {
+  poll: 'poll <question>? <choice>, <choice>, …   (a vote for everybody; poll end  closes it)',
+  unlockall: 'unlockall [user]   (every pet, relic and skill for a player; default: you)',
+  coins: 'coins [user] [amount]   (add coins, a negative number takes them away; default: you and 10000)',
+  drapkins: 'drapkins [user] [amount]   (add drapkins; default: you and 100)',
+  level: 'level [user] [1-999]   (set the level; default: you and 10)',
+  stage: 'stage [user] [number]   (set the stage of the campaign; default: you and 0)',
+  relic: 'relic <user> <relic id>   (give one relic)',
+  motd: 'motd <text>   (a message for everybody; it is kept as the message of the day)',
+  say: 'say <text>   (an admin line in the chat;  say as <user> <text>  speaks as a player)',
+  god: 'god [user]   (switch god mode on or off; default: you)',
+  onehit: 'onehit [user]   (switch one-hit kills on or off; default: you)',
+  slow: 'slow [seconds 0-60]   (slow mode: one chat line per player every so many seconds; 0 = off)',
+  event: 'event <name> [minutes]   (start an event; a wrong name lists them all; default 30 minutes)'
+};
+(function () {
+  let n = 0;
+  for (const name of Object.keys(MD_USAGE)) {
+    const m = CMETA[name]; if (!m || !CM[name]) continue;
+    if (String(m[0]).split('   (')[0].trim() === name) { CMETA[name] = [MD_USAGE[name], m[1]]; n++; }
+  }
+  MD.usagePatched = n;
+})();
+/* ============================ v18.30: device tags, alts and device bans, banned and reserved names ============================
+   The page keeps a random id in the browser (localStorage "eu_dv") and sends it when a player signs in or makes an account. The server NEVER stores that id or an IP address:
+   it keeps a short scrambled tag of each (d-… for the browser, n-… for the network; sha256 of a secret salt + the value, 12 letters), so staff can see "these accounts share a device"
+   and a device ban can stop a banned player from simply making a new account. A device tag is a good hint, not a lock: clearing the site data or using another browser makes a new one,
+   and a network tag is only a hint (a family, a school or a shared Wi-Fi share one). Staff (admins and owners) are never blocked by a device ban. */
+if (!DB.md.salt) DB.md.salt = crypto.randomBytes(16).toString('hex');
+if (!DB.md.dvb || typeof DB.md.dvb !== 'object') DB.md.dvb = {};   // device tag → { by, t, why, e (0 = permanent), cs (case), u (the account it was made for) }
+if (!DB.md.nb || typeof DB.md.nb !== 'object') DB.md.nb = {};      // banned parts of names: scrambled-letters form → { w (as typed), by, t, why }
+if (!DB.md.nres || typeof DB.md.nres !== 'object') DB.md.nres = {};   // reserved names: scrambled-letters form → { w, by, t, why }
+const MD_DV = { ix: new Map(), nx: new Map(), evl: [], blocked: 0 };
+const MD_DVRE = /^[A-Za-z0-9_-]{16,64}$/, MD_TAGRE = /^[dn]-[0-9a-f]{12}$/;
+const mdTag = (kind, raw) => kind + '-' + crypto.createHash('sha256').update(DB.md.salt + ':' + kind + ':' + raw).digest('hex').slice(0, 12);
+function mdTagsOf(c) {   // the two tags of a connection (empty text = this page did not send an id / the address is unknown)
+  if (c.mdTg && c.mdTg.src === (c.dvIn || '') + '|' + (c.ip || '')) return c.mdTg;
+  return (c.mdTg = { src: (c.dvIn || '') + '|' + (c.ip || ''), d: c.dvIn && MD_DVRE.test(c.dvIn) ? mdTag('d', c.dvIn) : '', n: c.ip && c.ip !== '?' ? mdTag('n', c.ip) : '' });
+}
+const mdIxSet = (m, tag) => m.get(tag) || m.set(tag, new Set()).get(tag);
+function mdDvIndexUser(u) { const k = key(u.name), R = u.md; if (!R) return; for (const e of R.dv || []) mdIxSet(MD_DV.ix, e.h).add(k); for (const e of R.ip || []) mdIxSet(MD_DV.nx, e.h).add(k); }
+for (const u of Object.values(DB.users)) mdDvIndexUser(u);
+const mdIsStaff = u => Boolean(u && (u.admin || u.owner));
+const mdLocalAdmin = c => Boolean(c.local && process.env.ADMIN_LOCAL !== '0');   // the person running the server on their own computer is never locked out
+function mdDvSeen(c, u) {   // a sign-in: remember the two tags (the six newest of each) and the last 15 sign-ins of this account
+  if (c.tk) return;   // an owner who is controlling this account is not this player's browser
+  const t = mdTagsOf(c), now = Date.now(); if (!u.md) u.md = {};
+  const R = u.md; if (!Array.isArray(R.dv)) R.dv = []; if (!Array.isArray(R.ip)) R.ip = []; if (!Array.isArray(R.lg)) R.lg = [];
+  const up = (arr, tag) => {
+    if (!tag) return; const e = arr.find(x => x.h === tag);
+    if (e) { e.l = now; e.n = (e.n || 0) + 1; } else { arr.push({ h: tag, f: now, l: now, n: 1 }); if (arr.length > 6) { arr.sort((a, b) => b.l - a.l); arr.length = 6; } }
+  };
+  up(R.dv, t.d); up(R.ip, t.n);
+  R.lg.push({ t: now, d: t.d, n: t.n, how: c.how || '' }); if (R.lg.length > 15) R.lg.shift();
+  mdDvIndexUser(u);
+  if (!Array.isArray(DB.md.ll)) DB.md.ll = [];
+  DB.md.ll.push({ t: now, u: u.name, d: t.d, n: t.n, how: c.how || '' }); if (DB.md.ll.length > 300) DB.md.ll.splice(0, DB.md.ll.length - 300);   // the last 300 sign-ins of everybody (loginlog)
+  saveSoon();
+}
+const mdOnLoginDev = MD.onLogin;
+MD.onLogin = (c, u) => { try { mdDvSeen(c, u); } catch (e) { console.error('mdDvSeen', e && e.message); } return mdOnLoginDev(c, u); };
+const MD_HOW = { register: 'new account', login: 'password', resume: 'saved sign-in', reset: 'recovery code', devlogin: 'device code' };
+function mdDvBan(tag) { const r = tag && DB.md.dvb[tag]; if (!r) return null; if (r.e && r.e <= Date.now()) { delete DB.md.dvb[tag]; saveSoon(); return null; } return r; }
+const mdDvMsg = r => 'This device is banned' + (r.why ? ': ' + r.why : '') + ' · ' + (r.e === 0 ? 'permanent' : mdFmt(r.e - Date.now()) + ' left') + (r.cs ? ' · case #' + r.cs : '') + '.';
+const mdEvTail = (u, cs) => u || cs ? ' (' + [u ? 'banned for ' + u : '', cs ? 'case #' + cs : ''].filter(Boolean).join(', ') + ')' : '';
+function mdEvade(c, name, tag, r) {
+  MD_DV.blocked++; MD_DV.evl.push({ t: Date.now(), n: String(name).slice(0, 16), d: tag, by: r.u || '', cs: r.cs || 0 }); if (MD_DV.evl.length > 200) MD_DV.evl.shift();
+  mdLog('warn', `🚫 ban evasion stopped: ${String(name).slice(0, 16)} tried to sign in from the banned device ${tag}${mdEvTail(r.u, r.cs)}`);
+}
+MD.signGate = (c, u) => {   // a sign-in of an existing account → null (fine) or { text, keep, silent }
+  if (mdIsStaff(u) || mdLocalAdmin(c)) return null;
+  const t = mdTagsOf(c), b = mdDvBan(t.d); if (b) { mdEvade(c, u.name, t.d, b); return { text: mdDvMsg(b), silent: true }; }
+  return MD.accessGate ? MD.accessGate(c, u, false) : null;
+};
+MD.regGate = (c, name) => {   // a new account → null or { text }
+  if (mdLocalAdmin(c)) return null;
+  const t = mdTagsOf(c), b = mdDvBan(t.d); if (b) { mdEvade(c, name, t.d, b); return { text: mdDvMsg(b) }; }
+  if (DB.md.dvq && !t.d) return { text: 'Please reload the page (this one is too old to make an account) and try again.' };
+  if (!MD.nameOk(name)) return { text: 'That name is not allowed here. Pick another one.' };
+  return MD.accessGate ? MD.accessGate(c, null, true, name) : null;
+};
+
+/* ---------- names ---------- */
+const mdNameForm = w => mdFlWord(w);   // look-alike signs and accents turned into letters (the chat filter's reading)
+MD.nameOk = name => {
+  const n = mdNameForm(name); if (!n) return true;
+  if (DB.md.nres[n]) return false;
+  for (const p of Object.keys(DB.md.nb)) if (n.includes(p)) return false;
+  return true;
+};
+const mdNameWhy = name => {   // the reason a name is refused (for staff only)
+  const n = mdNameForm(name); if (DB.md.nres[n]) return `reserved: "${DB.md.nres[n].w}"`;
+  for (const p of Object.keys(DB.md.nb)) if (n.includes(p)) return `it has the banned part "${DB.md.nb[p].w}"`;
+  return '';
+};
+
+/* ---------- lookups ---------- */
+const mdTagArg = w => MD_TAGRE.test(String(w || '').toLowerCase()) ? String(w).toLowerCase() : '';
+function mdAlts(u) {
+  const k = key(u.name), R = u.md || {}, st = new Set(), wk = new Set();
+  for (const e of R.dv || []) for (const x of MD_DV.ix.get(e.h) || []) if (x !== k) st.add(x);
+  for (const e of R.ip || []) for (const x of MD_DV.nx.get(e.h) || []) if (x !== k && !st.has(x)) wk.add(x);
+  return { strong: [...st], weak: [...wk] };
+}
+const mdAltName = k => { const v = find(k); return v ? `${v.name}${v.owner ? ' 👑' : v.admin ? ' 🛡️' : ''}${online.has(k) ? ' (online)' : ''}${banned(k) ? ' (banned)' : ''}` : k; };
+const mdList = (arr, n) => arr.slice(0, n).join(', ') + (arr.length > n ? ` … and ${arr.length - n} more` : '');
+mdCmd('alts', 'alts <user>   (other accounts that used the same browser, and ones on the same network)', 'Devices and Alts', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.';
+  const R = u.md || {}; if (!(R.dv && R.dv.length) && !(R.ip && R.ip.length)) return `${u.name} has no device tag yet (it is made the next time they sign in with the new page).`;
+  const x = mdAlts(u), out = [`Accounts that share something with ${u.name}:`];
+  out.push(`  same browser (a strong sign): ${x.strong.length ? mdList(x.strong.map(mdAltName), 15) : 'none'}`);
+  out.push(`  same network (only a hint: a family, a school or one Wi-Fi): ${x.weak.length ? mdList(x.weak.map(mdAltName), 15) : 'none'}`);
+  return out.join('\n');
+});
+mdCmd('devtags', 'devtags <user>   (the scrambled tags we keep for a player: browsers and networks, first and last time, sign-ins)', 'Devices and Alts', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const R = u.md || {};
+  const row = (e, kind) => `  ${kind} ${e.h}: first ${mdClock(e.f)} · last ${mdClock(e.l)} · ${e.n} sign-in(s)${kind === 'browser' && mdDvBan(e.h) ? ' · 🚫 BANNED (' + mdLeftN(mdDvBan(e.h)) + ')' : ''}`;
+  const rows = (R.dv || []).map(e => row(e, 'browser')).concat((R.ip || []).map(e => row(e, 'network')));
+  return rows.length ? `Tags of ${u.name}:\n` + rows.join('\n') : `${u.name} has no tags yet.`;
+});
+mdCmd('logins', 'logins <user> [count]   (the last sign-ins of one account: when, how, which browser and network tag)', 'Devices and Alts', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const n = Math.floor(num(a[1], 10, 1, 15)), l = ((u.md && u.md.lg) || []).slice(-n).reverse();
+  return l.length ? `Last sign-ins of ${u.name}:\n` + l.map(e => `  [${mdClock(e.t)}] ${MD_HOW[e.how] || e.how || '?'} · browser ${e.d || '—'} · network ${e.n || '—'}`).join('\n') : `${u.name} has no recorded sign-ins yet.`;
+});
+mdCmd('devowner', 'devowner <tag>   (every account that signed in from this browser tag, d-…)', 'Devices and Alts', (c, a) => {
+  const tag = mdTagArg(a[0]); if (!tag || tag[0] !== 'd') return 'Give a browser tag like d-0123456789ab (devtags <user> shows them).';
+  const s = [...(MD_DV.ix.get(tag) || [])]; const b = mdDvBan(tag);
+  return `${tag}: ${s.length ? mdList(s.map(mdAltName), 20) : 'no account'}${b ? '\n  🚫 banned ' + mdLeftN(b) + (b.why ? ' · ' + b.why : '') : ''}`;
+});
+mdCmd('netowner', 'netowner <tag>   (every account that signed in from this network tag, n-…; only a hint)', 'Devices and Alts', (c, a) => {
+  const tag = mdTagArg(a[0]); if (!tag || tag[0] !== 'n') return 'Give a network tag like n-0123456789ab (devtags <user> shows them).';
+  const s = [...(MD_DV.nx.get(tag) || [])]; return `${tag}: ${s.length ? mdList(s.map(mdAltName), 20) : 'no account'}`;
+});
+
+/* ---------- device bans ---------- */
+function mdDvTagsOfUser(u) { return ((u.md && u.md.dv) || []).map(e => e.h); }
+mdCmd('devban', 'devban <user|tag> [time] [reason]   (bans the account AND every browser tag it used: they cannot make a new account or sign in from that browser)', 'Device Bans', (c, a) => {
+  const tag = mdTagArg(a[0]);
+  const tr = mdTR(a.slice(1), 0); tr.why = mdReasonText(tr.why);
+  if (tag) {
+    if (tag[0] !== 'd') return 'Only browser tags (d-…) can be banned: a network is shared by too many people.';
+    const cs = mdCase('devban', tag, c, tr.why, { e: tr.e }); DB.md.dvb[tag] = { by: c.user.name, t: Date.now(), why: tr.why, e: tr.e, cs: cs.id, u: '' }; saveSoon();
+    const who = [...(MD_DV.ix.get(tag) || [])].filter(k => { const v = find(k); return v && !mdIsStaff(v); });
+    return `🚫 Browser ${tag} is banned ${tr.e === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''} (case #${cs.id}).` + (who.length ? `\n  Accounts on it (they cannot sign in from it): ${mdList(who.map(mdAltName), 10)}` : '');
+  }
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const u = r.u;
+  if (mdIsStaff(u)) return 'Staff cannot be device-banned (their browsers are never blocked).';
+  const out = [], tags = mdDvTagsOfUser(u);
+  out.push(tr.e === 0 ? CM.ban(c, [u.name].concat(tr.why ? [tr.why] : [])) : CM.tempban(c, [u.name, Math.max(1, Math.round(tr.ms / 1000)) + 's'].concat(tr.why ? [tr.why] : [])));
+  if (!tags.length) return out.join('\n') + `\n  ${u.name} has no browser tag yet, so only the account was banned.`;
+  const cs = mdCase('devban', u, c, tr.why, { e: tr.e, x: tags.join(',') });
+  for (const h of tags) DB.md.dvb[h] = { by: c.user.name, t: Date.now(), why: tr.why, e: tr.e, cs: cs.id, u: u.name };
+  saveSoon();
+  const others = new Set(); for (const h of tags) for (const k of MD_DV.ix.get(h) || []) { const v = find(k); if (v && k !== key(u.name) && !mdIsStaff(v)) others.add(k); }
+  out.push(`🚫 ${tags.length} browser tag(s) banned ${tr.e === 0 ? 'permanently' : 'for ' + mdFmt(tr.ms)}: ${tags.join(', ')} (case #${cs.id})`);
+  if (others.size) out.push(`  Also used by: ${mdList([...others].map(mdAltName), 10)} — they cannot sign in from these browsers either (devunban lifts it).`);
+  return out.join('\n');
+});
+mdCmd('devunban', 'devunban <user|tag>   (lifts the browser bans of a player or one tag; the account ban is separate: unban)', 'Device Bans', (c, a) => {
+  const tag = mdTagArg(a[0]); let tags = [], u = null;
+  if (tag) tags = [tag]; else { u = mdFind(a[0]); if (!u) return 'No such player (or give a tag like d-0123456789ab).'; tags = mdDvTagsOfUser(u); }
+  const gone = tags.filter(h => DB.md.dvb[h] && delete DB.md.dvb[h]);
+  if (!gone.length) return u ? `${u.name}'s browsers are not banned.` : `${tag} is not banned.`;
+  mdCase('devunban', u || tag, c, '', { x: gone.join(',') }); saveSoon();
+  return `✅ Lifted the ban on ${gone.length} browser tag(s): ${gone.join(', ')}.` + (u && banned(key(u.name)) ? `\n  The account ${u.name} is still banned (unban ${u.name}).` : '');
+});
+mdCmd('devbans', 'devbans   (every banned browser tag, who it was for and how long it lasts)', 'Device Bans', () => {
+  const now = Date.now(), l = Object.entries(DB.md.dvb).filter(([h]) => mdDvBan(h)).sort((x, y) => y[1].t - x[1].t);
+  return l.length ? `${l.length} banned browser tag(s):\n` + l.slice(0, 60).map(([h, r]) => `  ${h} · ${r.u || 'tag only'} · ${mdLeftN(r)}${r.why ? ' · ' + r.why : ''} (by ${r.by}${r.cs ? ', case #' + r.cs : ''})`).join('\n') + (l.length > 60 ? `\n  … and ${l.length - 60} more` : '') : 'No browser is banned.';
+});
+mdCmd('devbaninfo', 'devbaninfo <user|tag>   (the details of a browser ban: who, why, how long, which case)', 'Device Bans', (c, a) => {
+  const tag = mdTagArg(a[0]); let tags = [tag]; if (!tag) { const u = mdFind(a[0]); if (!u) return 'No such player.'; tags = mdDvTagsOfUser(u); }
+  const rows = tags.filter(Boolean).map(h => [h, mdDvBan(h)]).filter(x => x[1]);
+  return rows.length ? rows.map(([h, r]) => `${h}: ${mdLeftN(r)} · banned ${mdAgo(r.t)} by ${r.by}${r.u ? ' for ' + r.u : ''}${r.cs ? ' · case #' + r.cs : ''}${r.why ? '\n  reason: ' + r.why : ''}`).join('\n') : 'No browser ban found.';
+});
+mdCmd('devcheck', 'devcheck <user>   (is any browser of this player banned, and who else uses those browsers?)', 'Device Bans', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const tags = mdDvTagsOfUser(u);
+  if (!tags.length) return `${u.name} has no browser tag yet.`;
+  return `${u.name}:\n` + tags.map(h => `  ${h}: ${mdDvBan(h) ? '🚫 banned (' + mdLeftN(mdDvBan(h)) + ')' : 'not banned'} · ${(MD_DV.ix.get(h) || new Set()).size} account(s)`).join('\n');
+});
+mdCmd('devforget', 'devforget <user>   (owner: delete the tags and sign-in history we keep for a player; bans on those tags stay)', 'Device Bans', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const k = key(u.name), n = ((u.md && u.md.dv) || []).length + ((u.md && u.md.ip) || []).length;
+  for (const m of [MD_DV.ix, MD_DV.nx]) for (const s of m.values()) s.delete(k);
+  if (u.md) { delete u.md.dv; delete u.md.ip; delete u.md.lg; } if (Array.isArray(DB.md.ll)) DB.md.ll = DB.md.ll.filter(e => key(e.u) !== k);
+  mdCase('devforget', u, c, ''); saveSoon(); return `🧹 Forgot ${n} tag(s) and the sign-in history of ${u.name}.`;
+}, { owner: true });
+mdCmd('devstats', 'devstats   (how many accounts have tags, how many browsers are shared, how many are banned)', 'Devices and Alts', () => {
+  const all = Object.values(DB.users), withD = all.filter(u => u.md && u.md.dv && u.md.dv.length).length, shared = [...MD_DV.ix.values()].filter(s => s.size > 1).length;
+  const bans = Object.keys(DB.md.dvb).filter(h => mdDvBan(h)), perm = bans.filter(h => DB.md.dvb[h].e === 0).length;
+  return [`Accounts: ${all.length} · with a browser tag: ${withD} · browsers used by 2 or more accounts: ${shared}`, `Banned browsers: ${bans.length} (${perm} permanent) · sign-ins stopped since the server started: ${MD_DV.blocked}`, `Needs a browser tag to make an account: ${DB.md.dvq ? 'yes (devrequire off turns it off)' : 'no (devrequire on)'}`].join('\n');
+});
+mdCmd('multi', 'multi [count]   (the browsers that were used by the most accounts)', 'Devices and Alts', (c, a) => {
+  const n = Math.floor(num(a[0], 8, 1, 30)), l = [...MD_DV.ix.entries()].filter(([, s]) => s.size > 1).sort((x, y) => y[1].size - x[1].size).slice(0, n);
+  return l.length ? l.map(([h, s]) => `  ${h}: ${s.size} accounts: ${mdList([...s].map(mdAltName), 6)}`).join('\n') : 'No browser was used by more than one account.';
+});
+mdCmd('evasions', 'evasions [count]   (the latest sign-in tries that a device ban stopped)', 'Device Bans', (c, a) => {
+  const n = Math.floor(num(a[0], 10, 1, 50)), l = MD_DV.evl.slice(-n).reverse();
+  return l.length ? l.map(e => `  [${mdClock(e.t)}] ${e.n} from ${e.d}${mdEvTail(e.by, e.cs)}`).join('\n') : 'No sign-in was stopped by a device ban since the server started.';
+});
+function mdAltAct(c, a, what, fn) {   // the same sanction for every account that shares a browser with a player (never the player, never staff)
+  const r = mdWho(c, a[0], true); if (r.err) return { err: r.err }; const x = mdAlts(r.u).strong.map(find).filter(v => v && !mdIsStaff(v));
+  if (!x.length) return { err: `${r.u.name} shares no browser with another account (alts ${r.u.name} shows what we know).` };
+  const out = x.slice(0, 20).map(v => { const blk = punishBlock(c, v, true); return blk ? `  ${v.name}: ${blk}` : '  ' + String(fn(v)).split('\n')[0]; });
+  return { text: `${what} for ${Math.min(x.length, 20)} account(s) that share a browser with ${r.u.name}:\n` + out.join('\n') };
+}
+mdCmd('altsban', 'altsban <user> [time] [reason]   (ban every other account that used the same browser as this player; the player is not touched)', 'Devices and Alts', (c, a) => {
+  const tr = mdTR(a.slice(1), 0); const r = mdAltAct(c, a, 'Banned', v => tr.e === 0 ? CM.ban(c, [v.name, tr.why || 'alt account']) : CM.tempban(c, [v.name, Math.max(1, Math.round(tr.ms / 1000)) + 's', tr.why || 'alt account']));
+  return r.err || r.text;
+});
+mdCmd('altsmute', 'altsmute <user> [time] [reason]   (mute every other account that used the same browser as this player)', 'Devices and Alts', (c, a) => {
+  const tr = mdTR(a.slice(1), 30 * 6e4); const r = mdAltAct(c, a, 'Muted', v => CM.tmute(c, [v.name, Math.max(1, Math.round(tr.ms / 1000)) + 's'].concat(tr.why ? [tr.why] : ['alt account'])));
+  return r.err || r.text;
+});
+mdCmd('altswatch', 'altswatch <user>   (put every other account that used the same browser on the watch list)', 'Devices and Alts', (c, a) => {
+  const r = mdAltAct(c, a, 'Watching', v => CM.monitor(c, [v.name])); return r.err || r.text;
+});
+mdCmd('devwatch', 'devwatch <tag|user>   (put every account that used this browser tag (or the browsers of this player) on the watch list)', 'Devices and Alts', (c, a) => {
+  const tag = mdTagArg(a[0]); let ks = [];
+  if (tag) { if (tag[0] !== 'd') return 'Give a browser tag (d-…) or a player.'; ks = [...(MD_DV.ix.get(tag) || [])]; } else { const u = mdFind(a[0]); if (!u) return 'No such player (or give a tag like d-0123456789ab).'; const s = new Set([key(u.name)]); for (const h of mdDvTagsOfUser(u)) for (const k of MD_DV.ix.get(h) || []) s.add(k); ks = [...s]; }
+  const us = ks.map(find).filter(v => v && !mdIsStaff(v)); if (!us.length) return 'No account to watch.';
+  const out = us.slice(0, 20).map(v => String(CM.monitor(c, [v.name])).split('\n')[0]); return `Watching ${out.length} account(s):\n  ` + out.join('\n  ');
+});
+mdCmd('devrequire', 'devrequire [on|off]   (owner: a new account needs a browser tag, so a page without one cannot make accounts; off by default)', 'Device Bans', (c, a) => {
+  const v = mdFlOn(a[0]); if (v !== null) { DB.md.dvq = v; saveSoon(); mdLog('mod', `${c.user.name} switched "new accounts need a browser tag" ${v ? 'on' : 'off'}`); }
+  return `New accounts need a browser tag: ${DB.md.dvq ? 'YES' : 'no'}${v === null ? '   (devrequire on|off)' : ' now'}.`;
+}, { owner: true });
+
+/* ---------- banned and reserved names ---------- */
+mdCmd('nameban', 'nameban <part> [reason]   (nobody can make an account whose name has this in it; look-alike signs count: adm1n = admin; existing accounts stay)', 'Names', (c, a) => {
+  const w = String(a[0] || '').slice(0, 16), n = mdNameForm(w); if (n.length < 3) return 'Give at least 3 letters or digits.';
+  const had = Boolean(DB.md.nb[n]); DB.md.nb[n] = { w, by: c.user.name, t: Date.now(), why: mdReasonText(a.slice(1).join(' ')).slice(0, 100) }; saveSoon();
+  const have = Object.values(DB.users).filter(u => mdNameForm(u.name).includes(n)).length;
+  return `🏷️ ${had ? 'Updated' : 'Banned'} name part "${w}".${have ? ` ${have} existing account(s) already have it (namescan ${w}).` : ''}`;
+});
+mdCmd('nameunban', 'nameunban <part>   (allow that part in names again)', 'Names', (c, a) => { const n = mdNameForm(a[0]); if (!DB.md.nb[n]) return 'That part is not banned.'; const w = DB.md.nb[n].w; delete DB.md.nb[n]; saveSoon(); return `✅ "${w}" is allowed in names again.`; });
+mdCmd('namebans', 'namebans   (the banned name parts)', 'Names', () => { const l = Object.values(DB.md.nb); return l.length ? `${l.length} banned name part(s):\n` + l.map(r => `  ${r.w}${r.why ? ' · ' + r.why : ''} (by ${r.by})`).join('\n') : 'No name part is banned.'; });
+mdCmd('nametest', 'nametest <name>   (would this name be allowed for a new account?)', 'Names', (c, a) => {
+  const nm = String(a[0] || '').trim(); if (!/^[A-Za-z0-9_]{3,16}$/.test(nm)) return 'A name has 3-16 letters, numbers or _.';
+  const why = mdNameWhy(nm); return (find(nm) ? '(that name is taken) ' : '') + (why ? `⛔ not allowed: ${why}` : '✅ allowed');
+});
+mdCmd('namescan', 'namescan [part]   (existing accounts whose names have a banned part, or the part you give)', 'Names', (c, a) => {
+  const parts = a[0] ? [mdNameForm(a[0])] : Object.keys(DB.md.nb); if (!parts.length || !parts[0]) return 'No banned part yet (nameban <part>), or give one: namescan <part>.';
+  const l = Object.values(DB.users).filter(u => { const n = mdNameForm(u.name); return parts.some(p => p && n.includes(p)); }).map(u => mdOwn(c, u));
+  return l.length ? `${l.length} account(s): ` + mdList(l, 30) : 'No account has it.';
+});
+mdCmd('namereserve', 'namereserve <name> [reason]   (nobody can make an account with exactly this name; look-alike signs count)', 'Names', (c, a) => {
+  const w = String(a[0] || '').slice(0, 16), n = mdNameForm(w); if (n.length < 3) return 'Give at least 3 letters or digits.';
+  DB.md.nres[n] = { w, by: c.user.name, t: Date.now(), why: mdReasonText(a.slice(1).join(' ')).slice(0, 100) }; saveSoon();
+  return `🏷️ The name "${w}" is reserved.${find(w) ? ' (an account with that name exists already and keeps it)' : ''}`;
+});
+mdCmd('namefree', 'namefree <name>   (give a reserved name back)', 'Names', (c, a) => { const n = mdNameForm(a[0]); if (!DB.md.nres[n]) return 'That name is not reserved.'; const w = DB.md.nres[n].w; delete DB.md.nres[n]; saveSoon(); return `✅ "${w}" can be used again.`; });
+mdCmd('namereserved', 'namereserved   (the reserved names)', 'Names', () => { const l = Object.values(DB.md.nres); return l.length ? `${l.length} reserved name(s):\n` + l.map(r => `  ${r.w}${r.why ? ' · ' + r.why : ''} (by ${r.by})`).join('\n') : 'No name is reserved.'; });
+/* ============================ v18.30: who may come in — lockdown, whitelist, caps, join message and quarantine ============================
+   All of it is decided in one place (MD.accessGate) that the sign-in and the sign-up call; staff (admins and owners) are never kept out, and nobody who is already online is thrown out by these switches.
+   Everything is OFF until a staff member switches it on. */
+if (!DB.md.ac || typeof DB.md.ac !== 'object') DB.md.ac = {};
+{ const A = DB.md.ac; if (!A.wl || typeof A.wl !== 'object') A.wl = { on: false, names: {} }; if (!A.wl.names || typeof A.wl.names !== 'object') A.wl.names = {}; for (const f of ['rc', 'maxp', 'regcap', 'qn', 'rgd']) if (!Number.isFinite(A[f])) A[f] = 0; if (typeof A.joinmsg !== 'string') A.joinmsg = ''; if (!Array.isArray(A.rg)) A.rg = []; }
+const MD_QSET = ['chat', 'whisper', 'trade', 'voice'];   // what a quarantined player cannot use: talking to others and trading (they can still play)
+MD.accessGate = (c, u, isReg, name) => {
+  const A = DB.md.ac, tail = A.joinmsg ? ' ' + A.joinmsg : '', now = Date.now();
+  if (isReg) {
+    if (A.wl.on && !A.wl.names[key(name || '')]) return { text: (A.lk ? 'The server is locked down' + (A.lk.why ? ': ' + A.lk.why : '') + '.' : 'The server is open to invited players only right now.') + tail };
+    if (A.rc) return { text: 'New accounts are paused right now' + (A.rcWhy ? ': ' + A.rcWhy : '') + '.' + tail };
+    if (A.regcap) { const n = A.rg.filter(t => now - t < 3600000).length; if (n >= A.regcap) return { text: 'Too many new accounts were made this hour. Please try again a little later.' + tail }; }
+    return null;
+  }
+  if (A.wl.on && !A.wl.names[key(u.name)]) return { text: (A.lk ? 'The server is locked down' + (A.lk.why ? ': ' + A.lk.why : '') + '.' : 'The server is open to invited players only right now.') + tail, keep: true };
+  if (A.maxp && !online.has(key(u.name))) { let n = 0; for (const x of online.values()) if (x.user && !mdIsStaff(x.user)) n++; if (n >= A.maxp) return { text: `The server is full right now (${A.maxp} players). Try again in a little while.` + tail, keep: true }; }
+  return null;
+};
+const mdOnLoginAc = MD.onLogin;
+MD.onLogin = (c, u) => {
+  const A = DB.md.ac;
+  if (c.how === 'register') {
+    const now = Date.now(); A.rg.push(now); if (A.rg.length > 500) A.rg.shift();
+    if (A.qn > 0 && !mdIsStaff(u)) mdQuar(MD_AUTO, u, { ms: A.qn * 6e4, e: now + A.qn * 6e4, why: 'a new account' }, true);
+    if (A.rgd > 0 && !A.rc && A.rg.filter(t => now - t < 6e5).length > A.rgd) {   // the raid guard: far too many new accounts in ten minutes → new accounts are paused until staff look
+      A.rc = 1; A.rcWhy = 'automatic: too many new accounts at once'; mdCase('regclose', 'server', MD_AUTO, A.rcWhy); mdLog('warn', `🛡️ raid guard: more than ${A.rgd} new accounts in 10 minutes, new accounts are paused (regopen opens them)`); saveSoon();
+      for (const x of onlineConns()) if (x.user.admin) toast(x, `🛡️ Raid guard: more than ${A.rgd} new accounts in 10 minutes. New accounts are paused (regopen opens them).`, 'bad');
+    }
+  }
+  return mdOnLoginAc(c, u);
+};
+const mdQuarOn = u => Boolean(u.md && u.md.rs && MD_QSET.some(f => u.md.rs[f] && u.md.rs[f].q && mdAct(u.md.rs[f])));
+function mdQuar(by, u, tr, auto) {
+  if (!u.md) u.md = {}; if (!u.md.rs) u.md.rs = {};
+  for (const f of MD_QSET) u.md.rs[f] = { e: tr.e, why: 'quarantine' + (tr.why ? ': ' + tr.why : ''), by: by.user.name, t: Date.now(), q: 1 };
+  const cs = mdCase('quarantine', u, by, tr.why, { e: tr.e }); saveSoon();
+  mdTell(u, `🧪 You are in quarantine ${tr.ms === 0 ? 'for now' : 'for ' + mdFmt(tr.ms)}${tr.why ? ' (' + tr.why + ')' : ''}: you can play, but chat, private messages, voice and trading are off until it ends.`, 'bad');
+  return cs;
+}
+
+mdCmd('lockdown', 'lockdown [on|off] [reason]   (switches the whitelist on with a reason: only whitelisted names and staff can sign in or make an account; everybody who is online now is whitelisted first)', 'Access', (c, a) => {
+  const A = DB.md.ac, v = mdFlOn(a[0]);
+  if (v === true) {
+    A.lk = { why: mdReasonText(a.slice(1).join(' ')).slice(0, 100), by: c.user.name, t: Date.now() }; A.wl.on = true; let n = 0;
+    for (const x of online.values()) if (x.user && !A.wl.names[key(x.user.name)]) { A.wl.names[key(x.user.name)] = { by: 'lockdown', t: Date.now() }; n++; }
+    mdCase('lockdown', 'server', c, A.lk.why, { x: 'on' }); mdLog('mod', `🔒 ${c.user.name} started a lockdown${A.lk.why ? ': ' + A.lk.why : ''}`); saveSoon();
+    return `🔒 LOCKDOWN is on${A.lk.why ? ': ' + A.lk.why : ''}. New accounts are refused and only whitelisted names and staff can sign in (${n} player(s) who are online were added to the whitelist so they can come back). lockdown off ends it.`;
+  }
+  if (v === false) { const was = Boolean(A.lk); A.wl.on = false; delete A.lk; if (was) mdCase('lockdown', 'server', c, '', { x: 'off' }); mdLog('mod', `🔓 ${c.user.name} ended the lockdown`); saveSoon(); return was ? '🔓 The lockdown is over: new accounts and sign-ins are open again (the whitelist names stay saved; whitelist on turns that mode back on).' : 'There was no lockdown.'; }
+  return A.lk ? `🔒 LOCKDOWN is on${A.lk.why ? ': ' + A.lk.why : ''} (started ${mdAgo(A.lk.t)} by ${A.lk.by}). lockdown off ends it.` : '🔓 No lockdown. (lockdown on [reason] starts one)';
+});
+mdCmd('access', 'access   (every switch that decides who may come in, in one list)', 'Access', () => {
+  const A = DB.md.ac, wn = Object.keys(A.wl.names).length;
+  return ['🚪 Who may come in:', `  lockdown: ${A.lk ? 'ON' + (A.lk.why ? ' (' + A.lk.why + ')' : '') : 'off'}`, `  new accounts: ${A.rc ? 'PAUSED' + (A.rcWhy ? ' (' + A.rcWhy + ')' : '') : 'open'}${A.regcap ? ` · at most ${A.regcap} per hour (${A.rg.filter(t => Date.now() - t < 3600000).length} this hour)` : ''}${DB.md.dvq ? ' · a browser tag is needed' : ''}`,
+    `  whitelist: ${A.wl.on ? 'ON' : 'off'} (${wn} name(s))`, `  player limit: ${A.maxp ? A.maxp : 'none'}`, `  new accounts start in quarantine: ${A.qn ? A.qn + ' minutes' : 'no'}`, `  message added to refusals: ${A.joinmsg || '(none)'}`, `  maintenance (the older switch): ${maintenance ? 'ON' : 'off'}`].join('\n');
+});
+mdCmd('regclose', 'regclose [reason]   (pause new accounts; players who already have one can still sign in)', 'Access', (c, a) => { const A = DB.md.ac; A.rc = 1; A.rcWhy = mdReasonText(a.join(' ')).slice(0, 100); mdCase('regclose', 'server', c, A.rcWhy); saveSoon(); return `⏸️ New accounts are paused${A.rcWhy ? ': ' + A.rcWhy : ''}. regopen opens them again.`; });
+mdCmd('regopen', 'regopen   (new accounts are allowed again)', 'Access', (c) => { const A = DB.md.ac; if (!A.rc) return 'New accounts were not paused.'; A.rc = 0; delete A.rcWhy; mdCase('regopen', 'server', c, ''); saveSoon(); return '▶️ New accounts are open again.'; });
+mdCmd('regcap', 'regcap <number|off>   (at most this many new accounts per hour for the whole server)', 'Access', (c, a) => { const A = DB.md.ac; if (/^(off|0|none)$/i.test(a[0] || '')) { A.regcap = 0; saveSoon(); return 'No limit on new accounts per hour.'; } if (!a[0]) return A.regcap ? `At most ${A.regcap} new accounts per hour (${A.rg.filter(t => Date.now() - t < 3600000).length} this hour).` : 'No limit on new accounts per hour.'; A.regcap = Math.floor(num(a[0], 0, 1, 10000)); saveSoon(); return `At most ${A.regcap} new accounts per hour from now on.`; });
+mdCmd('maxplayers', 'maxplayers <number|off>   (when this many players (not staff) are online, nobody else can sign in; staff always can)', 'Access', (c, a) => { const A = DB.md.ac; if (/^(off|0|none)$/i.test(a[0] || '')) { A.maxp = 0; saveSoon(); return 'No player limit.'; } if (!a[0]) return A.maxp ? `Player limit: ${A.maxp}.` : 'No player limit.'; A.maxp = Math.floor(num(a[0], 0, 1, 100000)); saveSoon(); return `Player limit: ${A.maxp} (players who are online now stay).`; });
+mdCmd('joinmsg', 'joinmsg <text|off>   (one sentence added to every "you cannot come in" message, for example where to find news)', 'Access', (c, a) => { const A = DB.md.ac; if (/^off$/i.test(a[0] || '') && a.length === 1) { A.joinmsg = ''; saveSoon(); return 'No extra sentence.'; } if (!a.length) return A.joinmsg ? `Extra sentence: ${A.joinmsg}` : 'No extra sentence (joinmsg <text>).'; A.joinmsg = mdReasonText(a.join(' ')).slice(0, 120); saveSoon(); return `Players who cannot come in will read: ${A.joinmsg}`; });
+
+mdCmd('regs', 'regs [hours]   (new accounts per hour, as a little bar chart; the server keeps the last 500 sign-ups)', 'Access', (c, a) => {
+  const h = Math.floor(num(a[0], 12, 1, 48)), A = DB.md.ac, now = Date.now(), rows = [];
+  for (let i = h - 1; i >= 0; i--) { const lo = now - (i + 1) * 36e5, hi = now - i * 36e5, n = A.rg.filter(t => t >= lo && t < hi).length; rows.push([i, n]); }
+  const mx = Math.max(1, ...rows.map(r => r[1])); return `New accounts per hour (last ${h}h, now at the bottom; ${A.rg.filter(t => now - t < 36e5).length} in the last hour):\n` + rows.map(([i, n]) => `  ${String(i).padStart(2)}h ago ${'█'.repeat(Math.round(n * 20 / mx))} ${n}`).join('\n');
+});
+mdCmd('raidguard', 'raidguard <number|off>   (when more than this many new accounts are made within 10 minutes, new accounts are paused by themselves and staff are told; regopen opens them again; off by default)', 'Access', (c, a) => {
+  const A = DB.md.ac; if (/^(off|0|none)$/i.test(a[0] || '')) { A.rgd = 0; saveSoon(); return 'The raid guard is off.'; }
+  if (!a[0]) return A.rgd ? `Raid guard: more than ${A.rgd} new accounts in 10 minutes pauses new accounts.` : 'The raid guard is off (raidguard <number>).';
+  A.rgd = Math.floor(num(a[0], 0, 1, 1000)); saveSoon(); mdLog('mod', `${c.user.name} set the raid guard to ${A.rgd} per 10 minutes`); return `🛡️ Raid guard: more than ${A.rgd} new accounts in 10 minutes will pause new accounts (regopen opens them again).`;
+});
+
+/* ---------- the whitelist ---------- */
+mdCmd('whitelist', 'whitelist [on|off]   (when on, only whitelisted names and staff can sign in or make an account)', 'Whitelist', (c, a) => {
+  const A = DB.md.ac, v = mdFlOn(a[0]); if (v !== null) { A.wl.on = v; if (!v) delete A.lk; saveSoon(); mdLog('mod', `${c.user.name} switched the whitelist ${v ? 'on' : 'off'}`); }
+  const n = Object.keys(A.wl.names).length; return `📋 Whitelist: ${A.wl.on ? 'ON' : 'off'} · ${n} name(s)${v === null ? '   (whitelist on|off · wladd <name> · wlfromonline)' : ' now'}.${v === true && !n ? '\n  ⚠️ The list is empty: only staff can come in (wlfromonline adds everybody who is online).' : ''}`;
+});
+mdCmd('wladd', 'wladd <name> [name ...]   (add up to 20 names to the whitelist; the account does not need to exist yet)', 'Whitelist', (c, a) => { const A = DB.md.ac, add = []; for (const w of a.slice(0, 20)) { const n = key(String(w).replace(/^@/, '')); if (/^[a-z0-9_]{3,16}$/.test(n) && !A.wl.names[n]) { A.wl.names[n] = { by: c.user.name, t: Date.now() }; add.push(n); } } saveSoon(); return add.length ? `📋 Whitelisted: ${add.join(', ')}` : 'Nothing was added (names are 3-16 letters, numbers or _, and may be listed already).'; });
+mdCmd('wldel', 'wldel <name>   (take a name off the whitelist)', 'Whitelist', (c, a) => { const A = DB.md.ac, n = key(String(a[0] || '').replace(/^@/, '')); if (!A.wl.names[n]) return 'That name is not on the whitelist.'; delete A.wl.names[n]; saveSoon(); return `📋 ${n} is not whitelisted any more.`; });
+mdCmd('wllist', 'wllist   (the whitelisted names)', 'Whitelist', () => { const l = Object.keys(DB.md.ac.wl.names).sort(); return l.length ? `${l.length} whitelisted name(s):\n  ` + mdList(l.map(k => { const v = find(k); return v ? mdAltName(k) : k + ' (no account yet)'; }), 80) : 'The whitelist is empty.'; });
+mdCmd('wlclear', 'wlclear   (owner: empty the whitelist)', 'Whitelist', (c) => { const A = DB.md.ac, n = Object.keys(A.wl.names).length; A.wl.names = {}; mdCase('wlclear', 'server', c, ''); saveSoon(); return `📋 Removed ${n} name(s) from the whitelist.`; }, { owner: true });
+mdCmd('wlcheck', 'wlcheck <name>   (is this name on the whitelist, and would they get in right now?)', 'Whitelist', (c, a) => {
+  const A = DB.md.ac, n = key(String(a[0] || '').replace(/^@/, '')), u = find(n), on = Boolean(A.wl.names[n]);
+  const why = []; if (u && banned(n)) why.push('banned'); if (A.wl.on && !on && !mdIsStaff(u)) why.push('the whitelist is on and they are not on it'); if (u && A.maxp) why.push('(the player limit may apply when the server is full)');
+  return `${u ? u.name : n}: ${on ? 'on the whitelist' : 'not on the whitelist'}${u ? '' : ' (no such account yet)'} · ${why.length ? 'cannot come in: ' + why.join('; ') : 'can come in'}.`;
+});
+mdCmd('wlfromonline', 'wlfromonline   (add everybody who is online right now to the whitelist)', 'Whitelist', (c) => { const A = DB.md.ac; let n = 0; for (const x of online.values()) if (x.user && !A.wl.names[key(x.user.name)]) { A.wl.names[key(x.user.name)] = { by: c.user.name, t: Date.now() }; n++; } saveSoon(); return `📋 Added ${n} player(s) who are online. The list has ${Object.keys(A.wl.names).length} name(s).`; });
+
+/* ---------- quarantine ---------- */
+mdCmd('quarantine', 'quarantine <user> [time] [reason]   (the player can play, but chat, private messages, voice and trading are off; default 1 hour)', 'Quarantine', (c, a) => {
+  const r = mdWho(c, a[0], true); if (r.err) return r.err; const tr = mdTR(a.slice(1), 60 * 6e4); tr.why = mdReasonText(tr.why);
+  const cs = mdQuar(c, r.u, tr); return `🧪 ${mdOwn(c, r.u)} is in quarantine ${tr.ms === 0 ? 'until it is lifted' : 'for ' + mdFmt(tr.ms)}${tr.why ? ': ' + tr.why : ''} (case #${cs.id}). (chat, private messages, voice and trading are off)`;
+});
+mdCmd('unquarantine', 'unquarantine <user>   (end a quarantine)', 'Quarantine', (c, a) => {
+  const r = mdWho(c, a[0], false); if (r.err) return r.err; const u = r.u; if (!mdQuarOn(u)) return `${u.name} is not in quarantine.`;
+  for (const f of MD_QSET) if (u.md.rs[f] && u.md.rs[f].q) delete u.md.rs[f]; mdCase('unquarantine', u, c, ''); mdTell(u, '✅ Your quarantine is over.', 'good'); saveSoon(); return `✅ ${u.name} is out of quarantine.`;
+});
+mdCmd('quarantined', 'quarantined   (who is in quarantine and for how long)', 'Quarantine', () => {
+  const l = Object.values(DB.users).filter(mdQuarOn).map(u => { const r = u.md.rs[MD_QSET.find(f => u.md.rs[f] && u.md.rs[f].q)]; return `  ${mdOwn(null, u)}: ${mdLeftN(r)}${r.why ? ' · ' + r.why : ''}`; });
+  return l.length ? `${l.length} player(s) in quarantine:\n` + l.slice(0, 60).join('\n') : 'Nobody is in quarantine.';
+});
+mdCmd('quarantinenew', 'quarantinenew <minutes|off>   (every NEW account starts in quarantine for this long; off by default)', 'Quarantine', (c, a) => {
+  const A = DB.md.ac; if (/^(off|0|no)$/i.test(a[0] || '')) { A.qn = 0; saveSoon(); return 'New accounts start normally.'; }
+  if (!a[0]) return A.qn ? `New accounts start in quarantine for ${A.qn} minutes.` : 'New accounts start normally (quarantinenew <minutes>).';
+  A.qn = Math.floor(num(a[0], 0, 1, 10080)); saveSoon(); mdLog('mod', `${c.user.name} set quarantine for new accounts to ${A.qn} minutes`); return `🧪 New accounts start in quarantine for ${A.qn} minutes (chat, private messages, voice and trading are off until it ends).`;
+});
+/* ============================ v18.30: staff tools — duty, handover notes, a to-do list, pings and a few numbers about the work ============================ */
+for (const [f, d] of [['duty', {}], ['ho', []], ['todo', []]]) if (!DB.md[f] || typeof DB.md[f] !== typeof d) DB.md[f] = d;
+for (const f of ['hoN', 'todoN']) if (!Number.isFinite(DB.md[f])) DB.md[f] = 0;
+const mdStaffAll = () => Object.values(DB.users).filter(mdIsStaff);
+const mdStaffTag = u => (u.owner ? '👑' : '🛡️');
+const mdOnLoginSt = MD.onLogin;
+MD.onLogin = (c, u) => {
+  const r = mdOnLoginSt(c, u);
+  if (mdIsStaff(u)) setTimeout(() => {
+    try {
+      if (c.closed || c.user !== u) return;
+      const n = DB.md.ho.filter(x => !x.done).length, t = DB.md.todo.filter(x => !x.done && (!x.to || key(x.to) === key(u.name))).length;
+      if (n || t) toast(c, `📝 ${n} handover note(s) and ${t} open task(s) for the staff (handovers · todos)`, 'good');
+    } catch (_) { /* gone */ }
+  }, 4000);
+  return r;
+};
+mdCmd('onduty', 'onduty [note]   (tell the other staff you are watching the server now; the note says what you are doing)', 'Staff Duty', (c, a) => {
+  const note = mdReasonText(a.join(' ')).slice(0, 60); DB.md.duty[key(c.user.name)] = { on: true, t: Date.now(), note }; saveSoon();
+  mdLog('staff', `🟢 ${c.user.name} is on duty${note ? ': ' + note : ''}`); return `🟢 You are on duty${note ? ': ' + note : ''}.`;
+});
+mdCmd('offduty', 'offduty   (tell the other staff you are done for now)', 'Staff Duty', (c) => {
+  const k = key(c.user.name); if (!(DB.md.duty[k] && DB.md.duty[k].on)) return 'You were not on duty.';
+  DB.md.duty[k] = { on: false, t: Date.now(), note: '' }; saveSoon(); mdLog('staff', `⚪ ${c.user.name} is off duty`); return '⚪ You are off duty.';
+});
+mdCmd('duty', 'duty   (every admin and owner: on duty or not, online or not)', 'Staff Duty', () => {
+  const l = mdStaffAll().sort((x, y) => (online.has(key(y.name)) - online.has(key(x.name))) || key(x.name).localeCompare(key(y.name)));
+  return `Staff (${l.length}):\n` + l.slice(0, 60).map(u => { const d = DB.md.duty[key(u.name)], on = online.has(key(u.name)); return `  ${d && d.on ? '🟢' : '⚪'} ${u.name} ${mdStaffTag(u)} · ${d && d.on ? 'on duty since ' + mdAgo(d.t) + (d.note ? ' · ' + d.note : '') : 'off duty'} · ${on ? 'online' : 'last seen ' + (u.lastSeen ? mdAgo(u.lastSeen) : 'never')}`; }).join('\n');
+});
+mdCmd('handover', 'handover <text>   (a note for the staff who come next: what is going on, who to watch)', 'Staff Tasks', (c, a) => {
+  const text = mdReasonText(a.join(' ')).slice(0, 200); if (text.length < 3) return 'Write the note: handover <text>';
+  const e = { id: ++DB.md.hoN, by: c.user.name, t: Date.now(), text, done: 0 }; DB.md.ho.push(e); if (DB.md.ho.length > 100) DB.md.ho.shift(); saveSoon();
+  mdLog('staff', `📝 handover #${e.id} from ${c.user.name}`); return `📝 Handover note #${e.id} saved. (handovers lists them, handoverdone ${e.id} closes it)`;
+});
+mdCmd('handovers', 'handovers [all]   (the open handover notes, newest first; "all" includes the done ones)', 'Staff Tasks', (c, a) => {
+  const all = /^all$/i.test(a[0] || ''), l = DB.md.ho.filter(x => all || !x.done).slice(-20).reverse();
+  return l.length ? l.map(x => `  #${x.id} [${mdClock(x.t)}] ${x.by}: ${x.text}${x.done ? ' ✅ done by ' + x.dby : ''}`).join('\n') : 'No open handover notes.';
+});
+mdCmd('handoverdone', 'handoverdone <number|all>   (mark a handover note as read and done)', 'Staff Tasks', (c, a) => {
+  const w = String(a[0] || ''); let n = 0;
+  for (const x of DB.md.ho) if (!x.done && (/^all$/i.test(w) || x.id === Math.floor(Number(w.replace(/^#/, ''))))) { x.done = 1; x.dby = c.user.name; n++; }
+  if (n) saveSoon(); return n ? `✅ ${n} note(s) closed.` : 'No open note with that number.';
+});
+mdCmd('todo', 'todo [@staff] <text>   (add a job to the shared staff to-do list; @name gives it to one person)', 'Staff Tasks', (c, a) => {
+  let to = ''; const w = a.slice(); if (w[0] && /^@[A-Za-z0-9_]{3,16}$/.test(w[0])) { const t = mdFind(w[0]); if (!t || !mdIsStaff(t)) return 'That name is not a staff member.'; to = t.name; w.shift(); }
+  const text = mdReasonText(w.join(' ')).slice(0, 160); if (text.length < 3) return 'What is the job? todo [@staff] <text>';
+  const e = { id: ++DB.md.todoN, by: c.user.name, t: Date.now(), text, to, done: 0 }; DB.md.todo.push(e); if (DB.md.todo.length > 200) DB.md.todo.shift(); saveSoon();
+  const tc = to && online.get(key(to)); if (tc && tc !== c) toast(tc, `📝 ${c.user.name} gave you a job: ${text}`, 'good');
+  return `📝 Job #${e.id} added${to ? ' for ' + to : ''}.`;
+});
+mdCmd('todos', 'todos [mine|all|done]   (the open jobs; "mine" shows the ones given to you or to everybody)', 'Staff Tasks', (c, a) => {
+  const m = key(a[0] || ''), me = key(c.user.name);
+  const l = DB.md.todo.filter(x => m === 'done' ? x.done : m === 'all' ? true : !x.done && (m !== 'mine' || !x.to || key(x.to) === me)).slice(-25).reverse();
+  return l.length ? l.map(x => `  #${x.id} ${x.done ? '✅' : '⬜'} ${x.text}${x.to ? ' → ' + x.to : ''} (from ${x.by}, ${mdAgo(x.t)}${x.done ? ', done by ' + x.dby : ''})`).join('\n') : 'No jobs here.';
+});
+mdCmd('tododone', 'tododone <number>   (a job is done)', 'Staff Tasks', (c, a) => { const x = DB.md.todo.find(e => e.id === Math.floor(Number(String(a[0] || '').replace(/^#/, '')))); if (!x) return 'No job with that number.'; if (x.done) return 'That job is done already.'; x.done = 1; x.dby = c.user.name; saveSoon(); return `✅ Job #${x.id} is done.`; });
+mdCmd('tododel', 'tododel <number>   (remove a job; only the one who wrote it, or an owner)', 'Staff Tasks', (c, a) => {
+  const i = DB.md.todo.findIndex(e => e.id === Math.floor(Number(String(a[0] || '').replace(/^#/, '')))); if (i < 0) return 'No job with that number.';
+  if (key(DB.md.todo[i].by) !== key(c.user.name) && !c.user.owner) return 'Only the one who wrote the job, or an owner, can remove it.'; const x = DB.md.todo.splice(i, 1)[0]; saveSoon(); return `🗑️ Job #${x.id} removed.`;
+});
+mdCmd('todoassign', 'todoassign <number> <staff|nobody>   (give a job to one staff member, or back to everybody)', 'Staff Tasks', (c, a) => {
+  const x = DB.md.todo.find(e => e.id === Math.floor(Number(String(a[0] || '').replace(/^#/, '')))); if (!x) return 'No job with that number.';
+  if (/^(nobody|all|everybody)$/i.test(a[1] || '')) { x.to = ''; saveSoon(); return `Job #${x.id} is for everybody now.`; }
+  const t = mdFind(a[1]); if (!t || !mdIsStaff(t)) return 'That name is not a staff member.'; x.to = t.name; saveSoon();
+  const tc = online.get(key(t.name)); if (tc && tc !== c) toast(tc, `📝 ${c.user.name} gave you job #${x.id}: ${x.text}`, 'good'); return `Job #${x.id} is for ${t.name} now.`;
+});
+const mdNm0 = u => `${u.name}${u.owner ? ' 👑' : u.admin ? ' 🛡️' : ''}`;
+mdCmd('notice', 'notice <user> <text>   (a private message from the staff that pops up for one player; it is not a sanction)', 'Staff Duty', (c, a) => {
+  const t = mdFind(a[0]); if (!t) return 'No such player.'; const tc = online.get(key(t.name)); if (!tc) return `${t.name} is not online.`;
+  const text = mdReasonText(a.slice(1).join(' ')).slice(0, 160); if (!text) return 'What should it say? notice <user> <text>'; toast(tc, `📩 Staff: ${text}`, 'good'); mdLog('staff', `📩 ${c.user.name} → ${t.name}: ${text}`); return `📩 Sent to ${t.name}.`;
+});
+mdCmd('inactive', 'inactive [days]   (how many accounts have not been here for a long time, and the longest-away ones; default 60 days)', 'Staff Duty', (c, a) => {
+  const d = Math.floor(num(a[0], 60, 1, 3650)), lim = Date.now() - d * 864e5, l = Object.values(DB.users).filter(u => !online.has(key(u.name)) && (u.lastSeen || u.created || 0) < lim).sort((x, y) => (x.lastSeen || x.created || 0) - (y.lastSeen || y.created || 0));
+  return l.length ? `${l.length} account(s) not seen for ${d} days or more (of ${Object.keys(DB.users).length}); the longest away:\n` + l.slice(0, 8).map(u => `  ${mdNm0(u)} · ${mdAgo(u.lastSeen || u.created || 0)}`).join('\n') : `Every account was here in the last ${d} days.`;
+});
+let mdPingTimes = new Map();
+mdCmd('staffping', 'staffping <text>   (a message that pops up for every staff member who is online; once every 5 seconds)', 'Staff Duty', (c, a) => {
+  const text = mdReasonText(a.join(' ')).slice(0, 140); if (!text) return 'What should it say? staffping <text>';
+  const now = Date.now(), k = key(c.user.name); if (now - (mdPingTimes.get(k) || 0) < 5000) return 'Wait a few seconds between pings.'; mdPingTimes.set(k, now);
+  let n = 0; for (const x of onlineConns()) if (x.user.admin && x !== c) { toast(x, `📣 ${c.user.name}: ${text}`, 'good'); n++; }
+  mdLog('staff', `📣 ${c.user.name} pinged the staff: ${text}`); return `📣 Sent to ${n} other staff member(s) who are online.`;
+});
+mdCmd('staffstats', 'staffstats [staff] [hours]   (what one staff member did lately: commands and cases by kind; default you, 24 hours)', 'Staff Duty', (c, a) => {
+  const u = a[0] && !/^\d+$/.test(a[0]) ? mdFind(a[0]) : c.user; if (!u || !mdIsStaff(u)) return 'No such staff member.';
+  const h = Math.floor(num(/^\d+$/.test(a[0] || '') ? a[0] : a[1], 24, 1, 720)), since = Date.now() - h * 36e5, k = key(u.name);
+  const au = DB.audit.filter(e => key(e.by) === k && e.t >= since), cs = DB.cases.filter(e => key(e.by) === k && e.t >= since), kinds = {}; for (const e of cs) kinds[e.k] = (kinds[e.k] || 0) + 1;
+  const ks = Object.entries(kinds).sort((x, y) => y[1] - x[1]).map(([x, n]) => `${n} ${x}`).join(', ');
+  return `${u.name} ${mdStaffTag(u)} in the last ${h}h: ${au.length} command(s) · ${cs.length} case(s)${ks ? ': ' + ks : ''}${au.length ? ' · last command ' + mdAgo(au[au.length - 1].t) : ''}`;
+});
+mdCmd('stafftop', 'stafftop [hours]   (which staff members did the most lately: commands and cases)', 'Staff Duty', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 720)), since = Date.now() - h * 36e5, m = {};
+  for (const e of DB.audit) if (e.t >= since) (m[key(e.by)] = m[key(e.by)] || { n: e.by, c: 0, k: 0 }).c++;
+  for (const e of DB.cases) if (e.t >= since) (m[key(e.by)] = m[key(e.by)] || { n: e.by, c: 0, k: 0 }).k++;
+  const l = Object.values(m).sort((x, y) => (y.c + y.k) - (x.c + x.k)).slice(0, 10);
+  return l.length ? `Busiest staff, last ${h}h:\n` + l.map((x, i) => `  ${i + 1}. ${x.n}: ${x.c} command(s) · ${x.k} case(s)`).join('\n') : `No staff action in the last ${h}h.`;
+});
+mdCmd('quietstaff', 'quietstaff [days]   (staff who have not been online for a while; default 14 days)', 'Staff Duty', (c, a) => {
+  const d = Math.floor(num(a[0], 14, 1, 3650)), lim = Date.now() - d * 864e5;
+  const l = mdStaffAll().filter(u => !online.has(key(u.name)) && (u.lastSeen || 0) < lim).sort((x, y) => (x.lastSeen || 0) - (y.lastSeen || 0));
+  return l.length ? `${l.length} staff member(s) not seen for ${d} days or more:\n` + l.slice(0, 40).map(u => `  ${u.name} ${mdStaffTag(u)} · ${u.lastSeen ? 'last seen ' + mdAgo(u.lastSeen) : 'never seen'}`).join('\n') : `Every staff member was here in the last ${d} days.`;
+});
+/* ============================ v18.30: economy checks — who is rich, who got rich fast, which trades were big or lopsided ============================
+   These commands only READ: nothing here takes or gives anybody anything (and owner inventories stay untouchable anyway). Trade points are the same points the trade window shows. */
+const mdWorth = u => { let s = 0; try { for (const id of Object.keys(u.pets || {})) s += tvPet(id) * (u.pets[id] | 0); } catch (_) { /* a pet without points */ } return Math.round(s); };
+const mdPetN = u => Object.values(u.pets || {}).reduce((x, n) => x + (n | 0), 0);
+const mdNum = n => Number(n || 0).toLocaleString('en-US');
+const mdNm = u => `${u.name}${u.owner ? ' 👑' : u.admin ? ' 🛡️' : ''}`;
+const mdIsStf = u => Boolean(u && (u.owner || u.admin));   // staff hold what the admin tools gave them: the rankings leave them out unless the word staff is added
+const mdStaffArg = a => a.some(x => /^(staff|all)$/i.test(String(x)));
+const mdLeftOut = (hid, inc) => (hid && !inc ? `\n  (${hid} staff account(s) left out · add the word staff to include them)` : '');
+const MD_SNAP = [];   // the coins of everybody every 10 minutes, the last 7 (kept in memory only: moneyjumps)
+function mdSnap() { const m = {}; for (const [k, u] of Object.entries(DB.users)) m[k] = u.coins | 0; MD_SNAP.push({ t: Date.now(), m }); if (MD_SNAP.length > 7) MD_SNAP.shift(); }
+mdSnap(); setInterval(mdSnap, process.env.MD_FAST ? 1500 : 600000).unref();
+const mdTop = (c, a, fld, label) => {
+  const n = Math.floor(num(a[0], 10, 1, 30)), inc = mdStaffArg(a), all = Object.values(DB.users).filter(u => (u[fld] | 0) > 0);
+  const l = all.filter(u => inc || !mdIsStf(u)).sort((x, y) => (y[fld] | 0) - (x[fld] | 0)).slice(0, n), hid = all.filter(mdIsStf).length;
+  return (l.length ? l.map((u, i) => `  ${i + 1}. ${mdNm(u)} — ${mdNum(u[fld])} ${label}`).join('\n') : 'Nobody has any.') + mdLeftOut(hid, inc);
+};
+mdCmd('richest', 'richest [count] [staff]   (the players with the most coins; staff are left out unless you add the word staff)', 'Economy Checks', (c, a) => mdTop(c, a, 'coins', 'coins'));
+mdCmd('richestdr', 'richestdr [count] [staff]   (the players with the most drapkins; staff are left out unless you add the word staff)', 'Economy Checks', (c, a) => mdTop(c, a, 'drapkins', 'drapkins'));
+mdCmd('wealth', 'wealth <user>   (coins, drapkins, pets and what the pets are worth in trade points)', 'Economy Checks', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.';
+  return `${mdNm(u)}: level ${u.level | 0} · ${mdNum(u.coins)} coins · ${mdNum(u.drapkins)} drapkins · ${mdNum(u.flakes)} flakes · ${mdNum(u.dust)} dust · ${mdNum(mdPetN(u))} pets (about ${mdNum(mdWorth(u))} trade points) · ${u.tc | 0} trade(s) · account ${mdAgo(u.created || Date.now()).replace(' ago', ' old')}`;
+});
+mdCmd('topworth', 'topworth [count] [staff]   (the players whose pets are worth the most trade points; staff are left out unless you add the word staff)', 'Economy Checks', (c, a) => {
+  const n = Math.floor(num(a[0], 10, 1, 30)), inc = mdStaffArg(a), all = Object.values(DB.users).map(u => [u, mdWorth(u)]).filter(x => x[1] > 0);
+  const l = all.filter(x => inc || !mdIsStf(x[0])).sort((x, y) => y[1] - x[1]).slice(0, n), hid = all.filter(x => mdIsStf(x[0])).length;
+  return (l.length ? l.map(([u, w], i) => `  ${i + 1}. ${mdNm(u)} — ${mdNum(w)} points · ${mdNum(mdPetN(u))} pets`).join('\n') : 'Nobody has tradable pets.') + mdLeftOut(hid, inc);
+});
+mdCmd('moneyjumps', 'moneyjumps [minutes] [count] [staff]   (who gained the most coins lately (staff are left out unless you add the word staff); the server takes a picture of everybody\'s coins every 10 minutes and keeps 7)', 'Economy Checks', (c, a) => {
+  const mins = Math.floor(num(a[0], 60, 1, 70)), n = Math.floor(num(a[1], 8, 1, 30)), inc = mdStaffArg(a), since = Date.now() - mins * 6e4;
+  const base = MD_SNAP.find(s => s.t >= since) || MD_SNAP[0]; if (!base) return 'No picture yet.';
+  const rows = []; for (const [k, u] of Object.entries(DB.users)) { const was = base.m[k]; if (was === undefined || (!inc && mdIsStf(u))) continue; const d = (u.coins | 0) - was; if (d > 0) rows.push([u, was, d]); }
+  rows.sort((x, y) => y[2] - x[2]); const span = mdFmt(Date.now() - base.t);
+  return rows.length ? `Biggest coin gains over the last ${span}${base.t > since ? ' (the server has not been up longer)' : ''}:\n` + rows.slice(0, n).map(([u, was, d]) => `  ${mdNm(u)}: +${mdNum(d)} (${mdNum(was)} → ${mdNum(u.coins)})`).join('\n') : `Nobody gained coins in the last ${span}.`;
+});
+mdCmd('bigtrades', 'bigtrades [count]   (the finished trades with the most points in them)', 'Economy Checks', (c, a) => {
+  const n = Math.floor(num(a[0], 8, 1, 30)), l = DB.trades.slice().sort((x, y) => ((y.pa | 0) + (y.pb | 0)) - ((x.pa | 0) + (x.pb | 0))).slice(0, n);
+  return l.length ? l.map(x => `  [${mdClock(x.t)}] ${x.a} gave [${x.ga}] (${mdNum(x.pa)} pts) ⇄ ${x.b} gave [${x.gb}] (${mdNum(x.pb)} pts)`).join('\n') : 'No finished trades.';
+});
+mdCmd('unfairtrades', 'unfairtrades [count] [minpoints]   (the trades where one side got much more than it gave; default: at least 50 points in all)', 'Economy Checks', (c, a) => {
+  const n = Math.floor(num(a[0], 8, 1, 30)), minp = Math.floor(num(a[1], 50, 1, 1e9));
+  const l = DB.trades.map(x => { const p = x.pa | 0, q = x.pb | 0, big = Math.max(p, q); return { x, gap: Math.abs(p - q), ratio: big ? Math.abs(p - q) / big : 0, tot: p + q }; }).filter(e => e.tot >= minp && e.gap > 0).sort((u, v) => v.ratio - u.ratio || v.gap - u.gap).slice(0, n);
+  return l.length ? l.map(({ x, gap }) => `  [${mdClock(x.t)}] ${x.a} gave ${mdNum(x.pa)} pts, ${x.b} gave ${mdNum(x.pb)} pts → ${(x.pa | 0) > (x.pb | 0) ? x.b : x.a} got ${mdNum(gap)} more`).join('\n') : 'No lopsided trade found.';
+});
+mdCmd('tradewith', 'tradewith <user> <user> [count]   (the trades between two players)', 'Economy Checks', (c, a) => {
+  const u = mdFind(a[0]), v = mdFind(a[1]); if (!u || !v) return 'Name two players: tradewith <user> <user>';
+  const l = DB.trades.filter(x => (key(x.a) === key(u.name) && key(x.b) === key(v.name)) || (key(x.a) === key(v.name) && key(x.b) === key(u.name))).slice(-Math.floor(num(a[2], 10, 1, 30))).reverse();
+  return l.length ? `${l.length} trade(s) between ${u.name} and ${v.name}:\n` + l.map(x => `  [${mdClock(x.t)}] ${x.a} gave [${x.ga}] ⇄ ${x.b} gave [${x.gb}]`).join('\n') : `${u.name} and ${v.name} never traded (in the trades the server keeps: the last ${DB.trades.length}).`;
+});
+mdCmd('tradepartners', 'tradepartners <user> [count]   (who a player traded with the most)', 'Economy Checks', (c, a) => {
+  const u = mdFind(a[0]); if (!u) return 'No such player.'; const k = key(u.name), m = {};
+  for (const x of DB.trades) if (key(x.a) === k || key(x.b) === k) { const o = key(x.a) === k ? x.b : x.a; m[o] = (m[o] || 0) + 1; }
+  const l = Object.entries(m).sort((p, q) => q[1] - p[1]).slice(0, Math.floor(num(a[1], 8, 1, 30)));
+  return l.length ? `${u.name} traded with:\n` + l.map(([o, n]) => `  ${o}: ${n} trade(s)`).join('\n') : `${u.name} has no trade in the ones the server keeps.`;
+});
+mdCmd('tradestats', 'tradestats [hours]   (how many trades, how many points, who traded the most)', 'Economy Checks', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 720)), since = Date.now() - h * 36e5, l = DB.trades.filter(x => x.t >= since), m = {}; let pts = 0;
+  for (const x of l) { pts += (x.pa | 0) + (x.pb | 0); m[x.a] = (m[x.a] || 0) + 1; m[x.b] = (m[x.b] || 0) + 1; }
+  const top = Object.entries(m).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([n, k]) => `${n} (${k})`).join(', ');
+  return `Last ${h}h: ${l.length} finished trade(s) · ${mdNum(pts)} points moved${top ? ' · most active: ' + top : ''} · trading is ${DB.tradeOff ? 'OFF' : 'on'} (the server keeps the last ${DB.trades.length} trades).`;
+});
+mdCmd('newrich', 'newrich [hours] [coins] [staff]   (accounts made in the last hours (default 24) that already hold at least this many coins (default 100000); staff are left out unless you add the word staff)', 'Economy Checks', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 8760)), min = Math.floor(num(a[1], 100000, 1, 1e12)), inc = mdStaffArg(a), since = Date.now() - h * 36e5;
+  const l = Object.values(DB.users).filter(u => (inc || !mdIsStf(u)) && (u.created || 0) >= since && (u.coins | 0) >= min).sort((x, y) => (y.coins | 0) - (x.coins | 0)).slice(0, 20);
+  return l.length ? `${l.length} young account(s) with ${mdNum(min)} coins or more:\n` + l.map(u => `  ${mdNm(u)} — ${mdNum(u.coins)} coins · made ${mdAgo(u.created)}`).join('\n') : `No account made in the last ${h}h holds ${mdNum(min)} coins.`;
+});
+mdCmd('economy', 'economy   (the whole server in numbers: coins, pets, how rich the richest are)', 'Economy Checks', () => {
+  const us = Object.values(DB.users), pl = us.filter(u => !mdIsStf(u)), co = pl.map(u => u.coins | 0).sort((x, y) => y - x), sum = co.reduce((x, y) => x + y, 0), top = Math.max(1, Math.ceil(co.length / 100));
+  const own = us.filter(mdIsStf).reduce((x, u) => x + (u.coins | 0), 0), topSum = co.slice(0, top).reduce((x, y) => x + y, 0), med = co.length ? co[Math.floor(co.length / 2)] : 0;
+  return [`💰 ${us.length} accounts: ${pl.length} players · ${us.filter(u => u.owner).length} owner(s) · ${us.filter(u => u.admin && !u.owner).length} admin(s)`, `  coins held by players: ${mdNum(sum)} · average ${mdNum(co.length ? Math.round(sum / co.length) : 0)} · middle ${mdNum(med)} · richest 1% (${top}) hold ${sum ? Math.round(topSum * 100 / sum) : 0}%`,
+    `  coins held by staff (left out above): ${mdNum(own)} · drapkins held by players: ${mdNum(pl.reduce((x, u) => x + (u.drapkins | 0), 0))}`, `  pets held by players: ${mdNum(pl.reduce((x, u) => x + mdPetN(u), 0))} · trades kept: ${DB.trades.length}`].join('\n');
+});
+/* ============================ v18.30: room tools — list, look into, message and close rooms; idle players ============================
+   A room is a Fun Room / world (code like ABCD) or an arcade table (a code, or #number when it has none). Closing a room takes every human out through the normal "leave" path, so stakes,
+   scores and records are settled the way they always are, and then the empty room is removed. Nothing here punishes anybody (eject / mute / ban do that). */
+function mdRoomFind(w) {   // "ABCD" or "#12" → { k: 'fun'|'arcade', r }
+  const s = String(w || '').trim(); if (!s) return null;
+  if (/^#\d+$/.test(s)) { const r = arcRooms.get(Number(s.slice(1))); return r ? { k: 'arcade', r } : null; }
+  const code = s.toUpperCase();
+  for (const r of xwRooms.values()) if (r.code === code) return { k: 'fun', r };
+  for (const r of arcRooms.values()) if (r.code && r.code === code) return { k: 'arcade', r };
+  return null;
+}
+const mdRoomHumans = x => x.k === 'fun' ? xwAudience(x.r).filter(c => c.user) : x.r.seats.filter(s => s.c && s.c.user).map(s => s.c);
+const mdRoomLabel = x => x.k === 'fun' ? `${x.r.code} · Fun Room "${String(x.r.n || x.r.w || '?').slice(0, 30)}"` : `${x.r.code || '#' + x.r.id} · ${x.r.ty && x.r.ty.n ? x.r.ty.n : 'arcade table'}${x.r.stake ? ' · stake ' + x.r.stake : ''}`;
+function mdRoomAll(kind) { const l = []; if (!kind || kind === 'fun') for (const r of xwRooms.values()) l.push({ k: 'fun', r }); if (!kind || kind === 'arcade') for (const r of arcRooms.values()) l.push({ k: 'arcade', r }); return l; }
+mdCmd('roomlist', 'roomlist [fun|arcade]   (every open room: code, game, who is in it)', 'Room Control', (c, a) => {
+  const kind = /^(fun|funroom|worlds?)$/i.test(a[0] || '') ? 'fun' : /^arcade$/i.test(a[0] || '') ? 'arcade' : '', l = mdRoomAll(kind);
+  return l.length ? `${l.length} room(s):\n` + l.slice(0, 50).map(x => `  ${mdRoomLabel(x)} · ${mdRoomHumans(x).length} player(s): ${mdList(mdRoomHumans(x).map(h => h.user.name), 6) || '—'}`).join('\n') + (l.length > 50 ? `\n  … and ${l.length - 50} more` : '') : 'No room is open.';
+});
+mdCmd('roominfo', 'roominfo <code|#number>   (who is in a room, who hosts it, what state it is in)', 'Room Control', (c, a) => {
+  const x = mdRoomFind(a[0]); if (!x) return 'No such room. (roomlist shows them)'; const hs = mdRoomHumans(x);
+  const host = x.k === 'fun' ? x.r.host : (x.r.seats[x.r.host] ? arcSeatName(x.r.seats[x.r.host]) : '?'), st = x.k === 'fun' ? x.r.ph : x.r.st, bots = x.k === 'fun' ? xwPlayers(x.r).filter(p => p.bot).length : x.r.seats.filter(s => !s.c).length;
+  return `${mdRoomLabel(x)}\n  host: ${host || '—'} · state: ${st || '?'} · ${hs.length} player(s): ${mdList(hs.map(h => h.user.name), 12) || '—'} · ${bots} bot(s)${x.k === 'fun' && x.r.t0 ? ' · open ' + mdFmt(Date.now() - x.r.t0) : ''}${x.k === 'arcade' && x.r.born ? ' · open ' + mdFmt(Date.now() - x.r.born) : ''}`;
+});
+function mdRoomClose(x, why) {
+  const hs = mdRoomHumans(x).slice(); let n = 0;
+  for (const h of hs) { try { toast(h, `🚪 Staff closed this room${why ? ': ' + why : ''}.`, 'bad'); leaveAll(h); n++; } catch (e) { console.error('closeroom', e && e.message); } }
+  if (x.k === 'fun' && xwRooms.has(x.r.id)) xwCloseRoom(x.r);
+  if (x.k === 'arcade' && arcRooms.has(x.r.id) && !arcHumans(x.r)) { for (const sp of x.r.specs) { sp.arc = null; try { sp.send({ t: 'arcleft' }); } catch (_) { /* gone */ } } x.r.specs.clear(); arcRooms.delete(x.r.id); }
+  return n;
+}
+mdCmd('closeroom', 'closeroom <code|#number> [reason]   (everybody in the room is taken out the normal way and the room is removed; nobody is punished)', 'Room Control', (c, a) => {
+  const x = mdRoomFind(a[0]); if (!x) return 'No such room. (roomlist shows them)'; const why = mdReasonText(a.slice(1).join(' ')).slice(0, 80), lab = mdRoomLabel(x), n = mdRoomClose(x, why);
+  mdCase('closeroom', 'room ' + (x.r.code || '#' + x.r.id), c, why, { x: lab }); return `🚪 Closed ${lab}: ${n} player(s) were taken out${why ? ' (' + why + ')' : ''}.`;
+});
+mdCmd('closerooms', 'closerooms <fun|arcade>   (owner: close every room of one kind)', 'Room Control', (c, a) => {
+  const kind = /^(fun|funroom|worlds?)$/i.test(a[0] || '') ? 'fun' : /^arcade$/i.test(a[0] || '') ? 'arcade' : ''; if (!kind) return 'Which kind? closerooms fun   or   closerooms arcade';
+  const l = mdRoomAll(kind); let n = 0; for (const x of l) n += mdRoomClose(x, 'maintenance');
+  mdCase('closerooms', 'all ' + kind + ' rooms', c, '', { x: String(l.length) }); return `🚪 Closed ${l.length} ${kind === 'fun' ? 'Fun Room' : 'arcade'} room(s): ${n} player(s) were taken out.`;
+}, { owner: true });
+mdCmd('roomsay', 'roomsay <code|#number> <text>   (a message that pops up for everybody in one room)', 'Room Control', (c, a) => {
+  const x = mdRoomFind(a[0]); if (!x) return 'No such room. (roomlist shows them)'; const text = mdReasonText(a.slice(1).join(' ')).slice(0, 140); if (!text) return 'What should it say? roomsay <code> <text>';
+  const hs = mdRoomHumans(x); for (const h of hs) toast(h, `📣 ${c.user.name}: ${text}`, 'good'); return `📣 Sent to ${hs.length} player(s) in ${mdRoomLabel(x)}.`;
+});
+const mdIdleMs = x => Date.now() - (x.mdAt || x.since || Date.now());
+mdCmd('idle', 'idle [minutes]   (online players who have not done anything for a while; default 10)', 'Room Control', (c, a) => {
+  const m = Math.floor(num(a[0], 10, 1, 1440)), l = onlineConns().filter(x => x.user && !x.user.admin && mdIdleMs(x) >= m * 6e4).sort((x, y) => mdIdleMs(y) - mdIdleMs(x));
+  return l.length ? `${l.length} player(s) idle for ${m} minutes or more:\n` + l.slice(0, 40).map(x => `  ${x.user.name}: ${mdFmt(mdIdleMs(x))}${mdIn(x).length ? ' · in ' + mdIn(x).map(mdFeatLabel).join(', ') : ''}`).join('\n') : `Nobody (who is not staff) has been idle for ${m} minutes.`;
+});
+mdCmd('idlekick', 'idlekick <minutes>   (disconnect every player (not staff) who has been idle this long, at least 5 minutes; they can come back at once)', 'Room Control', (c, a) => {
+  const m = Math.floor(num(a[0], 0, 0, 1440)); if (m < 5) return 'Give a time of at least 5 minutes: idlekick 30';
+  const l = onlineConns().filter(x => x.user && !x.user.admin && mdIdleMs(x) >= m * 6e4); if (!l.length) return `Nobody has been idle for ${m} minutes.`;
+  const names = l.map(x => x.user.name); for (const x of l) { try { x.send(mdKickMsg('kick', 'idle', 0, 0)); x.close(); } catch (_) { /* gone */ } }
+  mdCase('idlekick', 'idle players', c, `${m} minutes`, { x: names.slice(0, 20).join(',') }); return `👋 Disconnected ${l.length} idle player(s): ${mdList(names, 15)}.`;
+});
+/* ============================ v18.30: the scheduler, macros and aliases ============================
+   A scheduled line, every step of a macro and an alias all end up as ONE ordinary command line that goes through runLine with the rights of the staff member who made it:
+   an admin's task cannot do what only owners can, a task stops by itself when its maker is no longer staff, and nothing here can run code. Macros and tasks cannot start other macros or
+   tasks (no loops). Every step is written to the audit log with a tag ([scheduled #3], [macro name]). */
+if (!DB.md.sc || typeof DB.md.sc !== 'object') DB.md.sc = {};
+{ const S = DB.md.sc; if (!Number.isFinite(S.n)) S.n = 0; if (!Array.isArray(S.list)) S.list = []; if (!Array.isArray(S.hist)) S.hist = []; }
+if (!DB.md.mac || typeof DB.md.mac !== 'object') DB.md.mac = {};
+const MD_NOLOOP = new Set(['schedule', 'repeat', 'macro', 'macrorun', 'macrodel', 'alias', 'unalias', 'schedrun']);
+const mdOwnP = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const mdKnownCmd = line => { const nm = String(line).trim().split(/\s+/)[0].toLowerCase(); return mdOwnP(CM, nm) || mdOwnP(EVENTS, nm); };
+const mdBadOut = r => /^(I did not understand|Admins only|👑 Owners only)/.test(r);
+function mdSub(step, args) {   // $1 … $9 = the words after the macro or alias name, $* = all of them
+  return String(step).replace(/\$([1-9*])/g, (x, d) => d === '*' ? args.join(' ') : (args[Number(d) - 1] || '')).replace(/\s+/g, ' ').trim();
+}
+const mdNeed = steps => { let m = 0; for (const s of steps) for (const x of String(s).matchAll(/\$([1-9])/g)) m = Math.max(m, Number(x[1])); return m; };
+function mdStub(u, how) { return { user: u, local: false, ip: 'scheduler', closed: false, send() { /* nobody is watching */ }, raw() { /* nobody is watching */ }, close() { /* nothing to close */ }, since: Date.now(), isStub: true, how }; }
+
+/* ---------- the scheduler ---------- */
+function mdSchedRun(T, now) {
+  const u = find(key(T.by));
+  if (!u || !mdIsStaff(u)) { T.dead = 'its maker is not staff any more'; mdLog('warn', `⏰ task #${T.id} (${T.by}) was dropped: ${T.dead}`); return; }
+  const c = mdStub(u, 'scheduled'); let out = '';
+  try { out = String(runLine(c, T.cmd, false)); } catch (e) { out = '⚠️ failed: ' + (e && e.message); }
+  mdAudit(c, `[scheduled #${T.id}] ${T.cmd}`, !mdBadOut(out));
+  mdLog('cmd', `⏰ task #${T.id} (${T.by}) ran: ${T.cmd.slice(0, 120)}`);
+  T.runs = (T.runs || 0) + 1; T.last = now; T.out = out.split('\n')[0].slice(0, 120);
+  const hist = DB.md.sc.hist; hist.push({ t: now, id: T.id, by: T.by, cmd: T.cmd.slice(0, 100), out: T.out }); if (hist.length > 30) hist.shift();
+}
+function mdSchedTick() {
+  const S = DB.md.sc; if (DB.md.scp || !S.list.length) return; const now = Date.now(); let ch = false;
+  for (const T of S.list.slice()) {
+    if (T.at > now) continue; ch = true;
+    if (T.at < now - 10 * 6e4) { mdLog('warn', `⏰ task #${T.id} was too late (the server was off or busy) and was ${T.every ? 'moved on' : 'dropped'}`); if (T.every) T.at = now + T.every; else T.dead = 'missed'; continue; }
+    mdSchedRun(T, now); if (T.every && !T.dead) T.at = now + T.every; else T.done = 1;
+  }
+  if (ch) { S.list = S.list.filter(T => !T.done && !T.dead); saveSoon(); }
+}
+setInterval(() => { try { mdSchedTick(); } catch (e) { console.error('scheduler', e && e.message); } }, process.env.MD_FAST ? 250 : 5000).unref();
+const MD_MINREP = process.env.MD_FAST ? 500 : 60000;
+function mdSchedAdd(c, ms, rest, every) {
+  const S = DB.md.sc, u = c.user; let cmd = mdAliasExpand(c, rest.join(' ').trim());
+  if (!cmd) return 'Which command should run? ' + (every ? 'repeat <time> <command>' : 'schedule <time> <command>');
+  const nm = cmd.split(/\s+/)[0].toLowerCase(); if (MD_NOLOOP.has(nm) || nm[0] === '!') return 'A task cannot start tasks, macros or aliases.';
+  if (!mdKnownCmd(cmd)) return `"${nm.slice(0, 20)}" is not a command (cmds ${nm.slice(0, 10)} searches).`;
+  if (S.list.length >= 40) return 'There are 40 tasks already: unschedule one first.';
+  if (S.list.filter(T => key(T.by) === key(u.name)).length >= 15) return 'You have 15 tasks already: unschedule one first.';
+  const T = { id: ++S.n, by: u.name, rank: u.owner ? 'owner' : 'admin', cmd: cmd.slice(0, 200), at: Date.now() + ms, every: every ? ms : 0, runs: 0 }; S.list.push(T); saveSoon();
+  mdCase(every ? 'repeat' : 'schedule', 'task #' + T.id, c, T.cmd, { x: mdFmt(ms) }); return `⏰ Task #${T.id}: "${T.cmd}" ${every ? 'every ' + mdFmt(ms) + ', first run in ' + mdFmt(ms) : 'in ' + mdFmt(ms)}. (schedules lists them, unschedule ${T.id} cancels)`;
+}
+mdCmd('schedule', 'schedule <time> <command...>   (run one command later, with your rights; for example: schedule 10m announce Event in one minute)', 'Scheduler', (c, a) => {
+  const ms = mdDur(a[0]); if (!ms) return 'How long from now? A time like 30s, 10m, 2h or 1d: schedule <time> <command>'; if (ms > 30 * 864e5) return 'At most 30 days ahead.';
+  return mdSchedAdd(c, ms, a.slice(1), false);
+});
+mdCmd('repeat', 'repeat <every> <command...>   (run a command again and again, at least once a minute; for example: repeat 30m announce Remember the rules)', 'Scheduler', (c, a) => {
+  const ms = mdDur(a[0]); if (!ms) return 'How often? A time like 5m, 2h or 1d: repeat <every> <command>'; if (ms < MD_MINREP) return 'At most once a minute: repeat 1m <command>'; if (ms > 30 * 864e5) return 'At most every 30 days.';
+  return mdSchedAdd(c, ms, a.slice(1), true);
+});
+mdCmd('schedules', 'schedules [mine]   (the waiting tasks: when, how often, what, who made it)', 'Scheduler', (c, a) => {
+  const me = key(c.user.name), l = DB.md.sc.list.filter(T => !/^mine$/i.test(a[0] || '') || key(T.by) === me).sort((x, y) => x.at - y.at);
+  return (DB.md.scp ? '⏸️ The scheduler is PAUSED (schedresume).\n' : '') + (l.length ? `${l.length} task(s):\n` + l.map(T => `  #${T.id} in ${mdFmt(T.at - Date.now())}${T.every ? ' · every ' + mdFmt(T.every) : ''} · ${T.by}: ${T.cmd}${T.runs ? ' · ran ' + T.runs + '×' : ''}`).join('\n') : 'No task is waiting.');
+});
+mdCmd('unschedule', 'unschedule <number|mine|all>   (cancel a task; "mine" cancels all of yours; "all" is for owners)', 'Scheduler', (c, a) => {
+  const S = DB.md.sc, w = String(a[0] || '').replace(/^#/, ''), me = key(c.user.name); let rm = [];
+  if (/^all$/i.test(w)) { if (!c.user.owner) return 'Only an owner can cancel every task (unschedule mine cancels yours).'; rm = S.list.slice(); }
+  else if (/^mine$/i.test(w)) rm = S.list.filter(T => key(T.by) === me);
+  else { const T = S.list.find(x => x.id === Math.floor(Number(w))); if (!T) return 'No task with that number.'; if (key(T.by) !== me && !c.user.owner) return 'That task belongs to ' + T.by + '. Only they or an owner can cancel it.'; rm = [T]; }
+  S.list = S.list.filter(T => !rm.includes(T)); if (rm.length) { saveSoon(); mdCase('unschedule', 'tasks', c, rm.map(T => '#' + T.id).join(' ')); } return rm.length ? `🗑️ Cancelled ${rm.length} task(s).` : 'Nothing to cancel.';
+});
+mdCmd('schedinfo', 'schedinfo <number>   (one task: what, when, how often, how many times it ran, what the last run said)', 'Scheduler', (c, a) => {
+  const T = DB.md.sc.list.find(x => x.id === Math.floor(Number(String(a[0] || '').replace(/^#/, '')))); if (!T) return 'No task with that number.';
+  return `#${T.id} by ${T.by} (${T.rank}): ${T.cmd}\n  next run in ${mdFmt(T.at - Date.now())}${T.every ? ' · repeats every ' + mdFmt(T.every) : ' · once'} · ran ${T.runs || 0}×${T.last ? ' · last ' + mdAgo(T.last) + ': ' + T.out : ''}`;
+});
+mdCmd('schedrun', 'schedrun <number>   (run a task right now, once; its schedule does not change)', 'Scheduler', (c, a) => {
+  const T = DB.md.sc.list.find(x => x.id === Math.floor(Number(String(a[0] || '').replace(/^#/, '')))); if (!T) return 'No task with that number.';
+  if (key(T.by) !== key(c.user.name) && !c.user.owner) return 'That task belongs to ' + T.by + '.'; const at = T.at, ev = T.every; mdSchedRun(T, Date.now()); T.at = at; T.every = ev; return T.dead ? `The task was dropped: ${T.dead}.` : `▶ Ran #${T.id}: ${T.out}`;
+});
+mdCmd('schedpause', 'schedpause   (stop every task from running until schedresume; the tasks wait)', 'Scheduler', (c) => { DB.md.scp = 1; saveSoon(); mdLog('mod', `${c.user.name} paused the scheduler`); return '⏸️ The scheduler is paused.'; });
+mdCmd('schedresume', 'schedresume   (tasks run again; tasks that were due long ago are dropped, repeating ones move on)', 'Scheduler', (c) => { DB.md.scp = 0; saveSoon(); mdLog('mod', `${c.user.name} resumed the scheduler`); return '▶️ The scheduler is running.'; });
+mdCmd('schedhist', 'schedhist [count]   (what the tasks did lately)', 'Scheduler', (c, a) => {
+  const l = DB.md.sc.hist.slice(-Math.floor(num(a[0], 10, 1, 30))).reverse(); return l.length ? l.map(e => `  [${mdClock(e.t)}] #${e.id} (${e.by}) ${e.cmd} → ${e.out}`).join('\n') : 'No task has run yet.';
+});
+
+/* ---------- macros: a short name for several commands ---------- */
+const MD_MACRE = /^[a-z][a-z0-9]{1,15}$/;
+function mdMacroRun(c, name, args) {
+  const M = DB.md.mac[name]; if (!M) return `No macro called "${name}" (macros lists them).`;
+  const need = mdNeed(M.steps); if (args.length < need) return `Macro ${name} needs ${need} word(s) after it: !${name} ${Array.from({ length: need }, (_, i) => '<' + (i + 1) + '>').join(' ')}`;
+  const out = [];
+  for (const raw of M.steps) { const step = mdSub(raw, args), r = String(runLine(c, step, false)); mdAudit(c, `[macro ${name}] ${step}`, !mdBadOut(r)); out.push(`▶ ${step}\n  ` + r.split('\n').slice(0, 6).join('\n  ').slice(0, 500)); }
+  mdLog('cmd', `${c.user.name} ran the macro ${name}`); return out.join('\n');
+}
+mdCmd('macro', 'macro <name> <command> ; <command> ; ...   (save up to 10 commands under one name; $1 $2 … are the words you type after it. Run it with  macrorun <name>  or  !<name>)', 'Macros', (c, a) => {
+  const name = key(a[0] || ''); if (!MD_MACRE.test(name)) return 'A macro name has 2-16 small letters or digits and starts with a letter: macro quiet lockchat 10m ; announce Chat is quiet for ten minutes';
+  if ((mdOwnP(CM, name) || mdOwnP(EVENTS, name)) && !DB.md.mac[name]) return `"${name}" is a command already: pick another name.`;
+  if (DB.md.mac[name] && key(DB.md.mac[name].by) !== key(c.user.name) && !c.user.owner) return `The macro ${name} belongs to ${DB.md.mac[name].by}. Only they or an owner can change it.`;
+  const steps = a.slice(1).join(' ').split(';').map(x => x.trim()).filter(Boolean); if (!steps.length) return 'Which commands? macro <name> <command> ; <command> ...';
+  if (steps.length > 10) return 'At most 10 commands in a macro.';
+  for (const s of steps) { const nm = s.split(/\s+/)[0].toLowerCase(); if (s.length > 160) return 'A command in a macro has at most 160 letters.'; if (MD_NOLOOP.has(nm) || nm[0] === '!') return 'A macro cannot start tasks, other macros or aliases.'; if (!mdKnownCmd(s)) return `"${nm.slice(0, 20)}" is not a command (cmds ${nm.slice(0, 10)} searches).`; }
+  if (Object.keys(DB.md.mac).length >= 60 && !DB.md.mac[name]) return 'There are 60 macros already: macrodel one first.';
+  const had = Boolean(DB.md.mac[name]); DB.md.mac[name] = { by: c.user.name, t: Date.now(), steps }; saveSoon(); mdCase('macro', 'macro ' + name, c, steps.join(' ; ').slice(0, 150));
+  return `🧩 Macro "${name}" ${had ? 'replaced' : 'saved'}: ${steps.length} command(s)${mdNeed(steps) ? ', needs ' + mdNeed(steps) + ' word(s) after it' : ''}. Run it with  macrorun ${name}  or  !${name}`;
+});
+mdCmd('macros', 'macros   (the saved macros)', 'Macros', () => { const l = Object.entries(DB.md.mac); return l.length ? `${l.length} macro(s):\n` + l.map(([n, M]) => `  ${n}: ${M.steps.length} command(s) · by ${M.by}${mdNeed(M.steps) ? ' · needs ' + mdNeed(M.steps) + ' word(s)' : ''}`).join('\n') : 'No macro yet (macro <name> <command> ; <command>).'; });
+mdCmd('macroshow', 'macroshow <name>   (the commands inside a macro)', 'Macros', (c, a) => { const M = DB.md.mac[key(a[0] || '')]; return M ? `${key(a[0])} (by ${M.by}, ${mdAgo(M.t)}):\n` + M.steps.map((s, i) => `  ${i + 1}. ${s}`).join('\n') : 'No such macro.'; });
+mdCmd('macrorun', 'macrorun <name> [words...]   (run a macro now; every command inside runs with YOUR rights; same as !<name>)', 'Macros', (c, a) => mdMacroRun(c, key(a[0] || ''), a.slice(1)));
+mdCmd('macrodel', 'macrodel <name>   (delete a macro; only its maker or an owner)', 'Macros', (c, a) => { const n = key(a[0] || ''), M = DB.md.mac[n]; if (!M) return 'No such macro.'; if (key(M.by) !== key(c.user.name) && !c.user.owner) return `The macro belongs to ${M.by}. Only they or an owner can delete it.`; delete DB.md.mac[n]; saveSoon(); mdCase('macrodel', 'macro ' + n, c, ''); return `🗑️ Macro "${n}" deleted.`; });
+
+/* ---------- aliases: your own short names for one command ---------- */
+function mdAliasExpand(c, line) {
+  const al = c.user && c.user.md && c.user.md.al; if (!al) return line;
+  const w = String(line).trim().split(/\s+/), nm = (w[0] || '').toLowerCase(); if (!mdOwnP(al, nm) || mdOwnP(CM, nm)) return line;
+  const args = w.slice(1), t = al[nm]; return /\$[1-9*]/.test(t) ? mdSub(t, args) : t + (args.length ? ' ' + args.join(' ') : '');
+}
+mdCmd('alias', 'alias <short> <command...>   (your own short name for a command; extra words you type are added at the end, or go where $1 $2 are; for example: alias q mute $1 10m spam)', 'Macros', (c, a) => {
+  const nm = key(a[0] || ''); if (!/^[a-z][a-z0-9]{0,11}$/.test(nm)) return 'A short name has 1-12 small letters or digits and starts with a letter: alias q mute $1 10m spam';
+  if (mdOwnP(CM, nm) || mdOwnP(EVENTS, nm) || DB.md.mac[nm]) return `"${nm}" is a command or macro already.`;
+  const target = a.slice(1).join(' ').trim(); if (!target) return 'Which command? alias <short> <command...>'; const first = target.split(/\s+/)[0].toLowerCase();
+  if (MD_NOLOOP.has(first) || first[0] === '!') return 'An alias cannot start tasks, macros or other aliases.'; if (!mdKnownCmd(target)) return `"${first.slice(0, 20)}" is not a command.`;
+  const u = c.user; if (!u.md) u.md = {}; if (!u.md.al) u.md.al = {}; if (!u.md.al[nm] && Object.keys(u.md.al).length >= 25) return 'You have 25 aliases already: unalias one first.';
+  u.md.al[nm] = target.slice(0, 160); saveSoon(); return `🔤 "${nm}" now means: ${u.md.al[nm]}`;
+});
+mdCmd('aliases', 'aliases   (your aliases)', 'Macros', (c) => { const al = (c.user.md && c.user.md.al) || {}, l = Object.entries(al); return l.length ? l.map(([k, v]) => `  ${k} → ${v}`).join('\n') : 'You have no alias yet (alias <short> <command>).'; });
+mdCmd('unalias', 'unalias <short>   (remove one of your aliases)', 'Macros', (c, a) => { const nm = key(a[0] || ''), al = c.user.md && c.user.md.al; if (!al || !al[nm]) return 'You have no alias with that name.'; delete al[nm]; saveSoon(); return `🔤 "${nm}" removed.`; });
+
+/* "!name words" runs a macro, and an alias is replaced by its command, before the line goes to the runner */
+const mdRunBase30 = MD.run;
+MD.run = (c, line, smart) => {
+  const s = String(line).trim();
+  if (s[0] === '!' && /^![a-z][a-z0-9]{1,15}(\s|$)/i.test(s)) { const w = s.slice(1).split(/\s+/); const out = mdMacroRun(c, key(w[0]), w.slice(1)); return out; }
+  return mdRunBase30(c, mdAliasExpand(c, s), smart);
+};
+/* ============================ v18.30: logs and numbers — sign-ins, failed commands, the latest warnings, a summary of the sanctions, a day report ============================ */
+const MD_PEAK = { n: 0, t: 0 };
+const mdOnLoginLg = MD.onLogin;
+MD.onLogin = (c, u) => { const r = mdOnLoginLg(c, u); const n = online.size; if (n > MD_PEAK.n) { MD_PEAK.n = n; MD_PEAK.t = Date.now(); } return r; };
+const mdRing = (kinds, c, a, none) => { const n = Math.floor(num(a[0], 15, 1, 100)), l = MD.ring.filter(e => kinds.includes(e.k)).slice(-n); return l.length ? l.map(mdLine).join('\n') : none; };
+mdCmd('loginlog', 'loginlog [count]   (the latest sign-ins of everybody: who, how, browser tag, network tag; the server keeps the last 300)', 'Staff Logs', (c, a) => {
+  const l = (DB.md.ll || []).slice(-Math.floor(num(a[0], 12, 1, 60))).reverse();
+  return l.length ? l.map(e => `  [${mdClock(e.t)}] ${e.u} · ${MD_HOW[e.how] || e.how || '?'} · ${e.d || '—'} · ${e.n || '—'}`).join('\n') : 'No sign-in is recorded yet.';
+});
+mdCmd('loginsfrom', 'loginsfrom <tag>   (the sign-ins from one browser tag (d-…) or network tag (n-…) among the last 300)', 'Staff Logs', (c, a) => {
+  const tag = mdTagArg(a[0]); if (!tag) return 'Give a tag like d-0123456789ab or n-0123456789ab (devtags <user> shows them).';
+  const l = (DB.md.ll || []).filter(e => e.d === tag || e.n === tag).slice(-20).reverse();
+  return l.length ? l.map(e => `  [${mdClock(e.t)}] ${e.u} · ${MD_HOW[e.how] || e.how || '?'}`).join('\n') : 'No sign-in from that tag among the last 300.';
+});
+mdCmd('cmdstats', 'cmdstats [hours]   (which commands staff used the most lately, and how many failed)', 'Staff Logs', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 720)), since = Date.now() - h * 36e5, m = {}; let bad = 0, n = 0;
+  for (const e of DB.audit) if (e.t >= since) { const nm = String(e.line).replace(/^\[[^\]]*\]\s*/, '').trim().split(/\s+/)[0].toLowerCase() || '?'; m[nm] = (m[nm] || 0) + 1; n++; if (!e.ok) bad++; }
+  const top = Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => `${k} ×${v}`).join(', ');
+  return n ? `Last ${h}h: ${n} staff command(s), ${bad} did not work.\n  most used: ${top}` : `No staff command in the last ${h}h.`;
+});
+mdCmd('cmdfails', 'cmdfails [count]   (the latest staff commands that did not work, with who typed them)', 'Staff Logs', (c, a) => {
+  const l = DB.audit.filter(e => !e.ok).slice(-Math.floor(num(a[0], 10, 1, 50))).reverse();
+  return l.length ? l.map(e => `  [${mdClock(e.t)}] ${e.by}: ${e.line}`).join('\n') : 'No failed staff command in the audit log.';
+});
+mdCmd('leavelog', 'leavelog [count]   (the latest players who left, from the console log)', 'Staff Logs', (c, a) => mdRing(['leave'], c, a, 'Nobody has left since the log started.'));
+mdCmd('errlog', 'errlog [count]   (the latest warnings and errors from the console log)', 'Staff Logs', (c, a) => mdRing(['warn', 'error'], c, a, 'No warning or error in the log.'));
+mdCmd('watchlog', 'watchlog [count]   (the latest lines about watched players)', 'Staff Logs', (c, a) => mdRing(['watch'], c, a, 'Nothing from watched players in the log.'));
+mdCmd('sanctions', 'sanctions [hours]   (how many sanctions of each kind were given lately)', 'Staff Logs', (c, a) => {
+  const h = Math.floor(num(a[0], 24, 1, 8760)), since = Date.now() - h * 36e5, m = {}; let n = 0;
+  for (const e of DB.cases) if (e.t >= since) { m[e.k] = (m[e.k] || 0) + 1; n++; }
+  const l = Object.entries(m).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ×${v}`).join(', ');
+  return n ? `Last ${h}h: ${n} case(s): ${l}` : `No case in the last ${h}h.`;
+});
+mdCmd('modstats', 'modstats   (all cases by kind, the most sanctioned players and the busiest staff)', 'Staff Logs', () => {
+  const k = {}, p = {}, s = {}; for (const e of DB.cases) { k[e.k] = (k[e.k] || 0) + 1; p[e.u] = (p[e.u] || 0) + 1; s[e.by] = (s[e.by] || 0) + 1; }
+  const top = (m, n) => Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, n).map(([a, v]) => `${a} (${v})`).join(', ') || '—';
+  return [`${DB.cases.length} case(s) kept (${DB.caseN} made in all)`, `  by kind: ${top(k, 12)}`, `  most sanctioned: ${top(p, 5)}`, `  busiest staff: ${top(s, 5)}`].join('\n');
+});
+mdCmd('repeaters', 'repeaters [count] [min]   (players with the most cases; default the top 8 with at least 3)', 'Staff Logs', (c, a) => {
+  const m = {}; for (const e of DB.cases) if (!/^(unwarn|unban|unrestrict|unquarantine|pardon|undo|case)$/.test(e.k) && !String(e.u).includes(' ')) m[key(e.u)] = (m[key(e.u)] || 0) + 1;
+  const min = Math.floor(num(a[1], 3, 1, 1000)), l = Object.entries(m).filter(x => x[1] >= min).sort((x, y) => y[1] - x[1]).slice(0, Math.floor(num(a[0], 8, 1, 30)));
+  return l.length ? l.map(([k, n]) => `  ${find(k) ? find(k).name : k}: ${n} case(s)`).join('\n') : `Nobody has ${min} or more cases.`;
+});
+mdCmd('peak', 'peak   (the most players online at once since the server started, and the number now)', 'Staff Logs', () => `📈 Online now: ${online.size} · peak since the server started: ${MD_PEAK.n}${MD_PEAK.t ? ' (' + mdAgo(MD_PEAK.t) + ')' : ''}`);
+mdCmd('dayreport', 'dayreport   (the last 24 hours in one list: new accounts, players, sanctions, reports)', 'Staff Logs', () => {
+  const since = Date.now() - 864e5, us = Object.values(DB.users), cs = DB.cases.filter(e => e.t >= since), kinds = {}; for (const e of cs) kinds[e.k] = (kinds[e.k] || 0) + 1;
+  const logins = (DB.md.ll || []).filter(e => e.t >= since), uniq = new Set(logins.map(e => key(e.u))).size, reps = DB.reports.filter(r => r.t >= since);
+  const ks = Object.entries(kinds).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ×${v}`).join(', ');
+  return [`📅 The last 24 hours:`, `  new accounts: ${us.filter(u => (u.created || 0) >= since).length} · players who signed in: ${uniq} (of the last 300 sign-ins: ${logins.length})`, `  cases: ${cs.length}${ks ? ' (' + ks + ')' : ''}`,
+    `  reports: ${reps.length} filed, ${reps.filter(r => r.st === 'open' || r.st === 'claimed').length} still open · staff commands: ${DB.audit.filter(e => e.t >= since).length}`, `  most online at once since the server started: ${MD_PEAK.n}`].join('\n');
+});
+/* ============================ v18.30: SAVE SAFE — accounts that survive an update ============================
+   Why this exists: some hosts (Render's free plan) delete the save file every time the service is updated, restarted or put to sleep. Everybody's account was "deleted" with it.
+   Two safety nets, both work without a paid plan:
+   1) OFF-SITE COPY (needs BACKUP_TOKEN): the server keeps an encrypted, compressed copy of the whole save file in a PRIVATE gist of your GitHub account. When it starts with an empty save it
+      downloads that copy BEFORE it opens its doors, so every account (and every device that was signed in) is simply there again; any device can log in with name + password.
+      It uploads a little after anything changed (every BACKUP_EVERY seconds, 120 by default) and one last time when the host stops it for an update.
+   2) HANDED BACK BY THE PLAYERS: when a server starts empty, the pages of the players who come back offer the signed copies of their accounts that their browsers kept (v10 passports).
+      Only accounts that are missing are added, the passwords stay as they were, nothing that exists is touched.
+   The token and the key stay on the server (environment variables): never in the page, the save file, a log or an answer. The copy is encrypted (AES-256-GCM) with BACKUP_KEY,
+   else PASSPORT_KEY, else ADMIN_CODE: keep that the same when the server moves. A copy that cannot be opened is never overwritten.   */
+const BK_FILE = 'eu-save.txt', BK_DESC = 'exploded-universe save (encrypted, do not edit)';
+const BK = {
+  token: String(process.env.BACKUP_TOKEN || '').trim(), api: String(process.env.BACKUP_API_BASE || 'https://api.github.com').replace(/\/+$/, ''), gist: String(process.env.BACKUP_GIST || '').trim(),
+  keyFrom: process.env.BACKUP_KEY ? 'BACKUP_KEY' : process.env.PASSPORT_KEY ? 'PASSPORT_KEY' : 'ADMIN_CODE',
+  every: Math.max(process.env.BACKUP_TEST ? 1 : 30, Math.min(3600, Number(process.env.BACKUP_EVERY) || 120)) * 1000,
+  boot: process.env.BACKUP_TEST ? Math.max(1000, Number(process.env.BACKUP_BOOT_MS) || 14000) : 14000, back: process.env.BACKUP_TEST ? 200 : 5000,   // (the two waits are only made shorter by the tests)
+  state: 'off',      // off · syncing (start-up) · waiting (could not reach it yet) · ok · badtoken · badkey · error
+  t0: Date.now(), acc: 0, synced: false, lastUp: 0, lastTry: 0, retryAt: 0, err: '', errAt: 0, fails: 0, upN: 0, restored: 0, merged: 0, sentVer: -1, remoteAt: '', etag: '', hdr: null, bytes: 0, key: null
+};
+const bkErr = (code, text) => { const e = new Error(text || code); e.code = code; return e; };
+const bkSleep = ms => new Promise(r => setTimeout(r, ms));
+const bkKey = () => BK.key || (BK.key = crypto.scryptSync(String(process.env.BACKUP_KEY || process.env.PASSPORT_KEY || ADMIN_CODE), 'eu-backup-v1', 32, { N: 16384, r: 8, p: 1 }));
+function bkPack(str) {   // the save file text → the text that is put into the gist: a plain header line (what and when) and the encrypted, compressed file
+  const hdr = JSON.stringify({ v: 1, app: 'exploded-universe', at: Date.now(), acc: Object.keys(DB.users).length, raw: Buffer.byteLength(str) });
+  const iv = crypto.randomBytes(12), ci = crypto.createCipheriv('aes-256-gcm', bkKey(), iv); ci.setAAD(Buffer.from(hdr));
+  const enc = Buffer.concat([ci.update(zlib.deflateRawSync(Buffer.from(str), { level: 6 })), ci.final()]);
+  return hdr + '\n' + Buffer.concat([iv, ci.getAuthTag(), enc]).toString('base64');
+}
+function bkUnpack(text) {   // → { hdr, raw } or an error with .code 'bad' (not our file) or 'key' (the key does not open it)
+  const t = String(text || ''), nl = t.indexOf('\n'); if (nl < 0) throw bkErr('bad', 'the copy has no header');
+  const hs = t.slice(0, nl); let hdr = null; try { hdr = JSON.parse(hs); } catch (_) { /* not json */ }
+  if (!hdr || hdr.v !== 1 || hdr.app !== 'exploded-universe') throw bkErr('bad', 'that file is not a save of this game');
+  const buf = Buffer.from(t.slice(nl + 1).trim(), 'base64'); if (buf.length < 30) throw bkErr('bad', 'the copy is cut short');
+  let str; try { const de = crypto.createDecipheriv('aes-256-gcm', bkKey(), buf.subarray(0, 12)); de.setAAD(Buffer.from(hs)); de.setAuthTag(buf.subarray(12, 28)); str = zlib.inflateRawSync(Buffer.concat([de.update(buf.subarray(28)), de.final()]), { maxOutputLength: 400 * 1024 * 1024 }).toString('utf8'); } catch (_) { throw bkErr('key', 'the copy cannot be opened with the key this server has (' + BK.keyFrom + ' changed?)'); }
+  let raw = null; try { raw = JSON.parse(str); } catch (_) { /* below */ }
+  if (!raw || typeof raw !== 'object' || !raw.users || typeof raw.users !== 'object') throw bkErr('bad', 'the copy holds no accounts');
+  return { hdr, raw };
+}
+function bkReq(method, url, body, opt) {   // → { status, text, headers }; HTTP error statuses are answers, a network problem rejects with code 'net'
+  return new Promise((resolve, reject) => {
+    let u; try { u = new URL(url); } catch (_) { return reject(bkErr('net', 'that web address is not valid')); }
+    const lib = u.protocol === 'http:' ? require('http') : require('https');
+    const headers = Object.assign({ 'User-Agent': 'exploded-universe-save', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt && opt.auth === false ? {} : { Authorization: 'Bearer ' + BK.token }, opt && opt.headers || {});
+    let data = null; if (body !== undefined && body !== null) { data = Buffer.from(JSON.stringify(body)); headers['Content-Type'] = 'application/json'; headers['Content-Length'] = data.length; }
+    const req = lib.request({ method, hostname: u.hostname, port: u.port || (u.protocol === 'http:' ? 80 : 443), path: u.pathname + u.search, headers, timeout: (opt && opt.timeout) || 12000 }, res => {
+      const ch = []; let n = 0; res.on('data', d => { n += d.length; if (n > 80e6) { req.destroy(bkErr('net', 'the answer is too big')); return; } ch.push(d); });
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(ch).toString('utf8'), headers: res.headers }));
+      res.on('error', e => reject(bkErr('net', e && e.message || 'the connection broke')));
+    });
+    req.on('timeout', () => req.destroy(bkErr('net', 'no answer in time')));
+    req.on('error', e => reject(e && e.code === 'net' ? e : bkErr('net', (e && e.message || 'network error').replace(BK.token || '\u0000', '***'))));
+    if (data) req.write(data); req.end();
+  });
+}
+function bkCheck(r) {   // an HTTP status that is not a success → the right kind of error
+  if (r.status >= 200 && r.status < 300) return;
+  if (r.status === 401 || (r.status === 403 && !/rate limit|abuse|secondary/i.test(r.text))) throw bkErr('auth', 'GitHub did not accept the token (HTTP ' + r.status + ')');
+  throw bkErr('http', 'GitHub answered HTTP ' + r.status);
+}
+async function bkFind() {   // the id of the gist that holds the copy ('' when there is none yet)
+  if (BK.gist) return BK.gist;
+  for (let page = 1; page <= 6; page++) {
+    const r = await bkReq('GET', `${BK.api}/gists?per_page=100&page=${page}`); bkCheck(r);
+    let l = null; try { l = JSON.parse(r.text); } catch (_) { /* below */ }
+    if (!Array.isArray(l)) throw bkErr('bad', 'the list of gists could not be read');
+    const g = l.find(x => x && x.description === BK_DESC && x.files && x.files[BK_FILE]); if (g) return (BK.gist = String(g.id));
+    if (l.length < 100) break;
+  }
+  return '';
+}
+async function bkPull(onlyIfChanged) {   // → null (no copy yet), 'same' (nothing new since the last look) or { hdr, raw }
+  const id = await bkFind(); if (!id) return null;
+  const r = await bkReq('GET', `${BK.api}/gists/${id}`, null, onlyIfChanged && BK.etag ? { headers: { 'If-None-Match': BK.etag } } : null);
+  if (r.status === 304) return 'same';
+  if (r.status === 404) { if (!process.env.BACKUP_GIST) BK.gist = ''; return null; }
+  bkCheck(r); let g = null; try { g = JSON.parse(r.text); } catch (_) { /* below */ }
+  if (!g || typeof g !== 'object') throw bkErr('bad', 'GitHub sent something that cannot be read');
+  const f = g.files && g.files[BK_FILE]; if (!f) return null;
+  if (onlyIfChanged && g.updated_at && g.updated_at === BK.remoteAt) { BK.etag = r.headers.etag || ''; return 'same'; }
+  let text = f.content;
+  if (f.truncated || typeof text !== 'string') { if (!f.raw_url) throw bkErr('bad', 'the copy is too big to read in one piece'); const rr = await bkReq('GET', f.raw_url, null, { auth: false, timeout: 40000 }); if (rr.status !== 200) throw bkErr('http', 'the copy could not be downloaded (HTTP ' + rr.status + ')'); text = rr.text; }
+  const o = bkUnpack(text); BK.remoteAt = g.updated_at || ''; BK.etag = r.headers.etag || ''; BK.hdr = o.hdr; BK.acc = Number(o.hdr.acc) || Object.keys(o.raw.users).length; return o;
+}
+async function bkPush(str, again) {
+  const text = bkPack(str); BK.bytes = text.length; if (text.length > 9e6) console.warn('⚠️  The save copy is ' + Math.round(text.length / 1e6) + ' MB: GitHub gists work best below 10 MB.');
+  const id = await bkFind(); let r;
+  if (!id) { r = await bkReq('POST', `${BK.api}/gists`, { description: BK_DESC, public: false, files: { [BK_FILE]: { content: text } } }, { timeout: 40000 }); bkCheck(r); }
+  else { r = await bkReq('PATCH', `${BK.api}/gists/${id}`, { files: { [BK_FILE]: { content: text } } }, { timeout: 40000 }); if (r.status === 404 && !again) { if (!process.env.BACKUP_GIST) BK.gist = ''; return bkPush(str, true); } bkCheck(r); }
+  let g = null; try { g = JSON.parse(r.text); } catch (_) { /* fine: the upload worked */ }
+  if (!id && g && g.id) { BK.gist = String(g.id); console.log('☁️  Save copy made: a private gist ' + BK.gist.slice(0, 6) + '… on your GitHub account (it is found again by its name, nothing to set).'); }
+  BK.remoteAt = g && g.updated_at || ''; BK.etag = ''; try { BK.acc = Number(JSON.parse(text.slice(0, text.indexOf('\n'))).acc) || BK.acc; } catch (_) { /* the header is ours */ } return text.length;
+}
+function bkMerge(raw) {   // adds the accounts the copy has and this server lacks (bans too); an account that exists is never touched
+  if (!raw || typeof raw.users !== 'object') return 0; let n = 0; const got = new Set();
+  for (const k0 of Object.keys(raw.users)) {
+    const u = raw.users[k0]; if (!u || typeof u !== 'object' || typeof u.name !== 'string' || typeof u.salt !== 'string' || typeof u.hash !== 'string') continue;
+    const nm = u.name.trim(), k = key(nm); if (!NAME_OK(nm) || k !== key(k0) || DB.users[k]) continue;
+    const rec = ensureUser(JSON.parse(JSON.stringify(u))); rec.name = nm; clampUser(rec); DB.users[k] = rec; got.add(k); n++;
+  }
+  if (Array.isArray(raw.bans)) for (const b of raw.bans) if (typeof b === 'string' && !DB.bans.includes(b)) DB.bans.push(b);
+  if (raw.tokens && typeof raw.tokens === 'object') for (const h of Object.keys(raw.tokens)) { const t = raw.tokens[h]; if (t && got.has(t.k) && t.exp > Date.now() && !DB.tokens[h]) DB.tokens[h] = t; }
+  if (n) { BK.merged += n; saveNow(); }
+  return n;
+}
+function bkFail(e) {
+  const code = e && e.code || 'error', text = String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 160).split(BK.token || '\u0000').join('***');
+  BK.err = text; BK.errAt = Date.now(); BK.fails++; BK.lastTry = Date.now();
+  const was = BK.state;
+  BK.state = code === 'auth' ? 'badtoken' : code === 'key' ? 'badkey' : BK.synced ? 'ok' : (code === 'net' || code === 'http') ? 'waiting' : 'error';
+  if (BK.state === 'ok' && BK.fails >= 3) BK.state = 'ok';   // after the first sync a bad moment is only a late upload (backupstatus shows the last problem)
+  BK.retryAt = Date.now() + Math.min(600000, BK.back * Math.pow(2, Math.min(BK.fails, 7)));
+  if (was !== BK.state || BK.fails === 1 || BK.fails % 20 === 0) {
+    const why = code === 'auth' ? '⚠️  The save copy cannot be used: ' + text + '. Make a new token (scope "gist") and put it in BACKUP_TOKEN.'
+      : code === 'key' ? '⚠️  The save copy on GitHub cannot be opened: ' + text + '. It is left as it is and NOTHING is uploaded over it. Put the old ' + BK.keyFrom + ' back, or ask an owner to run  backupnow force  to start a new copy.'
+      : '⚠️  Save copy problem (' + code + '): ' + text + (BK.synced ? ' — the next try is in a moment.' : ' — the server keeps trying; accounts that exist on GitHub are added as soon as it answers.');
+    console.warn(why); try { mdLog('warn', '☁️ ' + why.replace(/^⚠️\s*/, '')); } catch (_) { /* the console log may not be ready yet */ }
+  }
+}
+async function bkSync(atBoot) {   // the first look at the copy: restore (empty server) or add what is missing
+  const o = await bkPull(false);
+  if (o && o !== 'same') {
+    if (bootFresh && !Object.keys(DB.users).length) {   // this server has no account at all: the copy is taken over whole (the devices' secret, the bans, the settings too)
+      const dflt = DB.md;   // the defaults the moderation parts made at start-up: kept for everything the copy does not have
+      applyRaw(o.raw);
+      for (const f of Object.keys(dflt)) if (!(f in DB.md)) DB.md[f] = dflt[f];
+      MD_DV.ix.clear(); MD_DV.nx.clear(); for (const u of Object.values(DB.users)) mdDvIndexUser(u);   // which accounts share a device: counted again for the restored accounts
+      recoveredFrom = 'the off-site copy on GitHub (' + new Date(o.hdr.at || Date.now()).toISOString().slice(0, 16).replace('T', ' ') + ' UTC)'; BK.restored = Object.keys(DB.users).length; saveNow();
+      BK.sentVer = BKS.ver;   // what was just restored is already on GitHub
+      console.log('☁️  ' + BK.restored + ' account(s) came back from the save copy on GitHub.');
+    } else { const n = bkMerge(o.raw); if (n) console.log('☁️  ' + n + ' account(s) were added from the save copy on GitHub.'); BK.sentVer = -1; }
+  }
+  BK.synced = true; BK.state = 'ok'; BK.err = ''; BK.fails = 0;
+}
+function bkBoot() {   // resolves when the doors may open: at most about 14 seconds, never rejects
+  if (!BK.token) { BK.state = 'off'; return Promise.resolve(); }
+  BK.state = 'syncing'; BK.t0 = Date.now();
+  return (async () => {
+    for (let i = 0; i < 3 && Date.now() - BK.t0 < BK.boot; i++) {
+      try { await bkSync(true); return; } catch (e) { bkFail(e); if (e.code === 'auth' || e.code === 'key' || e.code === 'bad') return; await bkSleep(1200); }
+    }
+  })().catch(e => bkFail(e));
+}
+const bkLoading = () => Boolean(BK.token) && (BK.state === 'syncing' || BK.state === 'waiting') && Date.now() - BK.t0 < 120000;   // true while an old save may still be on its way: names are not handed out yet
+let bkBusy = false;
+async function bkTick(opt) {   // opt.now: ignore the wait · opt.ever: even if nothing changed
+  if (!BK.token || bkBusy) return; bkBusy = true;
+  try {
+    const now = Date.now(); opt = opt || {};
+    if (!BK.synced) { if (now < BK.retryAt && !opt.now) return; await bkSync(false); }
+    if (BK.state === 'badkey' || BK.state === 'badtoken') return;
+    if (!opt.now && now - BK.lastUp < BK.every) return;
+    if (!opt.ever && BK.sentVer === BKS.ver) return;
+    if (!Object.keys(DB.users).length) return;   // an empty save is never uploaded
+    const o = opt.force ? null : await bkPull(true);   // (a forced upload does not look at the old copy: it cannot be opened)
+    // somebody else may have written (the old copy of this server during an update): bring in what is missing first
+    if (o && o !== 'same') { const n = bkMerge(o.raw); if (n) console.log('☁️  ' + n + ' account(s) from another copy of this server were added.'); }
+    const ver = BKS.ver, str = BKS.last; if (!str) return;
+    await bkPush(str); BK.lastUp = Date.now(); BK.sentVer = ver; BK.upN++; BK.err = ''; BK.fails = 0; BK.state = 'ok';
+  } catch (e) { bkFail(e); } finally { bkBusy = false; }
+}
+async function bkFinal() {   // the host is stopping this copy (an update): one last upload
+  if (!BK.token || BK.state === 'badkey' || BK.state === 'badtoken') return;
+  const t0 = Date.now(); while (bkBusy && Date.now() - t0 < 6000) await bkSleep(100);
+  if (!BK.synced) return;
+  await bkTick({ now: true });
+}
+if (BK.token) { setInterval(() => { bkTick().catch(() => { /* counted in bkFail */ }); }, process.env.BACKUP_TEST ? 250 : 15000).unref(); }
+function bkStatus() {
+  return { on: Boolean(BK.token), state: BK.state, lastUp: BK.lastUp, upN: BK.upN, restored: BK.restored, merged: BK.merged, err: BK.err, errAt: BK.errAt, bytes: BK.bytes, acc: BK.acc, every: Math.round(BK.every / 1000), key: BK.keyFrom, gist: BK.gist ? BK.gist.slice(0, 6) + '…' : '' };
+}
+function bkLine() {
+  if (!BK.token) return process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR ? '☁️  Save copy: OFF. On this host every update forgets the accounts: set BACKUP_TOKEN (a GitHub token with the "gist" scope) to keep them. See the README.' : '☁️  Save copy: off (no BACKUP_TOKEN).';
+  return `☁️  Save copy: ${BK.state}${BK.restored ? ' · ' + BK.restored + ' account(s) restored from it' : ''} · encrypted with ${BK.keyFrom} · uploads every ${Math.round(BK.every / 1000)} s after a change`;
+}
+
+/* ---------- accounts handed back by the players' browsers (their signed copies) ---------- */
+const bkOfferIp = new Map();
+const bkFreshNow = () => bootFresh && process.uptime() < 7 * 86400;   // this server started with no save at all
+function offerPassports(list, ip) {   // → { ok, fresh, added }
+  if (!bkFreshNow()) return { ok: true, fresh: false, added: 0 };
+  const now = Date.now(), r = bkOfferIp.get(ip) || { t: now, n: 0 }; if (now - r.t > 60000) { r.t = now; r.n = 0; } r.n++; bkOfferIp.set(ip, r); if (bkOfferIp.size > 500) bkOfferIp.clear();
+  if (r.n > 12) return { ok: false, fresh: true, added: 0, text: 'Too many tries. Wait a minute.' };
+  if (!Array.isArray(list)) return { ok: false, fresh: true, added: 0 };
+  let added = 0;
+  for (const pp of list.slice(0, 8)) {
+    const o = ppOpen(pp); if (!o) continue;
+    const nm = String(o.name).trim(), k = key(nm);
+    if (!NAME_OK(nm) || typeof o.u.salt !== 'string' || typeof o.u.hash !== 'string' || DB.users[k] || banned(k)) continue;
+    const raw = JSON.parse(JSON.stringify(o.u));
+    if (k !== OWNER) { raw.admin = false; raw.owner = false; raw.creator = false; }   // powers come back only with the codes
+    const rec = ensureUser(raw); rec.name = nm; clampUser(rec); rec.lastSeen = Date.now(); DB.users[k] = rec; added++;
+  }
+  if (added) { saveNow(); console.log(`🛟 ${added} account(s) were handed back by the browsers of their players.`); try { mdLog('info', `🛟 ${added} account(s) came back from the players' browsers`); } catch (_) { /* log not ready */ } }
+  return { ok: true, fresh: true, added };
+}
+
+/* ---------- commands ---------- */
+const bkAgo = t => t ? mdAgo(t) : 'never';
+mdCmd('backupstatus', 'backupstatus   (the off-site save copy: is it on, when was the last upload, any problem)', 'Save Safe', () => {
+  const s = bkStatus(), out = [];
+  if (!s.on) { out.push('☁️ Save copy: OFF (no BACKUP_TOKEN). ' + (hostHint() || 'On a host with a disk the save file is kept by itself.')); out.push('  Set BACKUP_TOKEN to keep every account through updates. The README has the steps (a GitHub token with the "gist" scope).'); return out.join('\n'); }
+  const ST = { ok: '✅ working', syncing: '⏳ looking for the copy', waiting: '⏳ cannot reach GitHub yet (trying again and again)', badtoken: '❌ GitHub does not accept the token', badkey: '❌ the copy cannot be opened with this key (nothing is uploaded over it)', error: '❌ a problem' };
+  out.push(`☁️ Save copy: ${ST[s.state] || s.state}`);
+  out.push(`  last upload ${bkAgo(s.lastUp)} · ${s.upN} upload(s) since the server started · ${Math.round(s.bytes / 1024)} KB · the copy holds ${s.acc} account(s)`);
+  out.push(`  encrypted with ${s.key} · uploads at most every ${s.every}s after a change${s.gist ? ' · gist ' + s.gist : ''}`);
+  if (s.restored) out.push(`  at start-up ${s.restored} account(s) were restored from it`);
+  if (s.merged) out.push(`  ${s.merged} account(s) were added from it later`);
+  if (s.err) out.push(`  last problem (${bkAgo(s.errAt)}): ${s.err}`);
+  return out.join('\n');
+});
+mdCmd('backupnow', 'backupnow [force]   (owner: upload the save copy right now; "force" starts a new copy even if the old one cannot be opened)', 'Save Safe', (c, a) => {
+  if (!BK.token) return 'There is no BACKUP_TOKEN, so there is no off-site copy to upload to. backupstatus explains.';
+  const force = /^force$/i.test(a[0] || ''); const who = c;
+  if (BK.state === 'badkey' && !force) return '❌ The copy on GitHub cannot be opened with this key, so nothing was uploaded over it. If you want a NEW copy (the old one is lost), type:  backupnow force';
+  if (BK.state === 'badtoken') return '❌ GitHub does not accept the token. Make a new one and put it in BACKUP_TOKEN.';
+  saveNow();
+  const run = async () => {
+    if (force) { BK.state = 'ok'; BK.synced = true; BK.fails = 0; }
+    await bkTick({ now: true, ever: true, force });
+    const msg = BK.state === 'ok' && !BK.err ? `☁️ Save copy uploaded (${Math.round(BK.bytes / 1024)} KB, ${Object.keys(DB.users).length} accounts).` : '☁️ Save copy problem: ' + (BK.err || BK.state);
+    try { toast(who, msg, BK.err ? 'bad' : 'good'); } catch (_) { /* gone */ } mdLog('info', msg);
+  };
+  run().catch(() => { /* counted in bkFail */ });
+  return '⏳ Uploading… the answer comes as a pop-up (backupstatus shows it too).';
+}, { owner: true });
+mdCmd('backuppull', 'backuppull   (owner: look at the save copy now and add every account this server is missing; nothing that exists is changed)', 'Save Safe', (c) => {
+  if (!BK.token) return 'There is no BACKUP_TOKEN, so there is no off-site copy. backupstatus explains.';
+  const who = c;
+  (async () => {
+    let msg;
+    try { const o = await bkPull(false); if (!o) msg = '☁️ There is no copy on GitHub yet.'; else { const n = bkMerge(o.raw); msg = `☁️ ${n} missing account(s) were added from the copy (it holds ${o.hdr.acc || Object.keys(o.raw.users).length}).`; } BK.synced = true; if (BK.state !== 'badkey') BK.state = 'ok'; }
+    catch (e) { bkFail(e); msg = '☁️ Could not read the copy: ' + BK.err; }
+    try { toast(who, msg, 'good'); } catch (_) { /* gone */ } mdLog('info', msg);
+  })().catch(() => { /* counted */ });
+  return '⏳ Looking at the copy… the answer comes as a pop-up.';
+}, { owner: true });
+
+/* the doors stay shut for a name while an old save may still be on its way (so nobody takes a name that is in the copy) */
+const bkRegGate0 = MD.regGate;
+MD.regGate = (c, name) => bkLoading() ? { text: 'The server is still loading its saved accounts. Try again in a few seconds.' } : bkRegGate0 ? bkRegGate0(c, name) : null;
+/* ============================ v18.30: TAKEOVER — an owner uses another player's account ============================
+   takeover <player> (owners only): this connection becomes that player's account, with full control of it (their coins, pets, rooms: everything), until the owner presses
+   RETURN TO MY ACCOUNT, reloads the page or closes it. It lasts one session: nothing is remembered on the owner's device (no sign-in token, no saved copy of the account, no browser tag
+   on the account), the password is never shown or changed, and owners (and the creator) cannot be taken over. A player who is online is signed out first and told why.
+   Every takeover has a case number and a line in the audit log. */
+const MD_TK = new Map();   // key of an account that is being controlled → { by, t }
+function mdTkStart(c, t) {
+  const me = c.user; if (!me || c.closed || !me.owner || c.tk) return;
+  const ok = key(me.name), tk = key(t.name);
+  const old = online.get(tk);
+  if (old && old !== c) { try { old.send({ t: 'kicked', k: 'staff', reason: '🛡️ A staff member is using your account for a moment.' }); } catch (_) { /* gone */ } try { leaveAll(old); } catch (_) { /* nothing to leave */ } online.delete(tk); old.user = null; try { old.close(); } catch (_) { /* gone */ } }
+  try { leaveAll(c); } catch (_) { /* nothing to leave */ }
+  if (online.get(ok) === c) online.delete(ok);
+  c.actAs = null; c.tk = { by: me.name, ok, of: tk, name: t.name, t: Date.now() }; c.noTok = true; c.user = null;
+  MD_TK.set(tk, { by: me.name, t: Date.now() });
+  login(c, t);
+}
+function mdTkBack(c) {
+  const tk = c.tk; if (!tk) return;
+  try { leaveAll(c); } catch (_) { /* nothing to leave */ }
+  const cur = c.user; if (cur && online.get(key(cur.name)) === c) online.delete(key(cur.name));
+  MD_TK.delete(tk.of); c.tk = null; c.noTok = false; c.user = null;
+  mdLog('staff', `👑 ${tk.by} is back on their own account (was ${tk.name}, ${mdAgo(tk.t).replace(' ago', '')})`);
+  const owner = DB.users[tk.ok]; if (owner) login(c, owner); else { try { c.close(); } catch (_) { /* gone */ } }
+}
+H.tkback = c => { if (c.tk) mdTkBack(c); };
+mdCmd('takeover', 'takeover <user>   (owner: this connection becomes that player\'s account, with full control, until you press RETURN TO MY ACCOUNT or reload the page; nothing is remembered on your device; owners cannot be taken over; a player who is online is signed out)', 'Owner Tools', (c, a) => {
+  const raw = String(a[0] || '').replace(/^@/, '').trim(); if (!raw) return 'Which player? takeover <user>';
+  const t = userArg(raw); if (!t) return 'No such player: ' + raw.slice(0, 20);
+  if (c.tk) return 'You are already controlling an account. Press RETURN TO MY ACCOUNT first.';
+  if (key(t.name) === key(c.user.name)) return 'That is your own account.';
+  if (t.owner || t.creator) return '👑 An owner account cannot be taken over: owners are protected, from everybody.';
+  const was = online.has(key(t.name));
+  const cs = mdCase('takeover', t, c, '', {}); mdLog('staff', `👑 ${c.user.name} took over the account of ${t.name} (case #${cs.id})`);
+  setTimeout(() => { try { mdTkStart(c, t); } catch (e) { console.error('takeover', e && e.stack || e); } }, 40);   // after this answer has been sent: the page then switches to the other account
+  return `👑 You are now ${t.name}${was ? ' (they were online and are signed out)' : ''}: full control of their account. Press RETURN TO MY ACCOUNT (or reload the page) to come back. (case #${cs.id})`;
+}, { owner: true });
+mdCmd('takeovers', 'takeovers [count]   (owner: who is controlling an account right now, and the latest takeovers)', 'Owner Tools', (c, a) => {
+  const now = [...MD_TK.entries()].map(([k, v]) => `  ${v.by} → ${(DB.users[k] || { name: k }).name} (${mdAgo(v.t).replace(' ago', '')} so far)`);
+  const n = Math.floor(num(a[0], 8, 1, 30)), l = DB.cases.filter(e => e.k === 'takeover').slice(-n).reverse().map(e => `  [${mdClock(e.t)}] ${e.by} → ${e.u} (case #${e.id})`);
+  return (now.length ? 'Controlling right now:\n' + now.join('\n') : 'Nobody is controlling an account right now.') + (l.length ? '\nLatest takeovers:\n' + l.join('\n') : '\nNo takeover yet.');
+}, { owner: true });
+/* the hooks: the controlling owner's own actions are not the player's (no sign-in log, no player notes, no device tag), "back" always works, and a closed page ends the takeover */
+const mdTkGate0 = MD.gate;
+MD.gate = (c, m) => m && m.t === 'tkback' ? false : mdTkGate0(c, m);   // the target's mute, jail or lock can never trap the owner inside the account
+const mdTkLogin0 = MD.onLogin;
+MD.onLogin = (c, u) => { if (c.tk) { try { mdSend(c); } catch (_) { /* nothing to send */ } return; } return mdTkLogin0(c, u); };
+const mdTkLeave0 = MD.onLeave;
+MD.onLeave = c => { if (c.tk) { MD_TK.delete(c.tk.of); mdLog('staff', `👑 ${c.tk.by} stopped controlling ${c.tk.name} (the page was closed)`); try { MD.subs.delete(c); } catch (_) { /* nothing */ } return; } return mdTkLeave0(c); };
+MD.FREE.add('tkback');   // "back to my account" is never a feature that can be switched off
+/*MD:END*/
+
 function reqIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim(); }
 function sameOrigin(req) { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch (_) { return false; } }
 function sendJson(res, code, o, extra) { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, extra || {})); res.end(JSON.stringify(o)); }
@@ -20846,6 +24158,7 @@ function apiRoute(req, res, urlPath) { // true when the request was answered her
   if (!sameOrigin(req)) { sendJson(res, 403, { ok: false, text: 'Not allowed from another website.' }); return true; }
   const ip = reqIp(req);
   if (urlPath === '/api/restore-account') { readJson(req, res, 4e6, o => sendJson(res, 200, restoreAccount(o.name, o.pass, o.pp, ip, o.after === 'nouser' ? 'nouser' : ''))); return true; }
+  if (urlPath === '/api/offer') { readJson(req, res, 8e6, o => sendJson(res, 200, o && o.probe ? { ok: true, fresh: bkFreshNow() } : offerPassports(o && o.pp, ip))); return true; }   // v18.30: a page offers the signed copies of its accounts to a server that started empty
   if (urlPath === '/api/restore-db') { readJson(req, res, 80e6, o => sendJson(res, 200, restoreDb(o, ip))); return true; }
   if (urlPath === '/api/backup') {
     readJson(req, res, 4e3, o => {
@@ -20929,12 +24242,13 @@ server.on('upgrade', (req, socket) => {
 });
 
 server.keepAliveTimeout = 125000; server.headersTimeout = 126000;   // longer than a hosting proxy keeps a connection open (the Node default of 5 s makes random 502 errors there)
-server.listen(PORT, '0.0.0.0', () => {
+bkBoot().then(() => server.listen(PORT, '0.0.0.0', () => {
   const r = saveReport();
-  console.log(`EXPLODED UNIVERSE v18.20 listening on port ${PORT}`);
+  console.log(`EXPLODED UNIVERSE v18.30 listening on port ${PORT}`);
   console.log(faiStatusLine());
+  console.log(bkLine());
   console.log(`Node ${process.version} · page: ${HTML_FILE}${fs.existsSync(HTML_FILE) ? '' : '   ⚠️ NOT FOUND: put index.html in the same folder as server.js'}`);
-  if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn('ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts. Players can still get their hero back (their browser keeps a signed copy) while PASSPORT_KEY (or ADMIN_CODE) stays the same. For a permanent save add a Render Disk and set DATA_DIR to its mount path (for example /var/data).');
+  if (process.env.RENDER && !process.env.DATA_FILE && !process.env.DATA_DIR) console.warn(BK.token ? 'ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts or is updated. The off-site save copy (BACKUP_TOKEN) puts every account back when the server starts.' : 'ℹ️  Running on Render without a disk: the save file is wiped whenever the service restarts or is updated, and all accounts are forgotten with it. The free fix: make a GitHub token with the "gist" scope and put it in the BACKUP_TOKEN setting (the README has the steps). Or add a Render Disk and set DATA_DIR to its mount path (for example /var/data). Players who still have their browser data can get their hero back while PASSPORT_KEY (or ADMIN_CODE) stays the same.');
   setTimeout(() => pageLoad((e, pg) => { if (!e) pageZip(pg.raw, pg.tag); }), 1500);
   console.log(`Accounts: ${r.accounts} · saved in ${DATA_FILE}${saveOK ? '' : '   (⚠️ CANNOT WRITE THERE — see the warning above)'}`);
   console.log(`Copies: .bak next to the file · a dated copy a day in ${BK_DIR}${MIRROR_FILE ? ' · a mirror in ' + MIRROR_FILE : ''}`);
@@ -20947,4 +24261,4 @@ server.listen(PORT, '0.0.0.0', () => {
     if (r.host) console.warn('   ' + r.host);
   }
   if (ADMIN_CODE === DEFAULT_CODE) console.warn('⚠️  ADMIN_CODE is the default from the source file. Set the ADMIN_CODE env var before going public!');
-});
+}));
